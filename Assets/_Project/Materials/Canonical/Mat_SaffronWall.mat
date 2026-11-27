@@ -25,20 +25,21 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _AmbientStrength: 0.38
-    - _CelSoftness: 0.032
+    - _AmbientStrength: 0.3
+    - _CelSoftness: 0.025
     - _CelThreshold: 0.04
     - _DesatResistance: 0
-    - _FacetContrast: 0.14
-    - _OutlineWidth: 0.0032
-    - _RimPower: 3.4
-    - _RimStrength: 0.26
+    - _FacetContrast: 0.16
+    - _OutlineWidth: 0
+    - _RimPower: 3.6
+    - _RimStrength: 0.22
     - _SkewFactor: 1
+    - _VertigoPopBoost: 0
     m_Colors:
-    - _BaseColor: {r: 0.9764706, g: 0.78039217, b: 0.30980393, a: 1}
+    - _BaseColor: {r: 0.9764706, g: 0.74509805, b: 0.26666668, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _OutlineColor: {r: 0.078431375, g: 0.1254902, b: 0.28235295, a: 1}
+    - _OutlineColor: {r: 0.0627451, g: 0.15686275, b: 0.4392157, a: 1}
     - _RimColor: {r: 1, g: 0.95, b: 0.82, a: 1}
-    - _ShadowTint: {r: 0.09411765, g: 0.16862746, b: 0.40784314, a: 1}
+    - _ShadowTint: {r: 0.0627451, g: 0.1882353, b: 0.54901963, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

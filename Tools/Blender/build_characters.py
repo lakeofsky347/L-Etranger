@@ -1,314 +1,302 @@
-"""
-Outstander V4 Character Pipeline — High-Precision Blender 4.x/5.x Batch FBX Builder,
-Re-Import Verifier, and Multi-Angle Visual QA Contact Sheet Renderer.
+"""Build, re-import and inspect the 18 Outstander character FBXs.
 
-Builds all 18 planar-faceted sculpted characters matching the approved concept art
-and exports them cleanly to Outstander/Assets/_Project/Models/Characters/.
-
-Usage:
-  /opt/homebrew/bin/blender --background --python Outstander/Tools/Blender/build_characters.py
-  /opt/homebrew/bin/blender --background --python Outstander/Tools/Blender/build_characters.py -- --verify-fbx
-  /opt/homebrew/bin/blender --background --python Outstander/Tools/Blender/build_characters.py -- --verify-fbx --render-qa /path/to/qa.png
+blender --background --python Tools/Blender/build_characters.py -- --verify-fbx
+Add --render-qa /path/to/lineup.png to render the exported roster.
 """
 
-import os
-import sys
+import argparse
 import math
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+import bmesh
 import bpy
 from mathutils import Vector
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
+sys.dont_write_bytecode = True
 
-from char_roster import CHARACTER_REGISTRY
-from char_sculpt import u2b
+from char_roster import CHARACTER_REGISTRY, DOG_OFFSET, SALAMANO_GRIP, SEAT, build, fbx_name
+from char_sculpt import (
+    BLADE, CANARY, COBALT, CRIMSON, GOLD, MAGENTA, ORANGE, RED, SCARLET, SLATE, SWATCHES,
+    WHITE, WOOD, b2u, u2b,
+)
 
-REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", ".."))
-OUT_DIR = os.path.join(REPO_ROOT, "Outstander", "Assets", "_Project", "Models", "Characters")
-
-REQUIRED_NODES = {"Body", "HeadGroup", "HeadAnchor", "RightArmGroup", "RightWristAnchor", "LeftWristAnchor"}
+OUT_DIR = SCRIPT_DIR.parents[1] / "Assets" / "_Project" / "Models" / "Characters"
+REQUIRED_PARENTS = {
+    "Body": None, "HeadGroup": None, "HeadAnchor": "HeadGroup",
+    "RightArmGroup": None, "RightWristAnchor": "RightArmGroup", "LeftWristAnchor": None,
+}
+SIGNATURES = {
+    "Caretaker": {CANARY}, "Chaplain": {GOLD}, "Judge": {WOOD}, "Marie": {ORANGE, CRIMSON},
+    "Musa": {BLADE}, "Nurse": {RED}, "Perez": {COBALT}, "Prosecutor": {SCARLET},
+    "Raymond": {COBALT, MAGENTA}, "RobotWoman": {CANARY}, "SalamanoDog": {CANARY},
+}
 
 
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def measure_character(objs):
-    """
-    Compute total triangle count, degenerate face count, Unity-space height bounds
-    (min_y, max_y), material slots, and verify required hierarchy nodes.
-    """
+def read_fbx(path):
+    if bpy.ops.import_scene.fbx(filepath=str(path), use_custom_normals=True) != {"FINISHED"}:
+        raise RuntimeError(f"Could not import {path.name}")
+
+
+def export_fbx(path):
+    bpy.ops.object.select_all(action="SELECT")
+    if bpy.ops.export_scene.fbx(
+        filepath=str(path), use_selection=True, object_types={"EMPTY", "MESH"},
+        axis_forward="-Z", axis_up="Y", bake_space_transform=True,
+        apply_scale_options="FBX_SCALE_ALL", mesh_smooth_type="FACE",
+        bake_anim=False, add_leaf_bones=False,
+    ) != {"FINISHED"} or path.stat().st_size == 0:
+        raise RuntimeError(f"Could not export {path.name}")
+
+
+def inspect_geometry(objects):
+    triangles = degenerate = smooth = invalid_edges = 0
+    slots, points = set(), []
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        mesh = obj.data
+        mesh.calc_loop_triangles()
+        triangles += len(mesh.loop_triangles)
+        degenerate += sum(not math.isfinite(face.area) or face.area <= 1e-10
+                          for face in mesh.polygons)
+        degenerate += sum(not math.isfinite(tri.area) or tri.area <= 1e-10
+                          for tri in mesh.loop_triangles)
+        smooth += sum(poly.use_smooth for poly in mesh.polygons)
+        slots.update(mat.name if mat else "<unassigned>" for mat in mesh.materials)
+        if not mesh.materials:
+            slots.add("<unassigned>")
+        points.extend(b2u(obj.matrix_world @ v.co) for v in mesh.vertices)
+        bm = bmesh.new()
+        try:
+            bm.from_mesh(mesh)
+            invalid_edges += sum(not edge.is_manifold or not edge.is_contiguous for edge in bm.edges)
+        finally:
+            bm.free()
+
+    if not points or any(not all(map(math.isfinite, p)) for p in points):
+        raise ValueError("Missing mesh geometry or non-finite coordinates")
+    lows = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+    highs = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+    return triangles, degenerate, smooth, invalid_edges, slots, lows, highs
+
+
+def check_actor(actor, label, source=None):
     bpy.context.view_layer.update()
-    tris = 0
-    degen = 0
-    min_y = 1e9
-    max_y = -1e9
-    mats = set()
-    names = {o.name for o in objs}
+    objects = bpy.context.scene.objects
+    tris, degen, smooth, bad_edges, slots, lows, highs = inspect_geometry(objects)
+    errors = []
+    missing = REQUIRED_PARENTS.keys() - objects.keys()
+    if missing:
+        errors.append(f"missing nodes {sorted(missing)}")
+    for name, parent in REQUIRED_PARENTS.items():
+        obj = objects.get(name)
+        if obj and (obj.parent.name if obj.parent else None) != parent:
+            errors.append(f"{name} must be parented to {parent}")
+    expected_slots = {WHITE, SLATE} | SIGNATURES.get(actor.name, set())
+    if slots != expected_slots or not slots <= SWATCHES.keys():
+        errors.append(f"slots {sorted(slots)} differ from {sorted(expected_slots)}")
+    if degen or smooth or bad_edges:
+        errors.append(f"degenerate polygons/triangles={degen}, smooth faces={smooth}, invalid edges={bad_edges}")
+    if not 800 <= tris <= 2200:
+        errors.append(f"{tris} triangles outside 800–2200")
+    if abs(lows.y) > .002 or min(highs - lows) <= 0:
+        errors.append(f"invalid bounds with ground y={lows.y:+.4f}m")
 
-    for o in objs:
-        if o.type == "MESH" and o.data is not None:
-            mesh = o.data
-            for poly in mesh.polygons:
-                tris += max(1, len(poly.vertices) - 2)
-                if poly.area < 1e-8:
-                    degen += 1
-            for m in mesh.materials:
-                if m is not None:
-                    mats.add(m.name)
-            mw = o.matrix_world
-            for v in mesh.vertices:
-                w = mw @ v.co  # Blender Z is Unity Y!
-                if w.z < min_y:
-                    min_y = w.z
-                if w.z > max_y:
-                    max_y = w.z
+    positions = {obj.name: b2u(obj.matrix_world.translation) for obj in objects}
 
-    missing = sorted(REQUIRED_NODES - names)
-    return {
-        "tris": tris,
-        "degen": degen,
-        "min_y": min_y,
-        "max_y": max_y,
-        "height": max_y - min_y,
-        "materials": sorted(mats),
-        "missing_nodes": missing,
-    }
+    def check_right(slot):
+        arm = objects["RightArmGroup"]
+        if slot not in {m.name for m in arm.data.materials}:
+            errors.append(f"{slot} must move with RightArmGroup")
+
+    details = ""
+    if not missing:
+        right, left = positions["RightWristAnchor"], positions["LeftWristAnchor"]
+        shoulder = positions["RightArmGroup"]
+        if right.x <= 0 or left.x >= 0 or shoulder.x <= 0:
+            errors.append("wrist/arm hierarchy has incorrect handedness")
+        if actor.name == "Prosecutor" and (right.y <= shoulder.y or right.z - shoulder.z < .25 or right.x <= shoulder.x):
+            errors.append("accusing arm must extend up, forward and outward")
+        if actor.name == "Raymond":
+            check_right(MAGENTA)
+        if actor.name == "Judge":
+            check_right(WOOD)
+        if actor.name == "Musa":
+            check_right(BLADE)
+
+    if actor.name == "SalamanoDog":
+        body = objects["Body"]
+        shoulder_height = max((body.matrix_world @ v.co).z for v in body.data.vertices)
+        if not .34 <= shoulder_height <= .38:
+            errors.append(f"dog shoulder height={shoulder_height:.3f}m")
+        end = positions.get("LeashEnd")
+        if end is None or (end + Vector(DOG_OFFSET) - Vector(SALAMANO_GRIP)).length > .002:
+            errors.append("leash end misses Salamano's right grip at the Unity dog offset")
+        details = f" | shoulder={shoulder_height:.3f}m"
+    else:
+        if abs(highs.y - actor.height) > .003:
+            errors.append(f"height={highs.y:.3f}m expected {actor.height:.3f}m")
+        if actor.name == "Salamano":
+            grip = positions.get("RightGripAnchor")
+            if grip is None or objects["RightGripAnchor"].parent != objects.get("RightArmGroup"):
+                errors.append("leash grip must move with RightArmGroup")
+            elif (grip - Vector(SALAMANO_GRIP)).length > .002:
+                errors.append("leash grip is out of position")
+
+    if actor.seated:
+        pelvis = positions.get("PelvisAnchor")
+        if pelvis is None or abs(pelvis.y - SEAT) > .002:
+            errors.append("seated pelvis is outside 0.460 ± 0.002m")
+        if pelvis is not None:
+            details += f" | pelvis={pelvis.y:.3f}m"
+    if source:
+        old_tris, old_lows, old_highs, old_positions = source
+        if tris != old_tris or max((lows - old_lows).length, (highs - old_highs).length) > .002:
+            errors.append("FBX round-trip changed triangle count or bounds")
+        if positions.keys() != old_positions.keys() or any(
+            (positions[name] - point).length > .002 for name, point in old_positions.items() if name in positions
+        ):
+            errors.append("FBX round-trip moved or lost a hierarchy node")
+
+    status = "FAIL" if errors else label
+    print(f"[{status}] {fbx_name(actor):27} | {tris:4} tris | "
+          f"y=[{lows.y:+.3f}, {highs.y:.3f}]m | degenerate={degen} | missing={len(missing)}"
+          f"{details} | {', '.join(sorted(slots))}", flush=True)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return tris, lows, highs, positions
 
 
-def export_fbx(objs, filepath):
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    if objs:
-        bpy.context.view_layer.objects.active = objs[0]
+def build_all(verify):
+    # Stage the full batch before replacing the Unity assets.
+    with tempfile.TemporaryDirectory(prefix="outstander-characters-") as temp:
+        stage = Path(temp)
+        source = {}
+        for actor in CHARACTER_REGISTRY:
+            clear_scene()
+            build(actor)
+            name = fbx_name(actor)
+            source[name] = check_actor(actor, "BUILD")
+            export_fbx(stage / name)
 
-    bpy.ops.export_scene.fbx(
-        filepath=filepath,
-        use_selection=True,
-        apply_scale_options="FBX_SCALE_ALL",
-        axis_forward="-Z",
-        axis_up="Y",
-        bake_space_transform=True,
-        mesh_smooth_type="FACE",
-        use_mesh_modifiers=True,
-        add_leaf_bones=False,
-    )
+        if verify:
+            errors = []
+            for actor in CHARACTER_REGISTRY:
+                name = fbx_name(actor)
+                try:
+                    clear_scene()
+                    read_fbx(stage / name)
+                    check_actor(actor, "PASS", source[name])
+                except (RuntimeError, ValueError) as error:
+                    errors.append(f"{name}: {error}")
+            if errors:
+                raise RuntimeError("FBX verification failed:\n" + "\n".join(errors))
+
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        for name in source:
+            os.replace(stage / name, OUT_DIR / name)
+        print(f"Exported {len(source)}/{len(CHARACTER_REGISTRY)} FBXs to {OUT_DIR}", flush=True)
+        if verify:
+            print(f"VERIFIED {len(source)}/{len(CHARACTER_REGISTRY)} FBXs | 0 errors | "
+                  "0 missing nodes | 0 degenerate faces", flush=True)
 
 
-def build_all_characters():
-    os.makedirs(OUT_DIR, exist_ok=True)
-    results = []
+def render_qa(path):
+    """Render front, three-quarter and seated views of the actual exported meshes."""
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    actors = {fbx_name(actor): actor for actor in CHARACTER_REGISTRY}
+    heroes = ("Nurse", "Marie", "Raymond", "Prosecutor", "RobotWoman", "Salamano")
+    rest = ("Celeste", "Boss", "Chaplain", "Musa")
+    seated = tuple(actor.name for actor in CHARACTER_REGISTRY if actor.seated)
 
-    print("=" * 116)
-    print("OUTSTANDER V4 — HIGH-PRECISION PLANAR-SCULPTED CHARACTER BUILDER & FBX EXPORTER")
-    print(f"Output Directory: {OUT_DIR}")
-    print("=" * 116)
-
-    for char_name, builder_fn, is_seated in CHARACTER_REGISTRY:
+    def shot(suffix, rows, yaw, scale, size):
         clear_scene()
-        objs = builder_fn()
-        stats = measure_character(objs)
+        scene = bpy.context.scene
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = 12
+        scene.cycles.use_denoising = True
+        scene.render.resolution_x, scene.render.resolution_y = size
+        scene.render.resolution_percentage = 100
+        scene.world = bpy.data.worlds.new("Studio")
+        scene.world.use_nodes = True
+        background = scene.world.node_tree.nodes.get("Background")
+        background.inputs["Color"].default_value = (.23, .26, .32, 1)
+        background.inputs["Strength"].default_value = .45
+        scene.view_settings.view_transform = "Standard"
 
-        fbx_path = os.path.join(OUT_DIR, f"{char_name}.fbx")
-        export_fbx(objs, fbx_path)
-        fsize = os.path.getsize(fbx_path) if os.path.exists(fbx_path) else 0
+        for names, is_seated, elevation in rows:
+            spacing = 1.42 if is_seated else 1.38
+            for index, name in enumerate(names):
+                tag = f"Char_{name}{'_Seated' if is_seated else ''}.fbx"
+                pivot = bpy.data.objects.new(f"QA_{name}", None)
+                scene.collection.objects.link(pivot)
+                x = (index - (len(names) - 1) / 2) * spacing
+                pivot.location = (x, 0, elevation)
+                pivot.rotation_euler.z = yaw
+                shifts = [(actors[tag], (0, 0, 0))]
+                if name == "Salamano":
+                    shifts.append((actors["Char_SalamanoDog.fbx"], DOG_OFFSET))
+                for actor, shift in shifts:
+                    before = set(scene.objects)
+                    read_fbx(OUT_DIR / fbx_name(actor))
+                    for obj in set(scene.objects) - before:
+                        if obj.parent is None:
+                            obj.parent = pivot
+                            obj.location += u2b(shift)
+                if is_seated:
+                    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, .230))
+                    seat = bpy.context.object
+                    seat.parent = pivot
+                    seat.dimensions = (.535, .385, .460)
+                    mat = bpy.data.materials.get("QABench") or bpy.data.materials.new("QABench")
+                    mat.diffuse_color = (.24, .185, .155, 1)
+                    seat.data.materials.append(mat)
 
-        if stats["missing_nodes"]:
-            raise RuntimeError(f"{char_name} missing mandatory nodes: {stats['missing_nodes']}")
-        if fsize <= 0:
-            raise RuntimeError(f"{char_name}.fbx failed to export (0 bytes)")
-
-        results.append((char_name, is_seated, fsize, stats))
-        seat_str = "pelvis=0.46m" if is_seated else "standing    "
-        print(
-            f"  [OK] {char_name:24s} | {stats['tris']:5d} tris | degen={stats['degen']:2d} | "
-            f"y=[{stats['min_y']:+.3f}, {stats['max_y']:.3f}]m (h={stats['height']:.2f}m) | "
-            f"{seat_str} | {fsize//1024:3d} KB | mats={stats['materials']}"
-        )
-
-    print("=" * 116)
-    print(f"SUCCESS: Exported {len(results)}/{len(CHARACTER_REGISTRY)} character FBX files cleanly!")
-    print("=" * 116)
-    return results
-
-
-def verify_all_exported_fbx():
-    """
-    Re-import EVERY exported .fbx into a fresh empty Blender scene and validate:
-      - Triangle count (>= 2,500 on all 17 human characters, >= 1,200 on Salamano's dog)
-      - Zero degenerate faces
-      - Exact standing heights (1.70-1.95m) & ground contact (min_y ~ 0.000m)
-      - All 6 mandatory hierarchy nodes present
-      - All canonical material slot names intact
-    """
-    print("=" * 116)
-    print("OUTSTANDER V4 — AUTOMATED FBX RE-IMPORT VERIFICATION")
-    print("=" * 116)
-
-    failures = []
-    for char_name, _, is_seated in CHARACTER_REGISTRY:
-        fbx_path = os.path.join(OUT_DIR, f"{char_name}.fbx")
-        clear_scene()
-        bpy.ops.import_scene.fbx(filepath=fbx_path)
-        objs = list(bpy.context.scene.objects)
-        stats = measure_character(objs)
-
-        min_tris = 1200 if char_name == "Char_SalamanoDog" else 2500
-        err = []
-        if stats["tris"] < min_tris:
-            err.append(f"tris={stats['tris']} < {min_tris}")
-        if stats["degen"] > 0:
-            err.append(f"degenerate_faces={stats['degen']}")
-        if stats["missing_nodes"]:
-            err.append(f"missing_nodes={stats['missing_nodes']}")
-        if abs(stats["min_y"]) > 0.008:
-            err.append(f"min_y={stats['min_y']:+.4f}m (expected ~0.000m)")
-        if not is_seated and char_name != "Char_SalamanoDog":
-            if stats["max_y"] < 1.68 or stats["max_y"] > 1.96:
-                err.append(f"standing max_y={stats['max_y']:.3f}m out of [1.68, 1.96]")
-
-        status = "PASS" if not err else "FAIL"
-        if err:
-            failures.append((char_name, err))
-        print(
-            f"  [{status}] {char_name:24s} | {stats['tris']:5d} tris | degen={stats['degen']:2d} | "
-            f"y=[{stats['min_y']:+.3f}, {stats['max_y']:.3f}]m | nodes=6/6 | mats={len(stats['materials'])}"
-            + (f"  <-- {err}" if err else "")
-        )
-
-    print("=" * 116)
-    if failures:
-        raise RuntimeError(f"FBX verification failed on {len(failures)} characters: {failures}")
-    print(f"VERIFIED: All {len(CHARACTER_REGISTRY)}/{len(CHARACTER_REGISTRY)} re-imported FBX models PASSED all checks!")
-    print("=" * 116)
-
-
-def _setup_workbench_studio(scene, width=1920, height=1080):
-    scene.render.engine = "BLENDER_WORKBENCH"
-    scene.display.shading.light = "STUDIO"
-    scene.display.shading.color_type = "MATERIAL"
-    scene.display.shading.show_cavity = True
-    scene.display.shading.cavity_type = "BOTH"
-    scene.display.shading.cavity_ridge_factor = 1.25
-    scene.display.shading.cavity_valley_factor = 1.45
-    scene.display.shading.show_object_outline = True
-    scene.display.shading.object_outline_color = (0.06, 0.10, 0.24)
-    scene.display.shading.show_shadows = True
-    scene.render.resolution_x = width
-    scene.render.resolution_y = height
-
-    world = bpy.data.worlds.new("QAWorld")
-    scene.world = world
-    world.color = (0.95, 0.72, 0.36)
-
-    bpy.ops.mesh.primitive_plane_add(size=50.0, location=(0.0, 0.0, 0.0))
-    floor = bpy.context.active_object
-    fmat = bpy.data.materials.new("QAFloor")
-    fmat.diffuse_color = (0.95, 0.85, 0.64, 1.0)
-    floor.data.materials.append(fmat)
-
-
-def render_qa_contact_sheet(qa_image_path):
-    """
-    Render 3 studio QA sheets:
-      1) Full 18-character lineup (standing row + seated row on 0.46m benches)
-      2) Tight Hero 6-character front close-up matching concept_characters_v2!
-      3) 3/4 oblique close-up of Hero lineup + Salamano's dog & Vigil Room seated trio!
-    """
-    clear_scene()
-    scene = bpy.context.scene
-    _setup_workbench_studio(scene, 1920, 1080)
-
-    standing_order = [
-        "Char_Nurse", "Char_Marie", "Char_Raymond", "Char_Salamano", "Char_SalamanoDog",
-        "Char_Prosecutor", "Char_RobotWoman", "Char_Celeste", "Char_Boss", "Char_Chaplain", "Char_Musa"
-    ]
-    seated_order = [
-        "Char_Caretaker_Seated", "Char_Nurse_Seated", "Char_Perez_Seated",
-        "Char_RobotWoman_Seated", "Char_Marie_Seated", "Char_Judge_Seated", "Char_Juror_Seated"
-    ]
-    reg_map = {name: fn for name, fn, _ in CHARACTER_REGISTRY}
-
-    salamano_bx = 0.0
-    for idx, name in enumerate(standing_order):
-        objs = reg_map[name]()
-        if name == "Char_SalamanoDog":
-            # Unity (-0.46, 0, +0.14) -> Blender (+0.46, -0.14, 0)
-            bx = salamano_bx + 0.46
-            by = -0.14
-        else:
-            slot = idx if idx < 4 else idx - 1
-            bx = -5.2 + slot * 1.15
-            by = 0.0
-            if name == "Char_Salamano":
-                salamano_bx = bx
-        for o in objs:
-            if o.parent is None:
-                o.location.x += bx
-                o.location.y += by
-
-    bench_mat = bpy.data.materials.new("QABench")
-    bench_mat.diffuse_color = (0.52, 0.24, 0.10, 1.0)
-    for idx, name in enumerate(seated_order):
-        objs = reg_map[name]()
-        bx = -3.9 + idx * 1.30
-        bz = 2.25
-        for o in objs:
-            if o.parent is None:
-                o.location.x += bx
-                o.location.z += bz
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(bx, 0.06, bz + 0.23))
-        seat = bpy.context.active_object
-        seat.scale = (0.52, 0.44, 0.46)
-        seat.data.materials.append(bench_mat)
-
-    cam_data = bpy.data.cameras.new("QACam")
-    cam_data.type = "ORTHO"
-    cam = bpy.data.objects.new("QACam", cam_data)
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-
-    def shoot(path, loc, target, ortho_scale):
-        cam_data.ortho_scale = ortho_scale
-        cam.location = loc
-        direction = Vector(target) - Vector(loc)
-        cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = path
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        z = max(row[2] for row in rows) / 2 + .93
+        cam = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+        cam.data.type = "ORTHO"
+        cam.data.ortho_scale = scale
+        cam.location = (0, -12, z + 1.0)
+        cam.rotation_euler = (Vector((0, 0, z)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        for name, position, energy, width in (
+            ("Key", (-3, -5, z + 5), 1550, 4),
+            ("Fill", (4, -3, z + 1.5), 350, 5),
+            ("Rim", (1, 4, z + 4), 1100, 4),
+        ):
+            data = bpy.data.lights.new(name, "AREA")
+            data.energy, data.size = energy, width
+            light = bpy.data.objects.new(name, data)
+            scene.collection.objects.link(light)
+            light.location = position
+            light.rotation_euler = (Vector((0, 0, z)) - light.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = str(path.with_name(path.stem + suffix + ".png"))
         bpy.ops.render.render(write_still=True)
-        print(f"[QA] Rendered: {path}")
 
-    # 1) Full 18-character contact sheet
-    shoot(qa_image_path, (0.4, -12.0, 2.20), (0.0, 0.0, 2.02), 12.8)
-
-    # 2) Tight Hero 6-character front close-up (Nurse, Marie, Raymond, Salamano+Dog, Prosecutor, RobotWoman!)
-    closeup_path = qa_image_path.replace(".png", "_hero_front.png")
-    shoot(closeup_path, (-2.25, -9.0, 1.10), (-2.25, 0.0, 0.96), 6.8)
-
-    # 3) 3/4 oblique close-up (verifies depth, pleats, hands, dog greyhound profile, Prosecutor arm & sash!)
-    oblique_path = qa_image_path.replace(".png", "_hero_34.png")
-    shoot(oblique_path, (-6.2, -7.8, 1.45), (-2.1, 0.0, 0.95), 6.2)
-
-    # 4) Seated Vigil + Courtroom row close-up (Caretaker cup, Nurse, Perez handkerchief, RobotWoman bowler, Judge gavel!)
-    seated_path = qa_image_path.replace(".png", "_seated.png")
-    shoot(seated_path, (-0.2, -9.0, 3.30), (-0.1, 0.0, 3.05), 8.8)
+    shot("", [(heroes, False, 0), (rest, False, 2.09), (seated, True, 4.18)],
+         .23, 10.35, (1980, 1190))
+    shot("_hero_front", [(heroes, False, 0)], 0, 8.90, (1920, 575))
+    shot("_hero_34", [(heroes, False, 0)], -.95, 8.90, (1920, 575))
+    shot("_seated", [(seated, True, 0)], -.50, 10.25, (1920, 495))
 
 
 if __name__ == "__main__":
-    argv = sys.argv
-    qa_path = None
-    do_verify = False
-    if "--" in argv:
-        extra = argv[argv.index("--") + 1:]
-        if "--render-qa" in extra:
-            qa_path = extra[extra.index("--render-qa") + 1]
-        if "--verify-fbx" in extra:
-            do_verify = True
-
-    build_all_characters()
-    if do_verify:
-        verify_all_exported_fbx()
-    if qa_path:
-        render_qa_contact_sheet(qa_path)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-fbx", action="store_true")
+    parser.add_argument("--render-qa", metavar="PNG")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    build_all(args.verify_fbx)
+    if args.render_qa:
+        render_qa(args.render_qa)

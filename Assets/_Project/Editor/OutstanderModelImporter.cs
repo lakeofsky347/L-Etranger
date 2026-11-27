@@ -245,14 +245,14 @@ namespace Outstander.EditorTools
             if (built == null) return existing;
 
             built.name = fpName;
-            // Ultra-fine hairline ink outline on close-up high-precision first-person fingers & held revolver/cigarette
+            // Clean monolithic sculptural first-person hands & revolver (zero black outline clutter)
             if (built.HasProperty("_OutlineWidth"))
             {
-                built.SetFloat("_OutlineWidth", 0.0018f);
+                built.SetFloat("_OutlineWidth", 0.0f);
             }
             if (built.HasProperty("_SkewFactor"))
             {
-                built.SetFloat("_SkewFactor", 0.22f);
+                built.SetFloat("_SkewFactor", 0.20f);
             }
 
             if (existing != null)
@@ -279,35 +279,32 @@ namespace Outstander.EditorTools
             }
 
             string diskPath = Path.Combine(Directory.GetCurrentDirectory(), VigilMosaicTexPath);
-            Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(VigilMosaicTexPath);
-            if (tex == null || !File.Exists(diskPath))
+            // Always regenerate calm turquoise-teal geometric tile texture so Palette updates propagate cleanly
+            Texture2D generated = Palette.CreateVigilMosaicFloorTexture(512);
+            byte[] pngBytes = generated.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(generated);
+
+            string dir = Path.GetDirectoryName(diskPath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
             {
-                Texture2D generated = Palette.CreateVigilMosaicFloorTexture(512);
-                byte[] pngBytes = generated.EncodeToPNG();
-                UnityEngine.Object.DestroyImmediate(generated);
-
-                string dir = Path.GetDirectoryName(diskPath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-
-                File.WriteAllBytes(diskPath, pngBytes);
-                AssetDatabase.ImportAsset(VigilMosaicTexPath, ImportAssetOptions.ForceUpdate);
-
-                if (AssetImporter.GetAtPath(VigilMosaicTexPath) is TextureImporter ti)
-                {
-                    ti.textureType = TextureImporterType.Default;
-                    ti.wrapMode = TextureWrapMode.Repeat;
-                    ti.filterMode = FilterMode.Bilinear;
-                    ti.anisoLevel = 8;
-                    ti.sRGBTexture = true;
-                    ti.mipmapEnabled = true;
-                    ti.SaveAndReimport();
-                }
-
-                tex = AssetDatabase.LoadAssetAtPath<Texture2D>(VigilMosaicTexPath);
+                Directory.CreateDirectory(dir);
             }
+
+            File.WriteAllBytes(diskPath, pngBytes);
+            AssetDatabase.ImportAsset(VigilMosaicTexPath, ImportAssetOptions.ForceUpdate);
+
+            if (AssetImporter.GetAtPath(VigilMosaicTexPath) is TextureImporter ti)
+            {
+                ti.textureType = TextureImporterType.Default;
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.filterMode = FilterMode.Bilinear;
+                ti.anisoLevel = 8;
+                ti.sRGBTexture = true;
+                ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+
+            Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(VigilMosaicTexPath);
 
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(VigilMosaicMatPath);
             Shader litShader = Shader.Find("Universal Render Pipeline/Lit");

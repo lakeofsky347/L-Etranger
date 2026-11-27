@@ -4,11 +4,11 @@ Shader "Outstander/SignatureAccentHDR"
     {
         _BaseColor ("Signature Color", Color) = (0.902, 0.0, 0.071, 1)
         _ShadowTint ("Shadow Tint", Color) = (0.35, 0.02, 0.05, 1)
-        _HDRBoost ("Base HDR Boost", Range(0.5, 4.0)) = 1.28
-        _RimBoost ("Rim Flare Boost", Range(0.0, 2.0)) = 0.45
-        _PulseSpeed ("Vertigo Pulse Speed", Range(0.0, 10.0)) = 2.8
-        _OutlineWidth ("Outline Width", Range(0.0, 0.03)) = 0.0045
-        _OutlineColor ("Outline Color", Color) = (0.078, 0.125, 0.282, 1)
+        _HDRBoost ("Base HDR Boost", Range(0.5, 4.0)) = 1.24
+        _RimBoost ("Rim Flare Boost", Range(0.0, 2.0)) = 0.42
+        _PulseSpeed ("Vertigo Pulse Speed", Range(0.0, 10.0)) = 2.6
+        _OutlineWidth ("Outline Width", Range(0.0, 0.03)) = 0.0
+        _OutlineColor ("Outline Color", Color) = (0.063, 0.188, 0.549, 1)
     }
 
     SubShader
@@ -92,9 +92,8 @@ Shader "Outstander/SignatureAccentHDR"
                 float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
                 Light mainLight = GetMainLight();
                 float ndotl = dot(flatNormal, mainLight.direction);
-                float litMask = smoothstep(-0.10, 0.10, ndotl);
+                float litMask = smoothstep(-0.12, 0.12, ndotl);
 
-                // Catch indoor point light directionality without ever letting the signature accent turn dark
                 float addFactor = 0.0;
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
@@ -113,18 +112,20 @@ Shader "Outstander/SignatureAccentHDR"
                 #endif
 
                 float combinedLit = saturate(max(litMask, addFactor));
-                half3 facetShade = lerp(_ShadowTint.rgb, _BaseColor.rgb, half(lerp(0.66, 1.0, combinedLit)));
+                half3 facetShade = lerp(_ShadowTint.rgb, _BaseColor.rgb, half(lerp(0.68, 1.0, combinedLit)));
 
-                // Crisp rim edge glow that intensifies during emotional vertigo
+                // Strictly bypasses _GlobalWorldDesaturation and surges dramatically in chroma + HDR radiance during intense emotion!
+                half lum = dot(facetShade, half3(0.299h, 0.587h, 0.114h));
+                half3 hyperVivid = max(half3(0.0h, 0.0h, 0.0h), lerp(half3(lum, lum, lum), facetShade, half(1.0 + _GlobalVertigoHighlight * 0.72)));
+
                 float ndotv = saturate(dot(flatNormal, viewDirWS));
-                float rimBand = smoothstep(0.55, 0.72, pow(1.0 - ndotv, 2.8));
+                float rimBand = smoothstep(0.56, 0.72, pow(1.0 - ndotv, 2.8));
 
-                // Strictly resists _GlobalWorldDesaturation and surges with a subtle heartbeat pulse during vertigo!
                 float pulse = 0.5 + 0.5 * sin(_Time.y * _PulseSpeed);
-                float vertigoSurge = _GlobalVertigoHighlight * (1.55 + pulse * 0.35);
+                float vertigoSurge = _GlobalVertigoHighlight * (1.75 + pulse * 0.35);
                 float boost = _HDRBoost + vertigoSurge;
 
-                half3 finalRgb = facetShade * half(boost) + _BaseColor.rgb * half(rimBand * (_RimBoost + _GlobalVertigoHighlight * 0.75));
+                half3 finalRgb = hyperVivid * half(boost) + _BaseColor.rgb * half(rimBand * (_RimBoost + _GlobalVertigoHighlight * 0.95));
                 return half4(finalRgb, 1.0h);
             }
             ENDHLSL
@@ -171,6 +172,12 @@ Shader "Outstander/SignatureAccentHDR"
             Varyings vertOutline(Attributes IN)
             {
                 Varyings OUT;
+                if (_OutlineWidth <= 0.0001)
+                {
+                    OUT.positionCS = float4(0.0, 0.0, 0.0, 0.0);
+                    return OUT;
+                }
+
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float3 relPos = posWS - _WorldSpaceCameraPos;
                 posWS.x += _GlobalSpatialSkew.x * relPos.y * 0.45;
@@ -178,7 +185,7 @@ Shader "Outstander/SignatureAccentHDR"
 
                 float3 normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
                 float camDist = length(posWS - _WorldSpaceCameraPos);
-                float distScale = clamp(camDist * 0.25, 0.25, 1.6);
+                float distScale = clamp(camDist * 0.20, 0.15, 1.2);
                 posWS += normalWS * (_OutlineWidth * distScale);
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 return OUT;

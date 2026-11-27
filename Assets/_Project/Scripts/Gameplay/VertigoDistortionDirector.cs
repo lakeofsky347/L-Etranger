@@ -7,9 +7,11 @@ using Outstander.Visuals;
 namespace Outstander.Gameplay
 {
     /// <summary>
-    /// Orchestrates Camusian emotional vertigo: Dolly-Zoom FOV compression, Dutch-angle roll,
-    /// URP lens distortion / chromatic aberration / bloom surge, and global shader spatial skew &
-    /// selective desaturation so vivid HDR character signature accents blaze while the world warps.
+    /// Orchestrates Camusian emotional vertigo:
+    /// - Normal gameplay (intensity < 0.35): ZERO world desaturation so Mediterranean scenes remain vivid & sunlit!
+    /// - Intense emotional climax (intensity >= 0.40 -> 1.0): World architecture drains & darkens while character
+    ///   signature accents AND key important scene accents surge in vividness, paired with Dolly-Zoom FOV compression,
+    ///   Dutch-angle roll, barrel lens distortion, RGB chromatic aberration, and dramatic vignette.
     /// </summary>
     public class VertigoDistortionDirector : MonoBehaviour
     {
@@ -56,6 +58,14 @@ namespace Outstander.Gameplay
         public void SetVertigoTarget(float intensity01) => _targetIntensity = Mathf.Clamp01(intensity01);
         public void SetPassiveDesaturation(float desat01) => _passiveDesaturation = Mathf.Clamp01(desat01);
 
+        public void SetVertigoImmediate(float intensity01, float passiveDesat01 = 0f)
+        {
+            _targetIntensity = Mathf.Clamp01(intensity01);
+            _currentIntensity = _targetIntensity;
+            _passiveDesaturation = Mathf.Clamp01(passiveDesat01);
+            ApplyValues(_currentIntensity);
+        }
+
         public void ResetImmediate()
         {
             _targetIntensity = 0f;
@@ -75,50 +85,52 @@ namespace Outstander.Gameplay
             if (_lens == null && globalVolume != null) BindVolumeProfile();
 
             float t = Time.time;
-            float pulse = v > 0.01f ? Mathf.Sin(t * 2.4f) * 0.075f * v : 0f;
+            float pulse = v > 0.05f ? Mathf.Sin(t * 2.4f) * 0.065f * v : 0f;
             float effective = Mathf.Clamp01(v + pulse);
+
+            // Climax curve: normal scenes stay 100% crisp & vivid; intense emotional climaxes (>0.40) surge dramatically!
+            float climax01 = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.38f, 1.0f, effective));
 
             if (_lens != null)
             {
                 _lens.intensity.overrideState = true;
-                _lens.intensity.value = Mathf.Lerp(0f, -0.44f, effective);
+                _lens.intensity.value = Mathf.Lerp(0f, -0.52f, climax01);
                 _lens.scale.overrideState = true;
-                _lens.scale.value = Mathf.Lerp(1f, 0.91f, effective);
+                _lens.scale.value = Mathf.Lerp(1f, 0.89f, climax01);
             }
             if (_chroma != null)
             {
                 _chroma.intensity.overrideState = true;
-                _chroma.intensity.value = Mathf.Lerp(0.02f, 0.70f, effective);
+                _chroma.intensity.value = Mathf.Lerp(0.0f, 0.82f, climax01);
             }
             if (_vignette != null)
             {
                 _vignette.intensity.overrideState = true;
-                _vignette.intensity.value = Mathf.Lerp(0.18f, 0.46f, effective);
+                _vignette.intensity.value = Mathf.Lerp(0.12f, 0.56f, climax01);
             }
             if (_bloom != null)
             {
                 _bloom.intensity.overrideState = true;
-                _bloom.intensity.value = Mathf.Lerp(0.35f, 0.78f, effective);
+                _bloom.intensity.value = Mathf.Lerp(0.32f, 0.92f, climax01);
             }
             if (playerVcam != null)
             {
                 var lens = playerVcam.Lens;
-                // Dolly-Zoom FOV compression + subtle breathing pulse
-                lens.FieldOfView = baseFov + Mathf.Sin(t * 1.85f) * 5.0f * effective - effective * 7.2f;
-                // Subtle unsettling Dutch-angle roll during peak vertigo
-                float dutchWeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 1.0f, effective));
-                lens.Dutch = Mathf.Sin(t * 1.15f) * 4.2f * dutchWeight;
+                lens.FieldOfView = baseFov + Mathf.Sin(t * 1.85f) * 4.5f * climax01 - climax01 * 8.5f;
+                float dutchWeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.0f, effective));
+                lens.Dutch = Mathf.Sin(t * 1.15f) * 4.8f * dutchWeight;
                 playerVcam.Lens = lens;
             }
 
             Vector3 skew = new Vector3(
-                Mathf.Sin(t * 1.7f) * 0.065f * effective,
-                Mathf.Cos(t * 1.3f) * 0.055f * effective,
-                0.085f * effective);
+                Mathf.Sin(t * 1.7f) * 0.075f * climax01,
+                Mathf.Cos(t * 1.3f) * 0.065f * climax01,
+                0.095f * climax01);
 
-            float vertigoDesat = Mathf.SmoothStep(0f, 0.76f, Mathf.InverseLerp(0.42f, 1.0f, effective));
+            // Only drain world color during true emotional climax or explicit late-route numbness
+            float vertigoDesat = Mathf.Lerp(0f, 0.90f, climax01);
             float worldDesat = Mathf.Max(_passiveDesaturation, vertigoDesat);
-            Palette.SetGlobalVertigoState(worldDesat, skew, effective);
+            Palette.SetGlobalVertigoState(worldDesat, skew, climax01);
         }
     }
 }

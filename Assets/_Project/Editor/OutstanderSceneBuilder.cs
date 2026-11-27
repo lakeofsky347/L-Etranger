@@ -38,26 +38,43 @@ namespace Outstander.EditorTools
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Vibrant Mediterranean Day Sky + Twinkling Starry Night Sky
+            // THREE Distinct Vibrant Skyboxes:
+            // 1. Algiers Vivid Azure-Cobalt Mediterranean Sky
+            // 2. 42°C Blinding Beach Scorching Golden-Orange Sky
+            // 3. Prison Cell Twinkling Mediterranean Starry Night Sky
             var daySky = Palette.CreateSkyMaterial(
                 Palette.CobaltSky,
-                Palette.SunGold,
+                Palette.AzureHorizon,
                 Palette.UltramarineShadow,
                 Palette.BladeFlareWhite,
+                exposure: 1.16f,
+                starDensity: 0f,
+                matName: "VibrantDaySky");
+            var beachSky = Palette.CreateSkyMaterial(
+                Palette.BeachSkyTop,
+                Palette.BeachSkyHorizon,
+                Palette.CoralTerracotta,
+                Palette.BladeFlareWhite,
                 exposure: 1.18f,
-                starDensity: 0f);
+                starDensity: 0f,
+                matName: "BeachBlazingSky");
             var nightSky = Palette.CreateSkyMaterial(
                 Palette.CellNightBlue,
                 Palette.CobaltSky * 0.42f,
                 Palette.ScorchedTar,
                 Palette.SunShaftGold,
-                exposure: 0.96f,
-                starDensity: 1.35f);
+                exposure: 0.98f,
+                starDensity: 1.45f,
+                matName: "StarryNightSky");
 
             if (daySky != null)
             {
                 daySky = PersistAsset(daySky, "Assets/_Project/Settings/VibrantDaySky.mat");
                 RenderSettings.skybox = daySky;
+            }
+            if (beachSky != null)
+            {
+                beachSky = PersistAsset(beachSky, "Assets/_Project/Settings/BeachBlazingSky.mat");
             }
             if (nightSky != null)
             {
@@ -182,6 +199,7 @@ namespace Outstander.EditorTools
             director.playerCameraPivot = pivotGo.transform;
             director.mainDirectionalLight = dirLight;
             director.daySkyMaterial = daySky;
+            director.beachSkyMaterial = beachSky;
             director.nightSkyMaterial = nightSky;
             director.handsAnimator = handsAnimator;
             director.worldInteractor = worldInteractor;
@@ -483,7 +501,7 @@ namespace Outstander.EditorTools
             var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
             var mosaicFloorMat = OutstanderModelImporter.EnsureVigilMosaicFloorMaterial();
             var sunPatchMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Accent_SunShaftGold");
-            var vigilBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilShutterBeam", new Color(0.84f, 0.56f, 0.94f, 0.06f));
+            var vigilBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilShutterBeam", new Color(1.0f, 0.85f, 0.45f, 0.065f));
 
             // Solid Floor Collider + Seamless Mediterranean Turquoise/Ochre Mosaic Tile Floor (matching concept_vigil_room_v2)
             CreateFacetedCube("FloorBaseCollider", root.transform, new Vector3(0f, -0.10f, 0f), new Vector3(10.2f, 0.20f, 9.2f), Vector3.zero, warmCeilMat, keepCollider: true);
@@ -535,7 +553,7 @@ namespace Outstander.EditorTools
             leftShutterInteract.AddComponent<WorldInteractable>().Configure("vigil_shutter", "拨开钴蓝百叶窗");
 
             // Warm Angled Sunlight Beams streaming diagonally from both shutter pairs + Sunlit Floor Slat Patches
-            var vigilWarmBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilWarmShutterBeam", new Color(0.98f, 0.72f, 0.86f, 0.085f));
+            var vigilWarmBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilWarmShutterBeam", new Color(1.0f, 0.88f, 0.48f, 0.085f));
             BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L_Front", new Vector3(-3.35f, 1.65f, -0.55f), new Vector3(3.1f, 1.55f, 1f), new Vector3(0f, 16f, -34f), vigilWarmBeamMat);
             BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L_Back", new Vector3(-3.45f, 1.60f, 2.05f), new Vector3(2.8f, 1.35f, 1f), new Vector3(0f, 12f, -32f), vigilBeamMat);
             BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_R_Front", new Vector3(3.35f, 1.65f, -0.55f), new Vector3(3.1f, 1.55f, 1f), new Vector3(0f, -16f, 34f), vigilWarmBeamMat);
@@ -557,6 +575,10 @@ namespace Outstander.EditorTools
             {
                 coffinGo = CreateFacetedMesh("CoffinBody", root.transform, new Vector3(0f, 0.66f, 1.15f), Vector3.one, Vector3.zero, OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_AmberCoffin"), FacetedMeshFactory.CreateBeveledCoffinMesh("FrenchHexCoffin"));
             }
+            // Iconic deep Ultramarine Blue hexagonal cast shadow directly beneath the amber coffin onto the turquoise mosaic floor
+            var ultraShadowPoolMat = Palette.GetFacetedWorldMaterial("VigilCoffinUltraShadow", Palette.UltramarineShadow, Palette.CellNightBlue, skewFactor: 0.5f, desatResistance: 0.25f, outlineWidth: 0f);
+            Mesh coffinShadowMesh = FacetedMeshFactory.CreateBeveledCoffinMesh("CoffinCastShadowHex");
+            CreateFacetedMesh("CoffinUltramarineShadowPool", root.transform, new Vector3(0.32f, 0.004f, 1.32f), new Vector3(1.08f, 0.008f, 1.16f), new Vector3(0f, -8f, 0f), ultraShadowPoolMat, coffinShadowMesh);
             var coffinCol = coffinGo.AddComponent<BoxCollider>();
             coffinCol.center = new Vector3(0f, 0.60f, 0f);
             coffinCol.size = new Vector3(2.14f, 1.20f, 0.92f);
@@ -680,10 +702,16 @@ namespace Outstander.EditorTools
             InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_E2", root.transform, new Vector3(6.35f, 0f, 108.0f), new Vector3(0f, -90f, 0f), Vector3.one);
             InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_E3", root.transform, new Vector3(6.35f, 0f, 114.6f), new Vector3(0f, -90f, 0f), Vector3.one);
 
-            CreateFacetedCube("CafeCelesteAwningBase", root.transform, new Vector3(10.25f, 3.25f, 107.8f), new Vector3(2.4f, 0.14f, 8.2f), new Vector3(0f, 0f, 18f), coralMat, keepCollider: false);
+            CreateFacetedCube("CafeCelesteAwningBase", root.transform, new Vector3(10.25f, 3.25f, 107.8f), new Vector3(2.4f, 0.14f, 8.2f), new Vector3(0f, 0f, 18f), cobaltShutterMat, keepCollider: false);
             for (int st = 0; st < 5; st++)
             {
                 CreateFacetedCube($"CafeAwningStripe_{st}", root.transform, new Vector3(10.23f, 3.32f, 104.5f + st * 1.65f), new Vector3(2.42f, 0.08f, 0.80f), new Vector3(0f, 0f, 18f), creamMat, keepCollider: false);
+            }
+            var turqShutterMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseShutter");
+            CreateFacetedCube("WestTownhouseAwningBase", root.transform, new Vector3(-10.25f, 3.25f, 106.8f), new Vector3(2.3f, 0.14f, 7.6f), new Vector3(0f, 0f, -18f), turqShutterMat, keepCollider: false);
+            for (int st = 0; st < 5; st++)
+            {
+                CreateFacetedCube($"WestAwningStripe_{st}", root.transform, new Vector3(-10.23f, 3.32f, 103.8f + st * 1.50f), new Vector3(2.32f, 0.08f, 0.72f), new Vector3(0f, 0f, -18f), creamMat, keepCollider: false);
             }
             CreateFacetedCube("CafeSignBoard", root.transform, new Vector3(11.35f, 3.98f, 107.8f), new Vector3(0.16f, 0.62f, 4.2f), Vector3.zero, cobaltShutterMat, keepCollider: false);
 
@@ -872,13 +900,13 @@ namespace Outstander.EditorTools
             root.transform.position = Vector3.zero;
 
             var saffronWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SaffronWall");
-            var coralWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CoralTerracotta");
-            var floorMat = Palette.GetFacetedWorldMaterial("CourtCobaltFloor", Palette.CobaltSky, outlineWidth: 0.003f);
-            var runnerMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmPlaster");
+            var coralWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TerracottaDark");
+            var floorMat = Palette.GetFacetedWorldMaterial("CourtCobaltFloor", Palette.CourtFloorUltramarine, Palette.CellNightBlue, outlineWidth: 0f);
+            var runnerMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
             var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
             var ceilMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseTile");
             var windowGlowMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Accent_WindowGlow");
-            var courtSunbeamMat = Palette.CreateVolumetricSunbeamMaterial("CourtroomGoldenSunbeam", new Color(1.0f, 0.80f, 0.30f, 0.18f));
+            var courtSunbeamMat = Palette.CreateVolumetricSunbeamMaterial("CourtroomGoldenSunbeam", new Color(1.0f, 0.80f, 0.30f, 0.20f));
 
             // Monumental Hall Shell (15m x 5.65m x 17m)
             CreateFacetedCube("CourtFloor", root.transform, new Vector3(0f, -0.10f, 4.5f), new Vector3(15.2f, 0.20f, 17.2f), Vector3.zero, floorMat, keepCollider: true);
@@ -939,7 +967,9 @@ namespace Outstander.EditorTools
                 CreateFacetedCube($"CourtLeftPilasterCap_{lp}", root.transform, new Vector3(-7.08f, 5.26f, leftPierZs[lp]), new Vector3(0.38f, 0.24f, 0.54f), Vector3.zero, saffronWallMat, keepCollider: false);
             }
 
-            // 3 Tall Recessed Blender French Courtroom Windows + Volumetric Golden Sunbeams + Floor Sunlight Patches!
+            // 3 Tall Recessed Blender French Courtroom Windows + Volumetric Golden Sunbeams + Floor Sunlight Patches (hidden during Marionette Theater Spotlight mode!)
+            var courtDaySunbeamsRoot = new GameObject("CourtNormalDaySunbeams");
+            courtDaySunbeamsRoot.transform.SetParent(root.transform, false);
             for (int w = 0; w < 3; w++)
             {
                 float wz = 2.4f + w * 3.6f;
@@ -947,28 +977,28 @@ namespace Outstander.EditorTools
 
                 // Volumetric golden sunbeam streaming diagonally across gallery & aisle (matching concept_courtroom_v2_final)
                 BuildVolumetricBeamQuad(
-                    root.transform,
+                    courtDaySunbeamsRoot.transform,
                     $"CourtGoldenSunbeamA_{w}",
                     new Vector3(-4.2f, 2.55f, wz + 0.55f),
                     new Vector3(6.8f, 2.35f, 1f),
                     new Vector3(8f, 10f, -34f),
                     courtSunbeamMat);
                 BuildVolumetricBeamQuad(
-                    root.transform,
+                    courtDaySunbeamsRoot.transform,
                     $"CourtGoldenSunbeamB_{w}",
                     new Vector3(-4.2f, 2.55f, wz + 0.55f),
                     new Vector3(6.8f, 2.10f, 1f),
                     new Vector3(-18f, 10f, -34f),
                     courtSunbeamMat);
 
-                CreateFacetedCube($"FloorSunBeamPatch_{w}", root.transform, new Vector3(-2.3f, 0.014f, wz + 0.75f), new Vector3(3.4f, 0.01f, 1.50f), new Vector3(0f, 10f, 0f), windowGlowMat, keepCollider: false);
+                CreateFacetedCube($"FloorSunBeamPatch_{w}", courtDaySunbeamsRoot.transform, new Vector3(-2.3f, 0.014f, wz + 0.75f), new Vector3(3.4f, 0.01f, 1.50f), new Vector3(0f, 10f, 0f), windowGlowMat, keepCollider: false);
             }
 
-            // 4 Strong Interior PointLights so walls, coffered ceiling, benches, and sculpted faces glow vividly
-            AddPointLight(root.transform, "CourtCenterStageLight", new Vector3(0.6f, 4.45f, 4.6f), new Color(1.0f, 0.87f, 0.56f), 28f, 20f);
-            AddPointLight(root.transform, "CourtJudgeDaisLight", new Vector3(0f, 4.55f, 9.6f), new Color(1.0f, 0.85f, 0.54f), 22f, 18f);
-            AddPointLight(root.transform, "CourtGalleryFillLight", new Vector3(-4.2f, 4.05f, 5.6f), new Color(1.0f, 0.90f, 0.65f), 20f, 16f);
-            AddPointLight(root.transform, "CourtJuryBoxFillLight", new Vector3(4.6f, 4.05f, 6.2f), new Color(1.0f, 0.88f, 0.62f), 20f, 16f);
+            // 4 Balanced Interior PointLights so deep terracotta walls, warm gold wood, and ultramarine floor stay rich & dramatic
+            AddPointLight(root.transform, "CourtCenterStageLight", new Vector3(0.6f, 4.45f, 4.6f), new Color(1.0f, 0.85f, 0.50f), 19f, 18f);
+            AddPointLight(root.transform, "CourtJudgeDaisLight", new Vector3(0f, 4.55f, 9.6f), new Color(1.0f, 0.84f, 0.48f), 16f, 16f);
+            AddPointLight(root.transform, "CourtGalleryFillLight", new Vector3(-4.2f, 4.05f, 5.6f), new Color(1.0f, 0.88f, 0.60f), 14f, 15f);
+            AddPointLight(root.transform, "CourtJuryBoxFillLight", new Vector3(4.6f, 4.05f, 6.2f), new Color(1.0f, 0.86f, 0.58f), 14f, 15f);
 
             // Sculpted Blender Heavy Mahogany Defendant Dock framing the player (WorldInteractable: court_dock)
             GameObject dockGo = InstantiateSceneFbx("Court_DefendantDock.fbx", "DefendantDock", root.transform, new Vector3(0f, 0f, 0.15f), Vector3.zero, Vector3.one);
@@ -1011,9 +1041,9 @@ namespace Outstander.EditorTools
             InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_BackA", root.transform, new Vector3(-5.05f, 0f, 4.85f), new Vector3(0f, 90f, 0f), Vector3.one);
             InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_BackB", root.transform, new Vector3(-5.05f, 0f, 8.65f), new Vector3(0f, 90f, 0f), Vector3.one);
 
-            // Marionette Rigging Stage (overhead beams + cross-paddles + silver strings)
+            // Marionette Rigging Stage (overhead beams + dark canopy + golden spotlight cones + cross-paddles + silver strings)
             marionetteStage = root.AddComponent<MarionetteCourtStage>();
-            marionetteStage.Initialize(root.transform, handL, handR);
+            marionetteStage.Initialize(root.transform, handL, handR, courtDaySunbeamsRoot);
 
             // Prosecutor standing boldly forward-left of his lectern pointing at player in DEEP BLOOD-SCARLET (#9E0B0F) sash!
             var prosecutor = SculptedActorBuilder.CreateActor(ActorArchetype.Prosecutor, "Court_Prosecutor", root.transform, new Vector3(1.05f, 0f, 4.35f), -164f, seated: false);

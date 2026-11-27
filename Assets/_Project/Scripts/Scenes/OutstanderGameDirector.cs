@@ -55,6 +55,7 @@ namespace Outstander.Scenes
         public Transform playerCameraPivot;
         public Light mainDirectionalLight;
         public Material daySkyMaterial;
+        public Material beachSkyMaterial;
         public Material nightSkyMaterial;
         public FirstPersonHandsAnimator handsAnimator;
         public WorldInteractor worldInteractor;
@@ -348,9 +349,10 @@ namespace Outstander.Scenes
                 proximity01 = Mathf.Clamp01(Mathf.InverseLerp(12f, 2.2f, dist));
             }
 
-            float heat = Mathf.Lerp(0.76f, 1.0f, proximity01);
-            float vertigo = Mathf.Lerp(0.72f, 0.96f, proximity01);
-            float tremor = Mathf.Clamp01(Mathf.Lerp(0.32f, 0.78f, proximity01) + _holdActionProgress * 0.35f);
+            float heat = Mathf.Lerp(0.62f, 1.0f, proximity01);
+            // Normal beach stays blazing vivid golden-orange; emotional vertigo & selective desaturation surge as player approaches Musa or holds [Space]!
+            float vertigo = Mathf.Clamp01(Mathf.Lerp(0.22f, 0.92f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 1.0f, proximity01))) + _holdActionProgress * 0.55f);
+            float tremor = Mathf.Clamp01(Mathf.Lerp(0.24f, 0.78f, proximity01) + _holdActionProgress * 0.35f);
 
             Engine.SensoryHeat = heat;
             vertigoDirector?.SetVertigoTarget(vertigo);
@@ -597,8 +599,8 @@ namespace Outstander.Scenes
 
             if (_vigilStep == 0)
             {
-                vertigoDirector?.SetVertigoTarget(0.20f);
-                audioDirector?.SetPhysiologicalState(0.30f, 0.20f, false);
+                vertigoDirector?.SetVertigoImmediate(0.0f, 0.0f);
+                audioDirector?.SetPhysiologicalState(0.28f, 0.14f, false);
 
                 var choices = new List<ChoiceSpec>
                 {
@@ -1656,12 +1658,13 @@ namespace Outstander.Scenes
             _catharsisActive = false;
 
             SetZoneActive(vigil: false, algiers: false, beach: true, court: false, prison: false);
-            if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
+            if (beachSkyMaterial != null) RenderSettings.skybox = beachSkyMaterial;
+            else if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
             if (mainDirectionalLight != null)
             {
-                mainDirectionalLight.color = new Color(1f, 0.78f, 0.38f);
-                mainDirectionalLight.intensity = 1.92f;
-                mainDirectionalLight.transform.rotation = Quaternion.Euler(76f, -20f, 0f);
+                mainDirectionalLight.color = new Color(1f, 0.84f, 0.42f);
+                mainDirectionalLight.intensity = 1.85f;
+                mainDirectionalLight.transform.rotation = Quaternion.Euler(58f, -32f, 0f);
             }
 
             if (beachPlayerSpawn != null)
@@ -1675,7 +1678,8 @@ namespace Outstander.Scenes
             worldInteractor?.SetEnabled(true);
             ordealController?.SetOrdealState(true, 0.34f, 0.80f, 0.08f, 1.55f);
             vertigoDirector?.SetBaseFov(66f);
-            vertigoDirector?.SetVertigoTarget(0.84f);
+            // Start in blazing high-saturation 42°C golden-orange beach; selective desaturation & vertigo surge on approach / hold-space climax!
+            vertigoDirector?.SetVertigoImmediate(0.22f, 0.0f);
 
             handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
             handsAnimator?.SetTremor(0.48f);
@@ -1815,7 +1819,7 @@ namespace Outstander.Scenes
             worldInteractor?.SetEnabled(true);
             ordealController?.SetOrdealState(true, 0.40f, 0.70f, 0.04f, 1.25f);
             vertigoDirector?.SetBaseFov(62f);
-            vertigoDirector?.SetVertigoTarget(0.22f);
+            vertigoDirector?.SetVertigoImmediate(0.0f, 0.0f);
 
             handsAnimator?.SetHeldItem(HeldItemMode.None);
             handsAnimator?.SetTremor(0.18f);
@@ -1823,8 +1827,8 @@ namespace Outstander.Scenes
             audioDirector?.SetZoneAmbience(AudioZone.Courtroom);
             audioDirector?.SetPhysiologicalState(0.45f, 0.28f, false);
 
-            // Activate the Absurd Marionette Theater Stage! Player's own hands remain stringless.
-            marionetteStage?.SetTheaterActive(true, 1.0f);
+            // Stage 1 opens as sunlit terracotta courtroom; Marionette Theater spotlights & strings drop dramatically on Trial Beat 1!
+            marionetteStage?.SetTheaterActive(false, 1.0f);
 
             _trialStep = 0;
             AdvanceTrialBeat();
@@ -1867,8 +1871,11 @@ namespace Outstander.Scenes
 
             if (_trialStep == 1)
             {
-                vertigoDirector?.SetVertigoTarget(0.42f);
-                audioDirector?.SetPhysiologicalState(0.76f, 0.56f, false);
+                // Activate Marionette Theater (dark canopy + golden conical spotlights + cross-paddles + silver strings)
+                // and surge selective emotional vertigo so walls drain while scarlet sash, red bandage & yellow hat blaze!
+                marionetteStage?.SetTheaterActive(true, 1.0f);
+                vertigoDirector?.SetVertigoTarget(0.82f);
+                audioDirector?.SetPhysiologicalState(0.76f, 0.72f, false);
                 audioDirector?.PlayPuppetSnap();
                 handsAnimator?.SetTremor(0.32f);
 
@@ -1918,7 +1925,8 @@ namespace Outstander.Scenes
             {
                 audioDirector?.PlayGavelStrike();
                 audioDirector?.PlayPuppetSnap();
-                vertigoDirector?.SetVertigoTarget(0.55f);
+                marionetteStage?.SetTheaterActive(true, 1.15f);
+                vertigoDirector?.SetVertigoTarget(0.92f);
 
                 string reaction = Engine.BlamedTheSunInCourt
                     ? "旁听席爆发出整齐的干笑。法官木槌落下，以法兰西人民的名义宣判在公共广场执行断头台死刑。"

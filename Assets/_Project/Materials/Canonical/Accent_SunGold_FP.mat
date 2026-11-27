@@ -26,12 +26,12 @@ Material:
     m_Ints: []
     m_Floats:
     - _HDRBoost: 1.48
-    - _OutlineWidth: 0.0018
-    - _PulseSpeed: 2.8
-    - _RimBoost: 0.45
+    - _OutlineWidth: 0
+    - _PulseSpeed: 2.6
+    - _RimBoost: 0.42
     m_Colors:
-    - _BaseColor: {r: 1, g: 0.654902, b: 0.14901961, a: 1}
-    - _OutlineColor: {r: 0.078431375, g: 0.1254902, b: 0.28235295, a: 1}
-    - _ShadowTint: {r: 0.58, g: 0.37984315, b: 0.08643138, a: 0.58}
+    - _BaseColor: {r: 1, g: 0.64705884, b: 0.12156863, a: 1}
+    - _OutlineColor: {r: 0.0627451, g: 0.15686275, b: 0.4392157, a: 1}
+    - _ShadowTint: {r: 0.56, g: 0.36235297, b: 0.06807843, a: 0.56}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

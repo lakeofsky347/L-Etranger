@@ -3,18 +3,19 @@ Shader "Outstander/FacetedLowPolyLit"
     Properties
     {
         _BaseColor ("Base Color", Color) = (0.93, 0.36, 0.21, 1)
-        _ShadowTint ("Shadow Tint", Color) = (0.09, 0.17, 0.41, 1)
+        _ShadowTint ("Shadow Tint", Color) = (0.063, 0.188, 0.549, 1)
         _CelThreshold ("Cel Threshold", Range(-0.5, 0.5)) = 0.04
-        _CelSoftness ("Cel Softness", Range(0.001, 0.25)) = 0.032
-        _FacetContrast ("Planar Bevel Contrast", Range(0, 0.4)) = 0.15
-        _AmbientStrength ("Ambient Strength", Range(0, 1)) = 0.34
+        _CelSoftness ("Cel Softness", Range(0.001, 0.25)) = 0.025
+        _FacetContrast ("Planar Bevel Contrast", Range(0, 0.4)) = 0.16
+        _AmbientStrength ("Ambient Strength", Range(0, 1)) = 0.28
         _RimColor ("Rim Highlight Color", Color) = (1.0, 0.95, 0.82, 1)
-        _RimStrength ("Rim Strength", Range(0, 1.5)) = 0.26
-        _RimPower ("Rim Power", Range(1, 8)) = 3.4
-        _OutlineWidth ("Outline Width", Range(0, 0.05)) = 0.0048
-        _OutlineColor ("Outline Color", Color) = (0.078, 0.125, 0.282, 1)
+        _RimStrength ("Rim Strength", Range(0, 1.5)) = 0.22
+        _RimPower ("Rim Power", Range(1, 8)) = 3.6
+        _OutlineWidth ("Outline Width", Range(0, 0.05)) = 0.0
+        _OutlineColor ("Outline Color", Color) = (0.063, 0.188, 0.549, 1)
         _SkewFactor ("Spatial Skew Factor", Range(0, 1)) = 1.0
         _DesatResistance ("Desaturation Resistance", Range(0, 1)) = 0.0
+        _VertigoPopBoost ("Vertigo Color Pop Boost", Range(0, 2.0)) = 0.0
         _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
     }
 
@@ -77,6 +78,7 @@ Shader "Outstander/FacetedLowPolyLit"
                 half4 _OutlineColor;
                 float _SkewFactor;
                 float _DesatResistance;
+                float _VertigoPopBoost;
                 half4 _EmissionColor;
             CBUFFER_END
 
@@ -93,7 +95,7 @@ Shader "Outstander/FacetedLowPolyLit"
                 return posWS;
             }
 
-            half3 EvaluateAdditionalCelLight(Light addLight, float3 flatNormal, half3 baseRgb, float desatRes)
+            half3 EvaluateAdditionalCelLight(Light addLight, float3 flatNormal, half3 baseRgb, float actorCoolFactor)
             {
                 float atten = addLight.distanceAttenuation * addLight.shadowAttenuation;
                 if (atten <= 0.0005)
@@ -101,24 +103,22 @@ Shader "Outstander/FacetedLowPolyLit"
                     return half3(0.0h, 0.0h, 0.0h);
                 }
 
-                // 3-band indoor planar cel response so sculpted facets keep crisp highlights & mid-tones
                 float ndotl = dot(flatNormal, addLight.direction);
-                float highBand = smoothstep(0.24, 0.42, ndotl);
-                float midBand = smoothstep(-0.14, 0.06, ndotl) * 0.48;
+                float highBand = smoothstep(0.22, 0.38, ndotl);
+                float midBand = smoothstep(-0.16, 0.05, ndotl) * 0.50;
                 float facetWeight = max(highBand, midBand);
 
-                float shapedAtten = saturate(atten * 1.40 / (1.0 + atten * 0.42));
+                float shapedAtten = saturate(atten * 1.38 / (1.0 + atten * 0.44));
 
-                // Keep cool grey-white actors crisp alabaster-slate even under warm saffron/amber lamps
                 half3 lightCol = addLight.color;
                 half luma = max(lightCol.r, max(lightCol.g, lightCol.b));
                 if (luma > 0.001h)
                 {
-                    half3 neutralCol = half3(0.97h, 1.00h, 1.05h) * luma;
-                    lightCol = lerp(lightCol, neutralCol, half(desatRes * 0.68));
+                    half3 neutralCol = half3(0.96h, 1.00h, 1.06h) * luma;
+                    lightCol = lerp(lightCol, neutralCol, half(actorCoolFactor * 0.72));
                 }
 
-                return baseRgb * lightCol * half(facetWeight * shapedAtten * 0.96);
+                return baseRgb * lightCol * half(facetWeight * shapedAtten * 0.94);
             }
 
             Varyings vert(Attributes IN)
@@ -141,7 +141,7 @@ Shader "Outstander/FacetedLowPolyLit"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // True flat faceted normal from screen-space world derivatives
+                // True flat faceted normal from screen-space world derivatives (Monument Valley / KRZ crisp planes)
                 float3 dpdx = ddx(IN.positionWS);
                 float3 dpdy = ddy(IN.positionWS);
                 float3 crossN = cross(dpdy, dpdx);
@@ -155,7 +155,6 @@ Shader "Outstander/FacetedLowPolyLit"
 
                 half3 viewDirWS = half3(GetWorldSpaceNormalizeViewDir(IN.positionWS));
 
-                // Shadow coordinates (handles both cascade and screen-space shadows in URP 17.5)
                 #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                 float4 shadowCoord = float4(GetNormalizedScreenSpaceUV(IN.positionCS), 0.0, 1.0);
                 #else
@@ -164,41 +163,43 @@ Shader "Outstander/FacetedLowPolyLit"
 
                 Light mainLight = GetMainLight(shadowCoord);
                 float ndotl = dot(flatNormal, mainLight.direction);
+                float shadowAtten = smoothstep(0.18, 0.58, mainLight.shadowAttenuation);
 
-                // Crisp 3-band Mediterranean planar cel shading:
-                // Band 1: Bright sunlit plane | Band 2: Mid-plane angled facet | Band 3: Cool shadow facet
+                // Crisp 3-band sunlit planar cel shading
                 float soft = max(_CelSoftness, 0.002);
-                float highBand = smoothstep(_CelThreshold + 0.24 - soft, _CelThreshold + 0.24 + soft, ndotl) * mainLight.shadowAttenuation;
-                float midBand = smoothstep(_CelThreshold - 0.14 - soft, _CelThreshold - 0.14 + soft, ndotl) * lerp(0.24, 1.0, mainLight.shadowAttenuation);
+                float highBand = smoothstep(_CelThreshold + 0.22 - soft, _CelThreshold + 0.22 + soft, ndotl) * shadowAtten;
+                float midBand = smoothstep(_CelThreshold - 0.14 - soft, _CelThreshold - 0.14 + soft, ndotl) * lerp(0.12, 1.0, shadowAtten);
 
-                // Soft-compress directional intensity so bright alabaster actors never clip all bands to flat white
+                // Distinguish cool grey-white sculptural actors from vibrant world materials
+                float isActorBody = saturate(_DesatResistance * (1.0 - saturate(_VertigoPopBoost * 4.0)));
+
                 half mainLuma = max(mainLight.color.r, max(mainLight.color.g, mainLight.color.b));
                 half3 normLightCol = mainLuma > 0.001h ? (mainLight.color / mainLuma) : half3(1.0h, 1.0h, 1.0h);
-                half mainStrength = min(mainLuma, 1.0h) + max(mainLuma - 1.0h, 0.0h) * 0.20h;
+                half mainStrength = min(mainLuma, 1.05h) + max(mainLuma - 1.05h, 0.0h) * 0.22h;
                 half3 celLightCol = normLightCol * mainStrength;
-                half3 coolLightCol = half3(0.97h, 1.00h, 1.05h) * mainStrength;
-                half3 effLightCol = lerp(celLightCol, coolLightCol, half(_DesatResistance * 0.78));
+                half3 coolLightCol = half3(0.96h, 1.00h, 1.06h) * mainStrength;
+                half3 effLightCol = lerp(celLightCol, coolLightCol, half(isActorBody * 0.80));
 
-                // World surfaces stay vivid Mediterranean (rich ochre/terracotta shadow with ultramarine bounce);
-                // Desaturated cool-white actors step sharply from alabaster (#D4DCE6) -> cool silver -> slate (#7989A3)
-                half3 litColor = _BaseColor.rgb * effLightCol * 1.04h;
-                half3 vividShadow = _BaseColor.rgb * half3(0.46h, 0.42h, 0.50h) + _ShadowTint.rgb * 0.22h;
-                half3 actorShadow = lerp(_BaseColor.rgb * 0.34h, _ShadowTint.rgb, 0.64h);
-                half3 shadowColor = lerp(vividShadow, actorShadow, half(_DesatResistance));
-                half3 midColor = lerp(shadowColor, litColor, 0.54h);
+                // High-saturation sunlit plane vs iconic Deep Ultramarine Blue (#10308C) hard cast shadow!
+                half3 litColor = _BaseColor.rgb * effLightCol * 1.08h;
+                half3 castShadowCol = lerp(_BaseColor.rgb * half3(0.16h, 0.22h, 0.52h), _ShadowTint.rgb, 0.74h);
+                half3 planeShadowCol = lerp(_BaseColor.rgb * half3(0.54h, 0.44h, 0.58h), _ShadowTint.rgb, 0.42h);
+                half3 vividShadow = lerp(castShadowCol, planeShadowCol, half(shadowAtten));
+                half3 actorShadow = lerp(_BaseColor.rgb * 0.36h, _ShadowTint.rgb, 0.68h);
+                half3 shadowColor = lerp(vividShadow, actorShadow, half(isActorBody));
+                half3 midColor = lerp(shadowColor, litColor, 0.56h);
 
                 half3 shaded = lerp(shadowColor, midColor, half(midBand));
                 shaded = lerp(shaded, litColor, half(highBand));
 
-                // Subtle stepped directional key/fill bevel contrast so adjacent sculpted planes
-                // (cheekbones, cloth pleats, lapels, fluted pilasters, moldings) always catch crisp planar light
+                // Clean stepped bevel contrast so adjacent faceted planes always separate crisply
                 float3 fillDir = normalize(float3(-0.42, 0.76, -0.49));
                 float fillDot = dot(flatNormal, fillDir);
                 float bevelStep = (smoothstep(-0.34, -0.14, fillDot) * 0.5 + smoothstep(0.22, 0.42, fillDot) * 0.5) - 0.5;
                 float bevelMod = 1.0 + bevelStep * _FacetContrast;
                 shaded *= half(bevelMod);
 
-                // URP 17.5 Additional Lights (supports BOTH Forward and Forward+ Clustered lighting!)
+                // URP 17.5 Additional Lights (Forward + Forward+ Clustered)
                 half3 additionalRadiant = half3(0.0h, 0.0h, 0.0h);
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
@@ -214,13 +215,13 @@ Shader "Outstander/FacetedLowPolyLit"
                     [loop] for (uint dirIdx = 0u; dirIdx < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); dirIdx++)
                     {
                         Light addLight = GetAdditionalLight(dirIdx, IN.positionWS, half4(1, 1, 1, 1));
-                        additionalRadiant += EvaluateAdditionalCelLight(addLight, flatNormal, _BaseColor.rgb, _DesatResistance);
+                        additionalRadiant += EvaluateAdditionalCelLight(addLight, flatNormal, _BaseColor.rgb, isActorBody);
                     }
                     #endif
 
                     LIGHT_LOOP_BEGIN(pixelLightCount)
                         Light addLight = GetAdditionalLight(lightIndex, IN.positionWS, half4(1, 1, 1, 1));
-                        additionalRadiant += EvaluateAdditionalCelLight(addLight, flatNormal, _BaseColor.rgb, _DesatResistance);
+                        additionalRadiant += EvaluateAdditionalCelLight(addLight, flatNormal, _BaseColor.rgb, isActorBody);
                     LIGHT_LOOP_END
                 #endif
 
@@ -228,16 +229,15 @@ Shader "Outstander/FacetedLowPolyLit"
                     additionalRadiant += _BaseColor.rgb * IN.vertexLight * 0.65h;
                 #endif
 
-                // Soft-compress overlapping indoor point lights so walls stay luminous & saturated without flattening facets
                 half addLuma = max(additionalRadiant.r, max(additionalRadiant.g, additionalRadiant.b));
                 if (addLuma > 0.001h)
                 {
-                    half compressed = addLuma / (1.0h + addLuma * 0.62h);
+                    half compressed = addLuma / (1.0h + addLuma * 0.55h);
                     additionalRadiant *= (compressed / addLuma);
                 }
                 shaded += additionalRadiant * half(lerp(0.92, 1.08, saturate(bevelStep + 0.5)));
 
-                // Trilight Mediterranean sky / equator / ground bounce (kept cool-balanced on actors)
+                // Trilight Mediterranean bounce — restrained inside deep cast shadows so ultramarine shadows stay crisp & punchy
                 half3 skyCol = half3(unity_AmbientSky.rgb);
                 half3 eqCol = half3(unity_AmbientEquator.rgb);
                 half3 grdCol = half3(unity_AmbientGround.rgb);
@@ -245,25 +245,38 @@ Shader "Outstander/FacetedLowPolyLit"
                     ? lerp(eqCol, skyCol, half(saturate(flatNormal.y)))
                     : lerp(eqCol, grdCol, half(saturate(-flatNormal.y)));
                 half triLum = dot(trilight, half3(0.299h, 0.587h, 0.114h));
-                half3 coolTrilight = half3(triLum * 0.88h, triLum * 0.96h, triLum * 1.12h);
-                trilight = lerp(trilight, coolTrilight, half(_DesatResistance * 0.72));
-                shaded += _BaseColor.rgb * (trilight * half(_AmbientStrength * 0.44) + half(_AmbientStrength * 0.08));
+                half3 coolTrilight = half3(triLum * 0.86h, triLum * 0.96h, triLum * 1.14h);
+                trilight = lerp(trilight, coolTrilight, half(isActorBody * 0.78));
+                float shadowBounceGate = lerp(0.45, 1.0, shadowAtten);
+                shaded += _BaseColor.rgb * (trilight * half(_AmbientStrength * 0.36 * shadowBounceGate) + half(_AmbientStrength * 0.05));
 
                 // Crisp cel-banded rim highlight
                 float ndotv = saturate(dot(flatNormal, float3(viewDirWS)));
                 float rimRaw = pow(1.0 - ndotv, _RimPower);
-                float rimBand = smoothstep(0.58, 0.70, rimRaw);
-                float lightPresence = saturate(highBand * 0.72 + midBand * 0.35 + saturate(addLuma * 1.2) * 0.75 + 0.18);
-                half3 effRimCol = lerp(_RimColor.rgb, half3(0.92h, 0.96h, 1.04h), half(_DesatResistance * 0.75));
+                float rimBand = smoothstep(0.60, 0.72, rimRaw);
+                float lightPresence = saturate(highBand * 0.75 + midBand * 0.35 + saturate(addLuma * 1.2) * 0.75 + 0.12);
+                half3 effRimCol = lerp(_RimColor.rgb, half3(0.92h, 0.97h, 1.05h), half(isActorBody * 0.78));
                 shaded += effRimCol * half(rimBand * _RimStrength * lightPresence);
 
                 shaded += _EmissionColor.rgb;
 
-                // World desaturation & dimming during emotional vertigo or Route 1 numbness
+                // Dynamic Emotional Climax Selective Desaturation & Chromatic Pop:
+                // - Normal scenes (_GlobalWorldDesaturation == 0): 100% rich vibrant Mediterranean color.
+                // - Intense emotion (_GlobalWorldDesaturation > 0): ordinary world architecture fades & darkens
+                //   into stark desaturated slate, while key scene accents (_VertigoPopBoost > 0) surge in vivid chroma!
                 float effDesat = saturate(_GlobalWorldDesaturation * (1.0 - _DesatResistance));
                 half lum = dot(shaded, half3(0.299h, 0.587h, 0.114h));
-                half3 coolGrey = half3(lum * 0.90h, lum * 0.94h, lum * 1.03h);
-                shaded = lerp(shaded, coolGrey * half(lerp(1.0, 0.64, _GlobalVertigoHighlight)), half(effDesat));
+                half3 drainedSlate = half3(lum * 0.84h, lum * 0.88h, lum * 0.98h);
+                half vertigoDim = half(lerp(1.0, 0.42, _GlobalVertigoHighlight));
+                shaded = lerp(shaded, drainedSlate * vertigoDim, half(effDesat));
+
+                if (_VertigoPopBoost > 0.001 && _GlobalVertigoHighlight > 0.001)
+                {
+                    float pop = _VertigoPopBoost * _GlobalVertigoHighlight;
+                    half popLum = dot(shaded, half3(0.299h, 0.587h, 0.114h));
+                    half3 satBoosted = max(half3(0.0h, 0.0h, 0.0h), lerp(half3(popLum, popLum, popLum), shaded, half(1.0 + pop * 0.65)));
+                    shaded = satBoosted * half(1.0 + pop * 0.32);
+                }
 
                 shaded = MixFog(shaded, IN.fogFactor);
                 return half4(shaded, 1.0h);
@@ -312,6 +325,7 @@ Shader "Outstander/FacetedLowPolyLit"
                 half4 _OutlineColor;
                 float _SkewFactor;
                 float _DesatResistance;
+                float _VertigoPopBoost;
                 half4 _EmissionColor;
             CBUFFER_END
 
@@ -322,6 +336,13 @@ Shader "Outstander/FacetedLowPolyLit"
             Varyings vertOutline(Attributes IN)
             {
                 Varyings OUT;
+                if (_OutlineWidth <= 0.0001)
+                {
+                    OUT.positionCS = float4(0.0, 0.0, 0.0, 0.0);
+                    OUT.fogFactor = 0.0;
+                    return OUT;
+                }
+
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float3 relPos = posWS - _WorldSpaceCameraPos;
                 posWS.x += _GlobalSpatialSkew.x * relPos.y * _SkewFactor;
@@ -331,11 +352,10 @@ Shader "Outstander/FacetedLowPolyLit"
                 float3 normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
                 float3 camToPos = posWS - _WorldSpaceCameraPos;
                 float camDist = length(camToPos);
-                // Tasteful hand-inked scaling + subtle view-ray depth bias so concave pilaster flutes & thin panels never bleed
-                float distScale = clamp(camDist * 0.18, 0.08, 1.05);
+                float distScale = clamp(camDist * 0.16, 0.06, 0.85);
                 float outThick = _OutlineWidth * distScale;
                 float3 viewBack = camDist > 1e-4 ? (camToPos / camDist) : float3(0.0, 0.0, 1.0);
-                posWS += normalWS * outThick + viewBack * (outThick * 1.25);
+                posWS += normalWS * outThick + viewBack * (outThick * 1.2);
 
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
@@ -352,8 +372,8 @@ Shader "Outstander/FacetedLowPolyLit"
                 half3 col = _OutlineColor.rgb;
                 float effDesat = saturate(_GlobalWorldDesaturation * (1.0 - _DesatResistance));
                 half lum = dot(col, half3(0.299h, 0.587h, 0.114h));
-                half3 grey = half3(lum * 0.88h, lum * 0.92h, lum * 1.02h);
-                col = lerp(col, grey * half(lerp(1.0, 0.68, _GlobalVertigoHighlight)), half(effDesat));
+                half3 grey = half3(lum * 0.84h, lum * 0.88h, lum * 0.98h);
+                col = lerp(col, grey * half(lerp(1.0, 0.50, _GlobalVertigoHighlight)), half(effDesat));
                 col = MixFog(col, IN.fogFactor);
                 return half4(col, 1.0h);
             }

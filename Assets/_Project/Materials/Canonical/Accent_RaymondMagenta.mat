@@ -25,13 +25,13 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _HDRBoost: 1.38
-    - _OutlineWidth: 0.0026
-    - _PulseSpeed: 2.8
-    - _RimBoost: 0.45
+    - _HDRBoost: 1.4
+    - _OutlineWidth: 0
+    - _PulseSpeed: 2.6
+    - _RimBoost: 0.42
     m_Colors:
-    - _BaseColor: {r: 0.7607843, g: 0.09411765, b: 0.35686275, a: 1}
-    - _OutlineColor: {r: 0.078431375, g: 0.1254902, b: 0.28235295, a: 1}
-    - _ShadowTint: {r: 0.44125488, g: 0.054588236, b: 0.20698039, a: 0.58}
+    - _BaseColor: {r: 0.81960785, g: 0.09019608, b: 0.3764706, a: 1}
+    - _OutlineColor: {r: 0.0627451, g: 0.15686275, b: 0.4392157, a: 1}
+    - _ShadowTint: {r: 0.4589804, g: 0.050509807, b: 0.21082354, a: 0.56}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

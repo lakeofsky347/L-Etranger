@@ -25,13 +25,13 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Exposure: 1.18
+    - _Exposure: 1.16
     - _StarDensity: 0
-    - _SunSize: 0.08
+    - _SunSize: 0.09
     m_Colors:
-    - _BottomColor: {r: 0.09411765, g: 0.16862746, b: 0.40784314, a: 1}
-    - _HorizonColor: {r: 1, g: 0.654902, b: 0.14901961, a: 1}
+    - _BottomColor: {r: 0.0627451, g: 0.1882353, b: 0.54901963, a: 1}
+    - _HorizonColor: {r: 0.42745098, g: 0.8352941, b: 0.98039216, a: 1}
     - _SunColor: {r: 1, g: 0.99215686, b: 0.9607843, a: 1}
-    - _TopColor: {r: 0.08235294, g: 0.39607844, b: 0.7529412, a: 1}
+    - _TopColor: {r: 0.05882353, g: 0.38431373, b: 0.8784314, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

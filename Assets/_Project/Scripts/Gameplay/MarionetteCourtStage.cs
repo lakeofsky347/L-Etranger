@@ -32,6 +32,7 @@ namespace Outstander.Gameplay
         [SerializeField] private List<Transform> crossPaddles = new List<Transform>();
         [SerializeField] private List<MarionetteBindings> actors = new List<MarionetteBindings>();
         [SerializeField] private Transform stageRoot;
+        [SerializeField] private GameObject normalDaySunbeams;
         [SerializeField] private Transform playerHandLeft;
         [SerializeField] private Transform playerHandRight;
 
@@ -41,17 +42,73 @@ namespace Outstander.Gameplay
         private float _dramaIntensity = 1f;
         private Material _stringMat;
 
-        public void Initialize(Transform courtRoot, Transform leftHand, Transform rightHand)
+        public void Initialize(Transform courtRoot, Transform leftHand, Transform rightHand, GameObject daySunbeamsRoot = null)
         {
             stageRoot = new GameObject("MarionetteRigRoot").transform;
             stageRoot.SetParent(courtRoot, false);
+            normalDaySunbeams = daySunbeamsRoot;
             playerHandLeft = leftHand;
             playerHandRight = rightHand;
             _stringMat = Palette.GetSignatureAccentMaterial("PuppetString", Palette.PuppetStringSilver, 1.42f);
 
-            // Architectural dark mahogany rigging gantry beams high across the courtroom ceiling
+            // Architectural dark mahogany rigging gantry beams + theatrical canopy & golden spotlights
             BuildOverheadRiggingGantry();
+            BuildTheatricalSpotlightsAndCanopy();
             stageRoot.gameObject.SetActive(false);
+        }
+
+        private void BuildTheatricalSpotlightsAndCanopy()
+        {
+            // Dark theatrical theater-fly canopy directly beneath courtroom ceiling when marionette stage activates
+            var canopyMat = Palette.GetFacetedWorldMaterial(
+                "MarionetteTheaterCanopy",
+                new Color(0.05f, 0.08f, 0.18f),
+                Palette.CellNightBlue,
+                skewFactor: 0.2f,
+                desatResistance: 0.0f,
+                outlineWidth: 0f);
+            var canopy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            canopy.name = "TheatricalDarkCanopy";
+            canopy.transform.SetParent(stageRoot, false);
+            canopy.transform.localPosition = new Vector3(0f, 5.28f, 4.8f);
+            canopy.transform.localScale = new Vector3(14.8f, 0.14f, 16.4f);
+            canopy.GetComponent<MeshRenderer>().sharedMaterial = canopyMat;
+            SafeDestroy(canopy.GetComponent<Collider>());
+
+            // Conical blazing golden spotlight shafts over Prosecutor, Judge, and Jury Box (crisp translucent gold so crimson sash stays deep & vivid!)
+            var beamMat = Palette.CreateVolumetricSunbeamMaterial("MarionetteSpotlightBeam", new Color(1.0f, 0.84f, 0.36f, 0.115f));
+            Mesh coneMesh = FacetedMeshFactory.CreateTaperedPrism("MarionetteSpotCone", 10, 1.42f, 1.42f, 0.24f, 0.24f, 4.95f);
+
+            AddTheatricalSpotCone("SpotCone_Prosecutor", new Vector3(1.05f, 2.55f, 4.35f), new Vector3(1.05f, 5.05f, 4.35f), new Vector3(0f, 0f, -6f), beamMat, coneMesh, 34f);
+            AddTheatricalSpotCone("SpotCone_Judge", new Vector3(0.0f, 2.75f, 10.45f), new Vector3(0.0f, 5.05f, 10.45f), Vector3.zero, beamMat, coneMesh, 32f);
+            AddTheatricalSpotCone("SpotCone_Jury", new Vector3(4.85f, 2.55f, 6.15f), new Vector3(4.85f, 5.05f, 6.15f), new Vector3(0f, 0f, 8f), beamMat, coneMesh, 28f);
+            AddTheatricalSpotCone("SpotCone_Gallery", new Vector3(-3.65f, 2.55f, 5.45f), new Vector3(-3.65f, 5.05f, 5.45f), new Vector3(0f, 0f, -8f), beamMat, coneMesh, 24f);
+        }
+
+        private void AddTheatricalSpotCone(string name, Vector3 conePos, Vector3 lightPos, Vector3 euler, Material beamMat, Mesh coneMesh, float intensity)
+        {
+            var cone = new GameObject(name);
+            cone.transform.SetParent(stageRoot, false);
+            cone.transform.localPosition = conePos;
+            cone.transform.localRotation = Quaternion.Euler(euler);
+            cone.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+            var mr = cone.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = beamMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            var spotGo = new GameObject($"{name}_Light");
+            spotGo.transform.SetParent(stageRoot, false);
+            spotGo.transform.localPosition = lightPos;
+            spotGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var spot = spotGo.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.spotAngle = 44f;
+            spot.innerSpotAngle = 22f;
+            spot.range = 10f;
+            spot.color = new Color(1.0f, 0.86f, 0.44f);
+            spot.intensity = intensity;
+            spot.shadows = LightShadows.None;
         }
 
         private void BuildOverheadRiggingGantry()
@@ -109,6 +166,7 @@ namespace Outstander.Gameplay
             _theaterActive = active;
             _dramaIntensity = dramaIntensity;
             if (stageRoot != null) stageRoot.gameObject.SetActive(active);
+            if (normalDaySunbeams != null) normalDaySunbeams.SetActive(!active);
         }
 
         public void AttachStringsToPlayerHands()

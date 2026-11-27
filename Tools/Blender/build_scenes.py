@@ -181,27 +181,33 @@ def main():
     errors = []
     total_tris_all = 0
     for r in results:
-        by_name[r["file"]] = r
-        fbx_path = os.path.join(out_dir, r["file"])
-        if not os.path.isfile(fbx_path) or r["bytes"] <= 0:
-            errors.append(f"MISSING/EMPTY: {r['file']}")
+        fname = r["file"] if isinstance(r, dict) else str(r)
+        fbx_path = os.path.join(out_dir, fname)
+        fbytes = os.path.getsize(fbx_path) if os.path.isfile(fbx_path) else 0
+        if fbytes <= 0:
+            errors.append(f"MISSING/EMPTY: {fname}")
             continue
-        if r["verts"] <= 0 or r["tris"] <= 0:
-            errors.append(f"EMPTY GEOMETRY: {r['file']}")
-            continue
-        for m in r["materials"]:
-            if m not in CANONICAL_MATERIALS:
-                errors.append(f"NON-CANONICAL MATERIAL in {r['file']}: {m}")
 
         re_info, re_errs = verify_reimported_fbx(fbx_path)
         errors.extend(re_errs)
-        total_tris_all += r["tris"]
-        inv_flag = f"INV={re_info['inverted']}" if re_info else "ERR"
+        if re_info is None:
+            continue
+
+        by_name[fname] = re_info
+        if re_info["verts"] <= 0 or re_info["tris"] <= 0:
+            errors.append(f"EMPTY GEOMETRY: {fname}")
+            continue
+        for m in re_info["materials"]:
+            if m not in CANONICAL_MATERIALS:
+                errors.append(f"NON-CANONICAL MATERIAL in {fname}: {m}")
+
+        total_tris_all += re_info["tris"]
+        inv_flag = f"INV={re_info['inverted']} Z={re_info['zero_area']}"
         print(
-            f"  {r['file']:32s} | {r['bytes']:7d} B | "
-            f"V={r['verts']:5d} T={r['tris']:5d} | {inv_flag} | "
-            f"size(U)={r['unity_size']} min={r['unity_min']} max={r['unity_max']} | "
-            f"mats={r['materials']}"
+            f"  {fname:32s} | {fbytes:7d} B | "
+            f"V={re_info['verts']:5d} T={re_info['tris']:5d} | {inv_flag} | "
+            f"size(U)={re_info['unity_size']} min={re_info['unity_min']} max={re_info['unity_max']} | "
+            f"mats={re_info['materials']}"
         )
 
     for exp in EXPECTED_FILES:

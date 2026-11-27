@@ -41,3 +41,8 @@ sysinfo.txt
 *.unitypackage
 *.app
 crashlytics-build.properties
+
+# Staged reference sheets for Blender modeling
+Tools/Blender/references/
+__pycache__/
+*.pyc

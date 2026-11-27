@@ -6,6 +6,11 @@ using Outstander.Visuals;
 
 namespace Outstander.Gameplay
 {
+    /// <summary>
+    /// Orchestrates Camusian emotional vertigo: Dolly-Zoom FOV compression, Dutch-angle roll,
+    /// URP lens distortion / chromatic aberration / bloom surge, and global shader spatial skew &
+    /// selective desaturation so vivid HDR character signature accents blaze while the world warps.
+    /// </summary>
     public class VertigoDistortionDirector : MonoBehaviour
     {
         [SerializeField] private Volume globalVolume;
@@ -61,7 +66,7 @@ namespace Outstander.Gameplay
 
         private void Update()
         {
-            _currentIntensity = Mathf.Lerp(_currentIntensity, _targetIntensity, Time.deltaTime * 3.5f);
+            _currentIntensity = Mathf.Lerp(_currentIntensity, _targetIntensity, Time.deltaTime * 3.2f);
             ApplyValues(_currentIntensity);
         }
 
@@ -69,44 +74,49 @@ namespace Outstander.Gameplay
         {
             if (_lens == null && globalVolume != null) BindVolumeProfile();
 
-            float pulse = v > 0.01f ? Mathf.Sin(Time.time * 2.4f) * 0.08f * v : 0f;
+            float t = Time.time;
+            float pulse = v > 0.01f ? Mathf.Sin(t * 2.4f) * 0.075f * v : 0f;
             float effective = Mathf.Clamp01(v + pulse);
 
             if (_lens != null)
             {
                 _lens.intensity.overrideState = true;
-                _lens.intensity.value = Mathf.Lerp(0f, -0.46f, effective);
+                _lens.intensity.value = Mathf.Lerp(0f, -0.44f, effective);
                 _lens.scale.overrideState = true;
-                _lens.scale.value = Mathf.Lerp(1f, 0.90f, effective);
+                _lens.scale.value = Mathf.Lerp(1f, 0.91f, effective);
             }
             if (_chroma != null)
             {
                 _chroma.intensity.overrideState = true;
-                _chroma.intensity.value = Mathf.Lerp(0.02f, 0.68f, effective);
+                _chroma.intensity.value = Mathf.Lerp(0.02f, 0.70f, effective);
             }
             if (_vignette != null)
             {
                 _vignette.intensity.overrideState = true;
-                _vignette.intensity.value = Mathf.Lerp(0.20f, 0.48f, effective);
+                _vignette.intensity.value = Mathf.Lerp(0.18f, 0.46f, effective);
             }
             if (_bloom != null)
             {
                 _bloom.intensity.overrideState = true;
-                _bloom.intensity.value = Mathf.Lerp(0.35f, 0.72f, effective);
+                _bloom.intensity.value = Mathf.Lerp(0.35f, 0.78f, effective);
             }
             if (playerVcam != null)
             {
                 var lens = playerVcam.Lens;
-                lens.FieldOfView = baseFov + Mathf.Sin(Time.time * 1.9f) * 5.5f * effective - effective * 6.5f;
+                // Dolly-Zoom FOV compression + subtle breathing pulse
+                lens.FieldOfView = baseFov + Mathf.Sin(t * 1.85f) * 5.0f * effective - effective * 7.2f;
+                // Subtle unsettling Dutch-angle roll during peak vertigo
+                float dutchWeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 1.0f, effective));
+                lens.Dutch = Mathf.Sin(t * 1.15f) * 4.2f * dutchWeight;
                 playerVcam.Lens = lens;
             }
 
             Vector3 skew = new Vector3(
-                Mathf.Sin(Time.time * 1.7f) * 0.06f * effective,
-                Mathf.Cos(Time.time * 1.3f) * 0.05f * effective,
-                0.08f * effective);
+                Mathf.Sin(t * 1.7f) * 0.065f * effective,
+                Mathf.Cos(t * 1.3f) * 0.055f * effective,
+                0.085f * effective);
 
-            float vertigoDesat = Mathf.SmoothStep(0f, 0.72f, Mathf.InverseLerp(0.45f, 1.0f, effective));
+            float vertigoDesat = Mathf.SmoothStep(0f, 0.76f, Mathf.InverseLerp(0.42f, 1.0f, effective));
             float worldDesat = Mathf.Max(_passiveDesaturation, vertigoDesat);
             Palette.SetGlobalVertigoState(worldDesat, skew, effective);
         }

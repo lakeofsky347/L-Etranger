@@ -1,3 +1,4 @@
+using System;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,15 +14,25 @@ namespace Outstander.Gameplay
         [SerializeField] private float baseWalkSpeed = 3.2f;
         [SerializeField] private float lookSensitivity = 0.14f;
 
+        public event Action OnFootstep;
+        public bool IsMouseLookToggled { get; private set; }
+
         private CharacterController _cc;
         private float _yaw;
         private float _pitch;
         private float _smoothedYaw;
         private float _smoothedPitch;
         private float _stepTimer;
+        private int _lastStepHalfCycle;
         private Vector3 _basePivotLocalPos;
         private bool _movementEnabled = true;
         private bool _lookEnabled = true;
+
+        private bool _autoLookActive;
+        private float _autoLookTargetYaw;
+        private float _autoLookTargetPitch;
+        private float _autoLookRemaining;
+        private float _autoLookDuration;
 
         public void Initialize(CinemachineCamera vcam, Transform pivot, Transform handsRoot, OrdealController ordeal)
         {
@@ -45,15 +56,71 @@ namespace Outstander.Gameplay
             transform.position = worldPos;
             _yaw = _smoothedYaw = yaw;
             _pitch = _smoothedPitch = pitch;
+            _stepTimer = 0f;
+            _lastStepHalfCycle = 0;
+            _autoLookActive = false;
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
-            if (cameraPivot != null) cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            if (cameraPivot != null)
+            {
+                cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+                cameraPivot.localPosition = _basePivotLocalPos;
+            }
+            Physics.SyncTransforms();
             if (_cc != null) _cc.enabled = true;
+            Physics.SyncTransforms();
+
+            if (playerVcam != null && cameraPivot != null)
+            {
+                playerVcam.ForceCameraPosition(cameraPivot.position, cameraPivot.rotation);
+            }
+            var mainCam = Camera.main;
+            if (mainCam != null && cameraPivot != null)
+            {
+                mainCam.transform.SetPositionAndRotation(cameraPivot.position, cameraPivot.rotation);
+            }
+        }
+
+        public void SetHandsVisible(bool visible)
+        {
+            if (handsVisualRoot != null)
+            {
+                handsVisualRoot.gameObject.SetActive(visible);
+            }
+        }
+
+        public void SmoothLookAt(Vector3 targetWorldPos, float duration = 0.45f)
+        {
+            Vector3 origin = cameraPivot != null ? cameraPivot.position : (transform.position + Vector3.up * 1.55f);
+            Vector3 delta = targetWorldPos - origin;
+            if (delta.sqrMagnitude < 0.001f) return;
+
+            Quaternion lookRot = Quaternion.LookRotation(delta.normalized, Vector3.up);
+            Vector3 euler = lookRot.eulerAngles;
+            float pitch = euler.x > 180f ? euler.x - 360f : euler.x;
+
+            _autoLookTargetYaw = euler.y;
+            _autoLookTargetPitch = Mathf.Clamp(pitch, -42f, 42f);
+            _autoLookDuration = Mathf.Max(0.1f, duration);
+            _autoLookRemaining = _autoLookDuration;
+            _autoLookActive = true;
         }
 
         public void SetControlMode(bool allowMove, bool allowLook)
         {
             _movementEnabled = allowMove;
             _lookEnabled = allowLook;
+
+            if (!allowLook)
+            {
+                SetMouseLookToggle(false);
+            }
+        }
+
+        public void SetMouseLookToggle(bool locked)
+        {
+            IsMouseLookToggled = locked && _lookEnabled;
+            Cursor.lockState = IsMouseLookToggled ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !IsMouseLookToggled;
         }
 
         public float CurrentLookAngleOffsetFrom(Vector3 targetWorldPos)
@@ -70,21 +137,50 @@ namespace Outstander.Gameplay
 
             if (_lookEnabled)
             {
+                // Toggle smooth mouse-look with F or middle click (right-click drag always works too)
+                if ((kb != null && kb.fKey.wasPressedThisFrame) ||
+                    (mouse != null && mouse.middleButton.wasPressedThisFrame))
+                {
+                    SetMouseLookToggle(!IsMouseLookToggled);
+                }
+
                 Vector2 lookDelta = Vector2.zero;
-                if (mouse != null && (Cursor.lockState == CursorLockMode.Locked || mouse.rightButton.isPressed))
+                bool mouseLookActive = mouse != null &&
+                    (IsMouseLookToggled || Cursor.lockState == CursorLockMode.Locked || mouse.rightButton.isPressed);
+                if (mouseLookActive)
                 {
                     lookDelta = mouse.delta.ReadValue() * lookSensitivity;
                 }
+
                 if (kb != null)
                 {
-                    if (kb.leftArrowKey.isPressed) lookDelta.x -= 65f * Time.deltaTime;
-                    if (kb.rightArrowKey.isPressed) lookDelta.x += 65f * Time.deltaTime;
-                    if (kb.upArrowKey.isPressed) lookDelta.y += 45f * Time.deltaTime;
-                    if (kb.downArrowKey.isPressed) lookDelta.y -= 45f * Time.deltaTime;
+                    if (kb.leftArrowKey.isPressed) lookDelta.x -= 68f * Time.deltaTime;
+                    if (kb.rightArrowKey.isPressed) lookDelta.x += 68f * Time.deltaTime;
+                    if (kb.upArrowKey.isPressed) lookDelta.y += 48f * Time.deltaTime;
+                    if (kb.downArrowKey.isPressed) lookDelta.y -= 48f * Time.deltaTime;
                 }
 
-                _yaw += lookDelta.x;
-                _pitch = Mathf.Clamp(_pitch - lookDelta.y, -55f, 55f);
+                if (lookDelta.sqrMagnitude > 0.0001f)
+                {
+                    _autoLookActive = false;
+                }
+
+                if (_autoLookActive)
+                {
+                    _autoLookRemaining -= Time.deltaTime;
+                    float ease = Mathf.Clamp01(Time.deltaTime * (5.5f / Mathf.Max(0.25f, _autoLookDuration)));
+                    _yaw = Mathf.LerpAngle(_yaw, _autoLookTargetYaw, ease);
+                    _pitch = Mathf.Lerp(_pitch, _autoLookTargetPitch, ease);
+                    if (_autoLookRemaining <= 0f)
+                    {
+                        _autoLookActive = false;
+                    }
+                }
+                else
+                {
+                    _yaw += lookDelta.x;
+                    _pitch = Mathf.Clamp(_pitch - lookDelta.y, -58f, 58f);
+                }
 
                 float viscosity = ordealController != null ? ordealController.LookViscosity : 0f;
                 float smoothSpeed = Mathf.Lerp(26f, 3.2f, viscosity);
@@ -112,19 +208,34 @@ namespace Outstander.Gameplay
                 worldMove.y = -4.5f;
                 _cc.Move(worldMove * Time.deltaTime);
 
-                if (cameraPivot != null)
+                if (move.sqrMagnitude > 0.05f)
                 {
-                    if (move.sqrMagnitude > 0.05f)
+                    float cadence = mult < 0.6f ? 3.4f : 6.4f;
+                    _stepTimer += Time.deltaTime * cadence;
+
+                    int halfCycle = Mathf.FloorToInt(_stepTimer / Mathf.PI);
+                    if (halfCycle > _lastStepHalfCycle)
                     {
-                        _stepTimer += Time.deltaTime * (mult < 0.6f ? 3.2f : 6.4f);
+                        _lastStepHalfCycle = halfCycle;
+                        OnFootstep?.Invoke();
+                    }
+
+                    if (cameraPivot != null)
+                    {
                         float sink = ordealController != null ? ordealController.StepSinkDepth : 0.018f;
                         float offsetY = -Mathf.Abs(Mathf.Sin(_stepTimer)) * sink;
-                        cameraPivot.localPosition = Vector3.Lerp(cameraPivot.localPosition, _basePivotLocalPos + new Vector3(0f, offsetY, 0f), Time.deltaTime * 10f);
+                        cameraPivot.localPosition = Vector3.Lerp(
+                            cameraPivot.localPosition,
+                            _basePivotLocalPos + new Vector3(0f, offsetY, 0f),
+                            Time.deltaTime * 10f);
                     }
-                    else
-                    {
-                        cameraPivot.localPosition = Vector3.Lerp(cameraPivot.localPosition, _basePivotLocalPos, Time.deltaTime * 6f);
-                    }
+                }
+                else if (cameraPivot != null)
+                {
+                    cameraPivot.localPosition = Vector3.Lerp(
+                        cameraPivot.localPosition,
+                        _basePivotLocalPos,
+                        Time.deltaTime * 6f);
                 }
             }
         }

@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using Outstander.Visuals;
 
@@ -17,19 +16,18 @@ namespace Outstander.Gameplay
         Judge,
         Juror,
         MusaArab,
-        Chaplain
+        Chaplain,
+        Celeste,
+        Boss
     }
 
     /// <summary>
-    /// Procedurally constructs 7.5-to-8-head slender, elongated, chiseled low-poly characters
+    /// Procedurally constructs 7.5-to-8-head slender, angular, chiseled art-school mannequin characters
     /// strictly inside a replaceable VisualRoot child GameObject (Concept Lookbook V3).
-    /// Base bodies use ActorCoolWhite (#CFD6DE) and each role carries one high-saturation Signature Accent.
+    /// Base bodies stay cool grey-white (#CFD6DE / #8E99AA) and each role carries ONLY ONE vivid HDR signature accent.
     /// </summary>
     public static class SculptedActorBuilder
     {
-        private static Mesh _chiseledHeadMesh;
-        private static Mesh _taperedPrismMesh;
-
         public static GameObject CreateActor(ActorArchetype archetype, string name, Transform parent, Vector3 localPos, float yawDegrees, bool seated = false)
         {
             var root = new GameObject(name);
@@ -38,91 +36,156 @@ namespace Outstander.Gameplay
             root.transform.localRotation = Quaternion.Euler(0f, yawDegrees, 0f);
 
             var collider = root.AddComponent<CapsuleCollider>();
-            collider.center = new Vector3(0f, seated ? 0.72f : 0.95f, 0f);
-            collider.height = seated ? 1.4f : 1.9f;
-            collider.radius = 0.28f;
+            collider.center = new Vector3(0f, seated ? 0.74f : 0.96f, seated ? 0.10f : 0f);
+            collider.height = seated ? 1.48f : 1.94f;
+            collider.radius = 0.34f;
 
             var visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(root.transform, false);
 
             var bindings = root.AddComponent<MarionetteBindings>();
             var bodyMat = Palette.GetActorBodyMaterial();
+            var slateMat = Palette.GetActorSlateAccentMaterial();
 
+            // Shared sculpted mannequin meshes (faceted, unshared vertices)
+            Mesh headMesh = FacetedMeshFactory.CreateChiseledHeadMesh("ActorChiseledHead");
+            Mesh torsoMesh = FacetedMeshFactory.CreateTaperedPrism("ActorTorsoPrism", 6, 0.38f, 0.24f, 0.52f, 0.30f, 1f);
+            Mesh shoulderMesh = FacetedMeshFactory.CreateTaperedPrism("ActorShoulderYoke", 6, 0.50f, 0.34f, 0.42f, 0.28f, 1f);
+            Mesh pelvisMesh = FacetedMeshFactory.CreateTaperedPrism("ActorPelvisBlock", 6, 0.48f, 0.34f, 0.44f, 0.30f, 1f);
+            Mesh limbMesh = FacetedMeshFactory.CreateTaperedPrism("ActorSlenderLimb", 6, 0.40f, 0.42f, 0.52f, 0.52f, 1f);
+            Mesh flareSkirtMesh = FacetedMeshFactory.CreateTaperedPrism("ActorFlaredSkirt", 8, 0.66f, 0.54f, 0.42f, 0.34f, 1f);
+            Mesh shoeMesh = FacetedMeshFactory.CreateTaperedPrism("ActorFacetedShoe", 6, 0.48f, 0.52f, 0.36f, 0.40f, 1f);
+            Mesh handMesh = FacetedMeshFactory.CreateTaperedPrism("ActorFacetedHand", 6, 0.32f, 0.22f, 0.44f, 0.30f, 1f);
+
+            // 7.5-8 head proportions
+            bool isFemale = archetype == ActorArchetype.Nurse || archetype == ActorArchetype.Marie || archetype == ActorArchetype.RobotWoman;
             float totalHeight = archetype == ActorArchetype.Prosecutor ? 2.02f :
-                                archetype == ActorArchetype.Marie ? 1.80f :
-                                archetype == ActorArchetype.Nurse ? 1.82f : 1.90f;
+                                archetype == ActorArchetype.Chaplain ? 1.96f :
+                                isFemale ? 1.82f : 1.90f;
 
-            float legLen = seated ? 0.44f : totalHeight * 0.48f;
-            float torsoLen = totalHeight * 0.31f;
-            float headHeight = totalHeight * 0.13f; // ~7.7 heads proportion
-            float hipY = seated ? 0.48f : legLen;
-            float stoopedPitch = archetype == ActorArchetype.Salamano ? 14f : 0f;
+            float legLen = totalHeight * 0.48f;
+            float torsoLen = totalHeight * 0.30f;
+            float headHeight = totalHeight * 0.128f; // ~7.8 heads!
+            float pelvisY = seated ? 0.48f : legLen;
+            float stoopedPitch = archetype == ActorArchetype.Salamano ? 14f :
+                                 archetype == ActorArchetype.Perez ? 9f : 0f;
 
             var torsoPivot = new GameObject("TorsoPivot");
             torsoPivot.transform.SetParent(visualRoot.transform, false);
-            torsoPivot.transform.localPosition = new Vector3(0f, hipY, 0f);
+            torsoPivot.transform.localPosition = new Vector3(0f, pelvisY, 0f);
             torsoPivot.transform.localRotation = Quaternion.Euler(stoopedPitch, 0f, 0f);
 
             var breather = torsoPivot.AddComponent<ActorIdleBreathing>();
             breather.Configure(archetype == ActorArchetype.RobotWoman);
 
-            // Legs (slender tapered low-poly prisms)
+            // Sculpted Pelvis & Legs (standing vs cleanly seated ON chair/bench with feet at y=0!)
+            BuildPart("Pelvis", torsoPivot.transform, new Vector3(0f, 0.02f, 0f), new Vector3(isFemale ? 0.30f : 0.32f, 0.14f, 0.22f), Vector3.zero, bodyMat, pelvisMesh);
+
             if (seated)
             {
-                BuildPart("Thigh_L", torsoPivot.transform, new Vector3(-0.10f, -0.02f, 0.20f), new Vector3(0.11f, 0.11f, 0.42f), new Vector3(4f, 2f, 0f), bodyMat, GetTaperedPrismMesh());
-                BuildPart("Thigh_R", torsoPivot.transform, new Vector3(0.10f, -0.02f, 0.20f), new Vector3(0.11f, 0.11f, 0.42f), new Vector3(4f, -2f, 0f), bodyMat, GetTaperedPrismMesh());
-                BuildPart("Shin_L", root.transform, new Vector3(-0.10f, 0.24f, 0.40f), new Vector3(0.09f, 0.44f, 0.09f), new Vector3(-3f, 0f, 0f), bodyMat, GetTaperedPrismMesh());
-                BuildPart("Shin_R", root.transform, new Vector3(0.10f, 0.24f, 0.40f), new Vector3(0.09f, 0.44f, 0.09f), new Vector3(-3f, 0f, 0f), bodyMat, GetTaperedPrismMesh());
+                // Thighs extend forward horizontally (+Z) from pelvisY=0.48, knees drop straight down to floor shoes at y=0.04!
+                float thighLen = 0.43f;
+                float shinLen = 0.42f;
+                float hipX = 0.105f;
+                BuildPart("Thigh_L", visualRoot.transform, new Vector3(-hipX, pelvisY + 0.01f, thighLen * 0.5f), new Vector3(0.115f, thighLen, 0.12f), new Vector3(92f, 2f, 0f), bodyMat, limbMesh);
+                BuildPart("Thigh_R", visualRoot.transform, new Vector3( hipX, pelvisY + 0.01f, thighLen * 0.5f), new Vector3(0.115f, thighLen, 0.12f), new Vector3(92f, -2f, 0f), bodyMat, limbMesh);
+                BuildPart("Knee_L", visualRoot.transform, new Vector3(-hipX, pelvisY - 0.01f, thighLen), new Vector3(0.095f, 0.095f, 0.095f), Vector3.zero, bodyMat, headMesh);
+                BuildPart("Knee_R", visualRoot.transform, new Vector3( hipX, pelvisY - 0.01f, thighLen), new Vector3(0.095f, 0.095f, 0.095f), Vector3.zero, bodyMat, headMesh);
+                BuildPart("Shin_L", visualRoot.transform, new Vector3(-hipX, shinLen * 0.5f + 0.04f, thighLen + 0.02f), new Vector3(0.090f, shinLen, 0.095f), new Vector3(-3f, 0f, 0f), bodyMat, limbMesh);
+                BuildPart("Shin_R", visualRoot.transform, new Vector3( hipX, shinLen * 0.5f + 0.04f, thighLen + 0.02f), new Vector3(0.090f, shinLen, 0.095f), new Vector3(-3f, 0f, 0f), bodyMat, limbMesh);
+                BuildPart("Shoe_L", visualRoot.transform, new Vector3(-hipX, 0.04f, thighLen + 0.08f), new Vector3(0.10f, 0.08f, 0.23f), Vector3.zero, slateMat, shoeMesh);
+                BuildPart("Shoe_R", visualRoot.transform, new Vector3( hipX, 0.04f, thighLen + 0.08f), new Vector3(0.10f, 0.08f, 0.23f), Vector3.zero, slateMat, shoeMesh);
             }
             else
             {
-                BuildPart("Leg_L", visualRoot.transform, new Vector3(-0.095f, legLen * 0.5f, 0f), new Vector3(0.105f, legLen, 0.115f), new Vector3(0f, 0f, 1.5f), bodyMat, GetTaperedPrismMesh());
-                BuildPart("Leg_R", visualRoot.transform, new Vector3(0.095f, legLen * 0.5f, 0f), new Vector3(0.105f, legLen, 0.115f), new Vector3(0f, 0f, -1.5f), bodyMat, GetTaperedPrismMesh());
+                float thighLen = legLen * 0.50f;
+                float shinLen = legLen * 0.46f;
+                float hipX = 0.098f;
+                BuildPart("Thigh_L", visualRoot.transform, new Vector3(-hipX, legLen - thighLen * 0.5f, 0f), new Vector3(0.118f, thighLen, 0.125f), new Vector3(0f, 0f, 1.5f), bodyMat, limbMesh);
+                BuildPart("Thigh_R", visualRoot.transform, new Vector3( hipX, legLen - thighLen * 0.5f, 0f), new Vector3(0.118f, thighLen, 0.125f), new Vector3(0f, 0f, -1.5f), bodyMat, limbMesh);
+                BuildPart("Shin_L", visualRoot.transform, new Vector3(-hipX - 0.01f, shinLen * 0.5f + 0.04f, -0.01f), new Vector3(0.090f, shinLen, 0.095f), new Vector3(1.5f, 0f, 0.5f), bodyMat, limbMesh);
+                BuildPart("Shin_R", visualRoot.transform, new Vector3( hipX + 0.01f, shinLen * 0.5f + 0.04f, -0.01f), new Vector3(0.090f, shinLen, 0.095f), new Vector3(1.5f, 0f, -0.5f), bodyMat, limbMesh);
+                BuildPart("Shoe_L", visualRoot.transform, new Vector3(-hipX - 0.01f, 0.04f, 0.055f), new Vector3(0.10f, 0.08f, 0.24f), Vector3.zero, slateMat, shoeMesh);
+                BuildPart("Shoe_R", visualRoot.transform, new Vector3( hipX + 0.01f, 0.04f, 0.055f), new Vector3(0.10f, 0.08f, 0.24f), Vector3.zero, slateMat, shoeMesh);
             }
 
-            // Slender chiseled torso
-            float shoulderWidth = (archetype == ActorArchetype.Nurse || archetype == ActorArchetype.Marie || archetype == ActorArchetype.RobotWoman) ? 0.30f : 0.36f;
-            BuildPart("Torso", torsoPivot.transform, new Vector3(0f, torsoLen * 0.52f, 0f), new Vector3(shoulderWidth, torsoLen, 0.18f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
+            // Tapered chiseled torso & distinct collarbone shoulder yoke
+            float shoulderWidth = isFemale ? 0.34f : (archetype == ActorArchetype.Boss || archetype == ActorArchetype.Prosecutor ? 0.43f : 0.39f);
+            BuildPart("Torso", torsoPivot.transform, new Vector3(0f, torsoLen * 0.50f, 0f), new Vector3(shoulderWidth * 0.88f, torsoLen, 0.24f), Vector3.zero, bodyMat, torsoMesh);
+            BuildPart("CollarboneYoke", torsoPivot.transform, new Vector3(0f, torsoLen * 0.90f, 0f), new Vector3(shoulderWidth, 0.12f, 0.22f), Vector3.zero, bodyMat, shoulderMesh);
 
-            // Coat / Skirt / Robe silhouette modifiers (still cool grey-white unless Marie)
+            // Sculpted Coat / Robe / Apron / Skirt silhouettes (strictly cool grey-white unless Marie)
             if (archetype == ActorArchetype.Prosecutor || archetype == ActorArchetype.Judge || archetype == ActorArchetype.Chaplain)
             {
-                BuildPart("RobeSkirt", torsoPivot.transform, new Vector3(0f, -0.18f, 0f), new Vector3(0.40f, 0.88f, 0.24f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
+                float robeY = seated ? -0.04f : -0.34f;
+                float robeH = seated ? 0.36f : 0.92f;
+                BuildPart("JudicialRobe", torsoPivot.transform, new Vector3(0f, robeY, seated ? 0.08f : 0f), new Vector3(0.46f, robeH, 0.32f), new Vector3(seated ? 18f : 0f, 0f, 0f), bodyMat, flareSkirtMesh);
             }
-            else if (archetype == ActorArchetype.Nurse || archetype == ActorArchetype.Perez)
+            else if (archetype == ActorArchetype.Nurse)
             {
-                BuildPart("CoatSkirt", torsoPivot.transform, new Vector3(0f, -0.08f, 0f), new Vector3(0.32f, 0.46f, 0.21f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
+                float apronY = seated ? -0.04f : -0.24f;
+                float apronH = seated ? 0.34f : 0.68f;
+                BuildPart("NurseApronSkirt", torsoPivot.transform, new Vector3(0f, apronY, seated ? 0.08f : 0f), new Vector3(0.42f, apronH, 0.30f), new Vector3(seated ? 16f : 0f, 0f, 0f), bodyMat, flareSkirtMesh);
             }
-            else if (archetype == ActorArchetype.Salamano)
+            else if (archetype == ActorArchetype.RobotWoman)
             {
-                BuildPart("Overcoat", torsoPivot.transform, new Vector3(0f, -0.05f, 0f), new Vector3(0.36f, 0.62f, 0.22f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
+                BuildPart("TailoredBlazerHem", torsoPivot.transform, new Vector3(0f, -0.04f, seated ? 0.04f : 0f), new Vector3(0.36f, 0.28f, 0.25f), Vector3.zero, bodyMat, flareSkirtMesh);
+                if (!seated)
+                {
+                    BuildPart("PencilSkirt", torsoPivot.transform, new Vector3(0f, -0.28f, 0f), new Vector3(0.35f, 0.46f, 0.24f), Vector3.zero, slateMat, flareSkirtMesh);
+                }
+            }
+            else if (archetype == ActorArchetype.Salamano || archetype == ActorArchetype.Perez)
+            {
+                float coatY = seated ? -0.02f : -0.22f;
+                float coatH = seated ? 0.32f : 0.72f;
+                BuildPart("TrenchCoat", torsoPivot.transform, new Vector3(0f, coatY, 0f), new Vector3(0.42f, coatH, 0.28f), Vector3.zero, bodyMat, flareSkirtMesh);
+            }
+            else if (archetype == ActorArchetype.Raymond || archetype == ActorArchetype.Boss || archetype == ActorArchetype.Juror || archetype == ActorArchetype.Caretaker)
+            {
+                BuildPart("JacketHem", torsoPivot.transform, new Vector3(0f, -0.04f, 0f), new Vector3(shoulderWidth * 0.92f, 0.26f, 0.25f), Vector3.zero, bodyMat, flareSkirtMesh);
             }
 
-            // Neck & Faceless Chiseled Sculpted Head
-            BuildPart("Neck", torsoPivot.transform, new Vector3(0f, torsoLen + 0.05f, 0f), new Vector3(0.08f, 0.11f, 0.08f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-            var head = BuildPart("Head", torsoPivot.transform, new Vector3(0f, torsoLen + 0.12f + headHeight * 0.5f, 0.01f), new Vector3(headHeight * 0.68f, headHeight, headHeight * 0.78f), new Vector3(archetype == ActorArchetype.Perez ? 16f : 3f, 0f, 0f), bodyMat, GetChiseledHeadMesh());
+            // Sculpted Neck & Faceless Chiseled Head
+            BuildPart("Neck", torsoPivot.transform, new Vector3(0f, torsoLen + 0.055f, 0f), new Vector3(0.085f, 0.12f, 0.085f), Vector3.zero, bodyMat, limbMesh);
+            var head = BuildPart("Head", torsoPivot.transform, new Vector3(0f, torsoLen + 0.125f + headHeight * 0.48f, 0.01f), new Vector3(headHeight * 0.72f, headHeight, headHeight * 0.80f), new Vector3(archetype == ActorArchetype.Perez ? 15f : 2f, 0f, 0f), bodyMat, headMesh);
             bindings.headAnchor = head.transform;
 
-            // Slender Arms
-            float shoulderY = torsoLen * 0.88f;
+            // Articulated Slender Arms (upper arm + elbow + forearm + faceted hand)
+            float shoulderY = torsoLen * 0.89f;
             float armX = shoulderWidth * 0.56f;
+            float upperLen = 0.29f;
+            float lowerLen = 0.27f;
+
             var armLPivot = new GameObject("ArmPivot_L");
             armLPivot.transform.SetParent(torsoPivot.transform, false);
             armLPivot.transform.localPosition = new Vector3(-armX, shoulderY, 0f);
-            armLPivot.transform.localRotation = Quaternion.Euler(seated ? -28f : -4f, 0f, 6f);
-            BuildPart("ArmMesh_L", armLPivot.transform, new Vector3(0f, -0.27f, 0f), new Vector3(0.08f, 0.54f, 0.08f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
+            armLPivot.transform.localRotation = Quaternion.Euler(seated ? -26f : -4f, 0f, 7f);
+            BuildPart("UpperArm_L", armLPivot.transform, new Vector3(0f, -upperLen * 0.5f, 0f), new Vector3(0.082f, upperLen, 0.084f), Vector3.zero, bodyMat, limbMesh);
+            var elbowL = new GameObject("Elbow_L");
+            elbowL.transform.SetParent(armLPivot.transform, false);
+            elbowL.transform.localPosition = new Vector3(0f, -upperLen, 0f);
+            elbowL.transform.localRotation = Quaternion.Euler(seated ? -42f : -10f, 0f, -4f);
+            BuildPart("Forearm_L", elbowL.transform, new Vector3(0f, -lowerLen * 0.5f, 0f), new Vector3(0.068f, lowerLen, 0.070f), Vector3.zero, bodyMat, limbMesh);
             var wristL = new GameObject("Wrist_L");
-            wristL.transform.SetParent(armLPivot.transform, false);
-            wristL.transform.localPosition = new Vector3(0f, -0.52f, 0f);
+            wristL.transform.SetParent(elbowL.transform, false);
+            wristL.transform.localPosition = new Vector3(0f, -lowerLen, 0f);
+            BuildPart("Hand_L", wristL.transform, new Vector3(0f, -0.055f, 0.01f), new Vector3(0.055f, 0.11f, 0.036f), Vector3.zero, bodyMat, handMesh);
 
             var armRPivot = new GameObject("ArmPivot_R");
             armRPivot.transform.SetParent(torsoPivot.transform, false);
             armRPivot.transform.localPosition = new Vector3(armX, shoulderY, 0f);
-            armRPivot.transform.localRotation = Quaternion.Euler(seated ? -28f : -4f, 0f, -6f);
-            BuildPart("ArmMesh_R", armRPivot.transform, new Vector3(0f, -0.27f, 0f), new Vector3(0.08f, 0.54f, 0.08f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
+            armRPivot.transform.localRotation = Quaternion.Euler(seated ? -26f : -4f, 0f, -7f);
+            BuildPart("UpperArm_R", armRPivot.transform, new Vector3(0f, -upperLen * 0.5f, 0f), new Vector3(0.082f, upperLen, 0.084f), Vector3.zero, bodyMat, limbMesh);
+            var elbowR = new GameObject("Elbow_R");
+            elbowR.transform.SetParent(armRPivot.transform, false);
+            elbowR.transform.localPosition = new Vector3(0f, -upperLen, 0f);
+            elbowR.transform.localRotation = Quaternion.Euler(seated ? -42f : -10f, 0f, 4f);
+            BuildPart("Forearm_R", elbowR.transform, new Vector3(0f, -lowerLen * 0.5f, 0f), new Vector3(0.068f, lowerLen, 0.070f), Vector3.zero, bodyMat, limbMesh);
             var wristR = new GameObject("Wrist_R");
-            wristR.transform.SetParent(armRPivot.transform, false);
-            wristR.transform.localPosition = new Vector3(0f, -0.52f, 0f);
+            wristR.transform.SetParent(elbowR.transform, false);
+            wristR.transform.localPosition = new Vector3(0f, -lowerLen, 0f);
+            BuildPart("Hand_R", wristR.transform, new Vector3(0f, -0.055f, 0.01f), new Vector3(0.055f, 0.11f, 0.036f), Vector3.zero, bodyMat, handMesh);
 
             bindings.leftArmPivot = armLPivot.transform;
             bindings.rightArmPivot = armRPivot.transform;
@@ -131,8 +194,20 @@ namespace Outstander.Gameplay
             bindings.leftShoulderAnchor = armLPivot.transform;
             bindings.rightShoulderAnchor = armRPivot.transform;
 
-            // Apply Signature Vivid Accent per archetype (ONLY 1 focused trait!)
-            ApplySignatureAccent(archetype, visualRoot.transform, torsoPivot.transform, head.transform, armLPivot.transform, armRPivot.transform, wristL.transform, wristR.transform, bodyMat);
+            // Apply strictly ONE vivid HDR signature accent per archetype
+            ApplySignatureAccent(
+                archetype,
+                visualRoot.transform,
+                torsoPivot.transform,
+                head.transform,
+                armLPivot.transform,
+                armRPivot.transform,
+                elbowR.transform,
+                wristL.transform,
+                wristR.transform,
+                bodyMat,
+                slateMat,
+                seated);
 
             return root;
         }
@@ -144,105 +219,154 @@ namespace Outstander.Gameplay
             Transform head,
             Transform armLPivot,
             Transform armRPivot,
+            Transform elbowR,
             Transform wristL,
             Transform wristR,
-            Material bodyMat)
+            Material bodyMat,
+            Material slateMat,
+            bool seated)
         {
+            Mesh prism = GetTaperedPrismMesh();
+            Mesh headMesh = GetChiseledHeadMesh();
+            Mesh hatBrim = FacetedMeshFactory.CreateTaperedPrism("BowlerBrim", 10, 0.52f, 0.52f, 0.48f, 0.48f, 1f);
+            Mesh hatCrown = FacetedMeshFactory.CreateTaperedPrism("BowlerCrown", 10, 0.48f, 0.48f, 0.30f, 0.30f, 1f);
+            Mesh cupMesh = FacetedMeshFactory.CreateTaperedPrism("CoffeeCupPrism", 8, 0.36f, 0.36f, 0.48f, 0.48f, 1f);
+
             switch (archetype)
             {
                 case ActorArchetype.Nurse:
                 {
-                    // Nurse cap (cool grey-white) + PURE TRUE RED (#E60012) horizontal bandage across faceless head!
-                    BuildPart("NurseCap", head, new Vector3(0f, 0.52f, -0.05f), new Vector3(0.95f, 0.36f, 0.85f), new Vector3(-8f, 0f, 0f), bodyMat, GetTaperedPrismMesh());
-                    var redMat = Palette.GetSignatureAccentMaterial("NursePureRed", Palette.NursePureRed, 1.32f);
-                    BuildPart("PureRedBandage", head, new Vector3(0f, 0.08f, 0.04f), new Vector3(1.12f, 0.25f, 1.08f), new Vector3(0f, 0f, 2f), redMat, GetTaperedPrismMesh());
+                    // Crisp faceted cool-white nurse cap + PURE TRUE RED (#E60012) wide horizontal facial bandage across upper face/nose
+                    Mesh capMesh = FacetedMeshFactory.CreateTaperedPrism("NurseCapPrism", 6, 0.52f, 0.34f, 0.44f, 0.24f, 1f);
+                    BuildPart("NurseCap", head, new Vector3(0f, 0.54f, -0.06f), new Vector3(1.12f, 0.38f, 0.88f), new Vector3(-10f, 0f, 0f), bodyMat, capMesh);
+                    var redMat = Palette.GetSignatureAccentMaterial("NursePureRed", Palette.NursePureRed, 1.38f);
+                    Mesh bandMesh = FacetedMeshFactory.CreateTaperedPrism("NurseRedBandageMesh", 8, 0.50f, 0.54f, 0.50f, 0.54f, 1f);
+                    BuildPart("PureRedBandage", head, new Vector3(0f, 0.08f, 0.05f), new Vector3(1.06f, 0.27f, 1.06f), new Vector3(0f, 0f, 1.5f), redMat, bandMesh);
                     break;
                 }
                 case ActorArchetype.Caretaker:
                 {
-                    armRPivot.localRotation = Quaternion.Euler(-58f, -12f, -4f);
-                    var canaryMat = Palette.GetSignatureAccentMaterial("CaretakerCup", Palette.AccentCanary, 1.30f);
-                    var cup = BuildPart("CanaryCoffeeCup", wristR, new Vector3(0f, -0.04f, 0.06f), new Vector3(0.11f, 0.13f, 0.11f), Vector3.zero, canaryMat, GetTaperedPrismMesh());
-                    var steamMat = Palette.GetSignatureAccentMaterial("CoffeeSteam", Palette.BladeFlareWhite, 1.15f);
-                    BuildPart("AngularSteam", cup.transform, new Vector3(0f, 1.35f, 0f), new Vector3(0.28f, 1.2f, 0.28f), new Vector3(0f, 20f, 12f), steamMat, GetTaperedPrismMesh());
+                    armRPivot.localRotation = Quaternion.Euler(-48f, -12f, -4f);
+                    elbowR.localRotation = Quaternion.Euler(-45f, 0f, 0f);
+                    var canaryMat = Palette.GetSignatureAccentMaterial("CaretakerCup", Palette.AccentCanary, 1.34f);
+                    var cup = BuildPart("CanaryCoffeeCup", wristR, new Vector3(0f, -0.02f, 0.07f), new Vector3(0.12f, 0.14f, 0.12f), new Vector3(82f, 0f, 0f), canaryMat, cupMesh);
+                    var steamMat = Palette.GetSignatureAccentMaterial("CoffeeSteam", Palette.BladeFlareWhite, 1.18f);
+                    BuildPart("AngularSteam", cup.transform, new Vector3(0f, 1.25f, 0f), new Vector3(0.24f, 1.15f, 0.24f), new Vector3(0f, 22f, 10f), steamMat, prism);
                     break;
                 }
                 case ActorArchetype.Perez:
                 {
-                    armRPivot.localRotation = Quaternion.Euler(-70f, 18f, 0f);
+                    armRPivot.localRotation = Quaternion.Euler(-62f, 16f, 0f);
+                    elbowR.localRotation = Quaternion.Euler(-50f, 0f, 0f);
                     var cobaltMat = Palette.GetSignatureAccentMaterial("PerezHandkerchief", Palette.CobaltSky, 1.28f);
-                    BuildPart("CobaltHandkerchief", wristR, new Vector3(0f, -0.03f, 0.05f), new Vector3(0.14f, 0.22f, 0.07f), new Vector3(22f, 15f, -18f), cobaltMat, GetTaperedPrismMesh());
+                    BuildPart("CobaltHandkerchief", wristR, new Vector3(0f, -0.03f, 0.06f), new Vector3(0.14f, 0.22f, 0.06f), new Vector3(22f, 15f, -18f), cobaltMat, prism);
                     break;
                 }
                 case ActorArchetype.Marie:
                 {
-                    BuildPart("HairBob", head, new Vector3(0f, 0.12f, -0.08f), new Vector3(1.18f, 0.92f, 1.12f), Vector3.zero, bodyMat, GetChiseledHeadMesh());
-                    var orangeMat = Palette.GetSignatureAccentMaterial("MarieOrange", Palette.MarieStripeOrange, 1.22f);
-                    var crimsonMat = Palette.GetSignatureAccentMaterial("MarieCrimson", Palette.MarieStripeCrimson, 1.24f);
-                    for (int i = 0; i < 6; i++)
+                    // Faceted cool-white bob hair + vibrant Orange (#F57C1F) & Crimson (#D92626) horizontal striped A-line summer dress
+                    BuildPart("HairBob", head, new Vector3(0f, 0.10f, -0.08f), new Vector3(1.18f, 0.96f, 1.14f), Vector3.zero, bodyMat, headMesh);
+                    var orangeMat = Palette.GetSignatureAccentMaterial("MarieOrange", Palette.MarieStripeOrange, 1.24f);
+                    var crimsonMat = Palette.GetSignatureAccentMaterial("MarieCrimson", Palette.MarieStripeCrimson, 1.26f);
+                    Mesh stripeMesh = FacetedMeshFactory.CreateTaperedPrism("MarieDressStripe", 8, 0.56f, 0.42f, 0.48f, 0.36f, 1f);
+                    int stripeCount = seated ? 4 : 6;
+                    for (int i = 0; i < stripeCount; i++)
                     {
-                        float y = 0.42f - i * 0.14f;
-                        float w = 0.28f + i * 0.032f;
-                        BuildPart($"Stripe_{i}", torsoPivot, new Vector3(0f, y, 0f), new Vector3(w, 0.135f, 0.20f + i * 0.015f), Vector3.zero, (i % 2 == 0) ? orangeMat : crimsonMat, GetTaperedPrismMesh());
+                        float y = 0.44f - i * 0.135f;
+                        float w = 0.31f + i * 0.044f;
+                        float d = 0.24f + i * 0.028f;
+                        BuildPart($"Stripe_{i}", torsoPivot, new Vector3(0f, y, seated && i >= 3 ? 0.05f : 0f), new Vector3(w, 0.132f, d), Vector3.zero, (i % 2 == 0) ? orangeMat : crimsonMat, stripeMesh);
                     }
                     break;
                 }
                 case ActorArchetype.Raymond:
                 {
-                    var tieMat = Palette.GetSignatureAccentMaterial("RaymondTie", Palette.RaymondTieCobalt, 1.25f);
-                    var wrapMat = Palette.GetSignatureAccentMaterial("RaymondWrap", Palette.RaymondWrapMagenta, 1.30f);
-                    BuildPart("CobaltTie", torsoPivot, new Vector3(0f, 0.34f, 0.095f), new Vector3(0.065f, 0.34f, 0.03f), Vector3.zero, tieMat, GetTaperedPrismMesh());
-                    BuildPart("MagentaHandWrap", wristR, new Vector3(0f, -0.04f, 0f), new Vector3(0.105f, 0.14f, 0.105f), Vector3.zero, wrapMat, GetTaperedPrismMesh());
+                    var tieMat = Palette.GetSignatureAccentMaterial("RaymondTie", Palette.RaymondTieCobalt, 1.30f);
+                    var wrapMat = Palette.GetSignatureAccentMaterial("RaymondWrap", Palette.RaymondWrapMagenta, 1.36f);
+                    BuildPart("CobaltTie", torsoPivot, new Vector3(0f, 0.34f, 0.125f), new Vector3(0.075f, 0.36f, 0.035f), Vector3.zero, tieMat, prism);
+                    BuildPart("MagentaHandWrap", wristR, new Vector3(0f, -0.045f, 0.01f), new Vector3(0.095f, 0.145f, 0.095f), Vector3.zero, wrapMat, prism);
                     break;
                 }
                 case ActorArchetype.Salamano:
                 {
-                    var yellowMat = Palette.GetSignatureAccentMaterial("SalamanoLeash", Palette.AccentCanary, 1.32f);
-                    BuildPart("LeashGrip", wristR, new Vector3(0f, -0.04f, 0.04f), new Vector3(0.06f, 0.14f, 0.06f), new Vector3(28f, 0f, 0f), yellowMat, GetTaperedPrismMesh());
-                    // Lean angular cool grey-white dog at side with canary collar
+                    var yellowMat = Palette.GetSignatureAccentMaterial("SalamanoLeash", Palette.AccentCanary, 1.36f);
+                    BuildPart("LeashGrip", wristR, new Vector3(0f, -0.05f, 0.04f), new Vector3(0.055f, 0.13f, 0.055f), new Vector3(26f, 0f, 0f), yellowMat, prism);
+
+                    // Sculpted angular cool grey-white dog standing beside Salamano with canary-yellow collar & taut leash
                     var dog = new GameObject("SalamanoDog");
                     dog.transform.SetParent(visualRoot, false);
-                    dog.transform.localPosition = new Vector3(0.42f, 0f, 0.22f);
-                    BuildPart("DogBody", dog.transform, new Vector3(0f, 0.34f, 0f), new Vector3(0.16f, 0.20f, 0.52f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-                    BuildPart("DogHead", dog.transform, new Vector3(0f, 0.48f, 0.28f), new Vector3(0.13f, 0.15f, 0.20f), new Vector3(12f, 0f, 0f), bodyMat, GetChiseledHeadMesh());
-                    BuildPart("DogLegFL", dog.transform, new Vector3(-0.06f, 0.16f, 0.18f), new Vector3(0.045f, 0.32f, 0.045f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-                    BuildPart("DogLegFR", dog.transform, new Vector3(0.06f, 0.16f, 0.18f), new Vector3(0.045f, 0.32f, 0.045f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-                    BuildPart("DogLegBL", dog.transform, new Vector3(-0.06f, 0.16f, -0.18f), new Vector3(0.045f, 0.32f, 0.045f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-                    BuildPart("DogLegBR", dog.transform, new Vector3(0.06f, 0.16f, -0.18f), new Vector3(0.045f, 0.32f, 0.045f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-                    BuildPart("YellowCollar", dog.transform, new Vector3(0f, 0.44f, 0.21f), new Vector3(0.15f, 0.06f, 0.12f), new Vector3(20f, 0f, 0f), yellowMat, GetTaperedPrismMesh());
-                    BuildPart("LeashConnector", visualRoot, new Vector3(0.32f, 0.62f, 0.18f), new Vector3(0.025f, 0.56f, 0.025f), new Vector3(24f, 0f, -22f), yellowMat, GetTaperedPrismMesh());
+                    dog.transform.localPosition = new Vector3(0.48f, 0f, 0.25f);
+                    Mesh dogTorso = FacetedMeshFactory.CreateTaperedPrism("DogTorsoMesh", 6, 0.38f, 0.44f, 0.46f, 0.50f, 1f);
+                    BuildPart("DogBody", dog.transform, new Vector3(0f, 0.36f, 0f), new Vector3(0.20f, 0.56f, 0.22f), new Vector3(90f, 0f, 0f), bodyMat, dogTorso);
+                    BuildPart("DogNeck", dog.transform, new Vector3(0f, 0.44f, 0.22f), new Vector3(0.11f, 0.16f, 0.11f), new Vector3(32f, 0f, 0f), bodyMat, prism);
+                    BuildPart("DogHead", dog.transform, new Vector3(0f, 0.52f, 0.32f), new Vector3(0.13f, 0.13f, 0.22f), new Vector3(12f, 0f, 0f), bodyMat, headMesh);
+                    BuildPart("DogEar_L", dog.transform, new Vector3(-0.06f, 0.56f, 0.26f), new Vector3(0.03f, 0.11f, 0.05f), new Vector3(-15f, 0f, 16f), slateMat, prism);
+                    BuildPart("DogEar_R", dog.transform, new Vector3( 0.06f, 0.56f, 0.26f), new Vector3(0.03f, 0.11f, 0.05f), new Vector3(-15f, 0f, -16f), slateMat, prism);
+                    BuildPart("DogTail", dog.transform, new Vector3(0f, 0.39f, -0.32f), new Vector3(0.035f, 0.22f, 0.035f), new Vector3(-58f, 0f, 0f), bodyMat, prism);
+                    BuildPart("DogLegFL", dog.transform, new Vector3(-0.065f, 0.17f, 0.19f), new Vector3(0.048f, 0.34f, 0.052f), Vector3.zero, bodyMat, prism);
+                    BuildPart("DogLegFR", dog.transform, new Vector3( 0.065f, 0.17f, 0.19f), new Vector3(0.048f, 0.34f, 0.052f), Vector3.zero, bodyMat, prism);
+                    BuildPart("DogLegBL", dog.transform, new Vector3(-0.065f, 0.17f, -0.19f), new Vector3(0.048f, 0.34f, 0.052f), Vector3.zero, bodyMat, prism);
+                    BuildPart("DogLegBR", dog.transform, new Vector3( 0.065f, 0.17f, -0.19f), new Vector3(0.048f, 0.34f, 0.052f), Vector3.zero, bodyMat, prism);
+                    BuildPart("YellowCollar", dog.transform, new Vector3(0f, 0.45f, 0.22f), new Vector3(0.15f, 0.06f, 0.15f), new Vector3(28f, 0f, 0f), yellowMat, prism);
+                    BuildPart("LeashConnector", visualRoot, new Vector3(0.36f, 0.68f, 0.22f), new Vector3(0.022f, 0.58f, 0.022f), new Vector3(22f, 0f, -24f), yellowMat, prism);
                     break;
                 }
                 case ActorArchetype.RobotWoman:
                 {
-                    var hatMat = Palette.GetSignatureAccentMaterial("RobotWomanHat", Palette.AccentCanary, 1.35f);
-                    BuildPart("CanaryBowlerBrim", head, new Vector3(0f, 0.46f, 0f), new Vector3(1.52f, 0.10f, 1.52f), Vector3.zero, hatMat, GetChiseledHeadMesh());
-                    BuildPart("CanaryBowlerCrown", head, new Vector3(0f, 0.72f, 0f), new Vector3(1.02f, 0.48f, 1.02f), Vector3.zero, hatMat, GetChiseledHeadMesh());
+                    // Iconic sculpted CANARY-YELLOW (#F5D316) bowler hat + tiny timetable clipboard in left hand
+                    var hatMat = Palette.GetSignatureAccentMaterial("RobotWomanHat", Palette.AccentCanary, 1.38f);
+                    BuildPart("CanaryBowlerBrim", head, new Vector3(0f, 0.45f, 0f), new Vector3(1.62f, 0.09f, 1.62f), Vector3.zero, hatMat, hatBrim);
+                    BuildPart("CanaryBowlerCrown", head, new Vector3(0f, 0.72f, 0f), new Vector3(1.12f, 0.52f, 1.12f), Vector3.zero, hatMat, hatCrown);
+                    BuildPart("RadioSchedule", wristL, new Vector3(0.02f, -0.02f, 0.09f), new Vector3(0.16f, 0.02f, 0.22f), new Vector3(18f, 0f, 0f), slateMat, prism);
                     break;
                 }
                 case ActorArchetype.Prosecutor:
                 {
-                    // BLAZING DEEP SCARLET (#9E0B0F) diagonal judicial sash — visibly deeper blood-scarlet than Nurse's pure red!
-                    var scarletMat = Palette.GetSignatureAccentMaterial("ProsecutorScarlet", Palette.ProsecutorScarlet, 1.35f);
-                    BuildPart("ScarletJudicialSash", torsoPivot, new Vector3(0.01f, 0.30f, 0.01f), new Vector3(0.13f, 0.64f, 0.21f), new Vector3(0f, 0f, 34f), scarletMat, GetTaperedPrismMesh());
-                    BuildPart("JabotBib", torsoPivot, new Vector3(0f, 0.52f, 0.11f), new Vector3(0.11f, 0.16f, 0.03f), Vector3.zero, bodyMat, GetTaperedPrismMesh());
-                    armRPivot.localRotation = Quaternion.Euler(-115f, -14f, -8f); // Dramatic pointing pose
+                    // DEEP BLOOD-SCARLET (#9E0B0F) wide diagonal judicial sash + jabot + dramatic accusing raised arm
+                    var scarletMat = Palette.GetSignatureAccentMaterial("ProsecutorScarlet", Palette.ProsecutorScarlet, 1.40f);
+                    Mesh sashMesh = FacetedMeshFactory.CreateTaperedPrism("ProsecutorSashMesh", 6, 0.52f, 0.52f, 0.52f, 0.52f, 1f);
+                    BuildPart("ScarletJudicialSash", torsoPivot, new Vector3(0.01f, 0.30f, 0.02f), new Vector3(0.15f, 0.68f, 0.26f), new Vector3(0f, 0f, 34f), scarletMat, sashMesh);
+                    BuildPart("JabotBib", torsoPivot, new Vector3(0f, 0.52f, 0.135f), new Vector3(0.12f, 0.17f, 0.04f), Vector3.zero, bodyMat, prism);
+                    armRPivot.localRotation = Quaternion.Euler(-108f, -14f, -8f);
+                    elbowR.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                    break;
+                }
+                case ActorArchetype.Judge:
+                {
+                    BuildPart("JudgeJabot", torsoPivot, new Vector3(0f, 0.50f, 0.135f), new Vector3(0.14f, 0.18f, 0.04f), Vector3.zero, bodyMat, prism);
+                    BuildPart("JudgeCap", head, new Vector3(0f, 0.50f, 0f), new Vector3(1.12f, 0.28f, 1.12f), Vector3.zero, slateMat, hatCrown);
                     break;
                 }
                 case ActorArchetype.MusaArab:
                 {
                     var cyanSash = Palette.GetSignatureAccentMaterial("MusaCyanSash", Palette.TurquoiseSea, 1.32f);
-                    BuildPart("CyanWaistSash", torsoPivot, new Vector3(0f, 0.05f, 0f), new Vector3(0.32f, 0.11f, 0.21f), Vector3.zero, cyanSash, GetTaperedPrismMesh());
-                    var bladeMat = Palette.GetSignatureAccentMaterial("KnifeGlint", Palette.BladeFlareWhite, 2.2f);
-                    armRPivot.localRotation = Quaternion.Euler(-48f, 0f, -15f);
-                    BuildPart("GlintingBlade", wristR, new Vector3(0f, -0.04f, 0.14f), new Vector3(0.025f, 0.05f, 0.24f), new Vector3(15f, 0f, 0f), bladeMat, GetTaperedPrismMesh());
+                    BuildPart("CyanWaistSash", torsoPivot, new Vector3(0f, 0.06f, 0f), new Vector3(0.36f, 0.12f, 0.25f), Vector3.zero, cyanSash, prism);
+                    var bladeMat = Palette.GetSignatureAccentMaterial("KnifeGlint", Palette.BladeFlareWhite, 2.3f);
+                    armRPivot.localRotation = Quaternion.Euler(-48f, 0f, -14f);
+                    elbowR.localRotation = Quaternion.Euler(-24f, 0f, 0f);
+                    BuildPart("GlintingBlade", wristR, new Vector3(0f, -0.02f, 0.14f), new Vector3(0.024f, 0.045f, 0.26f), new Vector3(16f, 0f, 0f), bladeMat, prism);
                     break;
                 }
                 case ActorArchetype.Chaplain:
                 {
-                    var crossMat = Palette.GetSignatureAccentMaterial("ChaplainCross", Palette.SunGold, 1.25f);
-                    BuildPart("CrossV", torsoPivot, new Vector3(0f, 0.42f, 0.11f), new Vector3(0.025f, 0.14f, 0.02f), Vector3.zero, crossMat, GetTaperedPrismMesh());
-                    BuildPart("CrossH", torsoPivot, new Vector3(0f, 0.45f, 0.11f), new Vector3(0.09f, 0.025f, 0.02f), Vector3.zero, crossMat, GetTaperedPrismMesh());
+                    var crossMat = Palette.GetSignatureAccentMaterial("ChaplainCross", Palette.SunGold, 1.32f);
+                    BuildPart("CrossV", torsoPivot, new Vector3(0f, 0.42f, 0.135f), new Vector3(0.026f, 0.16f, 0.025f), Vector3.zero, crossMat, prism);
+                    BuildPart("CrossH", torsoPivot, new Vector3(0f, 0.45f, 0.135f), new Vector3(0.10f, 0.026f, 0.025f), Vector3.zero, crossMat, prism);
+                    break;
+                }
+                case ActorArchetype.Celeste:
+                {
+                    // Warm café host apron & SunGold folded towel accent
+                    var goldMat = Palette.GetSignatureAccentMaterial("CelesteSunTowel", Palette.SunGold, 1.28f);
+                    BuildPart("CafeApron", torsoPivot, new Vector3(0f, -0.14f, 0.04f), new Vector3(0.38f, 0.62f, 0.24f), Vector3.zero, bodyMat, prism);
+                    BuildPart("SunGoldTowel", armLPivot, new Vector3(0f, -0.26f, 0.06f), new Vector3(0.12f, 0.26f, 0.06f), new Vector3(12f, 0f, 0f), goldMat, prism);
+                    break;
+                }
+                case ActorArchetype.Boss:
+                {
+                    var bossAccent = Palette.GetSignatureAccentMaterial("BossTerracottaTie", Palette.CoralTerracotta, 1.26f);
+                    BuildPart("BossTie", torsoPivot, new Vector3(0f, 0.34f, 0.135f), new Vector3(0.075f, 0.34f, 0.035f), Vector3.zero, bossAccent, prism);
+                    BuildPart("LedgerFolder", wristL, new Vector3(0.02f, -0.04f, 0.06f), new Vector3(0.05f, 0.24f, 0.18f), Vector3.zero, slateMat, prism);
                     break;
                 }
             }
@@ -265,90 +389,12 @@ namespace Outstander.Gameplay
 
         public static Mesh GetTaperedPrismMesh()
         {
-            if (_taperedPrismMesh != null) return _taperedPrismMesh;
-
-            // Octagonal faceted prism slightly tapered at far ends so silhouettes read as sculpted planes
-            var mesh = new Mesh { name = "FacetedTaperedPrism" };
-            int sides = 6;
-            var verts = new Vector3[(sides * 2) + (sides * 4)];
-            var tris = new int[sides * 12];
-            // Build discrete flat-shaded triangles directly
-            var vList = new System.Collections.Generic.List<Vector3>();
-            var tList = new System.Collections.Generic.List<int>();
-
-            float rTop = 0.44f;
-            float rBot = 0.50f;
-            for (int i = 0; i < sides; i++)
-            {
-                float a0 = (i / (float)sides) * Mathf.PI * 2f;
-                float a1 = ((i + 1) / (float)sides) * Mathf.PI * 2f;
-
-                Vector3 b0 = new Vector3(Mathf.Cos(a0) * rBot, -0.5f, Mathf.Sin(a0) * rBot);
-                Vector3 b1 = new Vector3(Mathf.Cos(a1) * rBot, -0.5f, Mathf.Sin(a1) * rBot);
-                Vector3 t0 = new Vector3(Mathf.Cos(a0) * rTop, 0.5f, Mathf.Sin(a0) * rTop);
-                Vector3 t1 = new Vector3(Mathf.Cos(a1) * rTop, 0.5f, Mathf.Sin(a1) * rTop);
-
-                int idx = vList.Count;
-                vList.Add(b0); vList.Add(t0); vList.Add(t1); vList.Add(b1);
-                tList.Add(idx); tList.Add(idx + 1); tList.Add(idx + 2);
-                tList.Add(idx); tList.Add(idx + 2); tList.Add(idx + 3);
-
-                // Top cap
-                int topIdx = vList.Count;
-                vList.Add(new Vector3(0f, 0.5f, 0f)); vList.Add(t1); vList.Add(t0);
-                tList.Add(topIdx); tList.Add(topIdx + 1); tList.Add(topIdx + 2);
-
-                // Bottom cap
-                int botIdx = vList.Count;
-                vList.Add(new Vector3(0f, -0.5f, 0f)); vList.Add(b0); vList.Add(b1);
-                tList.Add(botIdx); tList.Add(botIdx + 1); tList.Add(botIdx + 2);
-            }
-
-            mesh.SetVertices(vList);
-            mesh.SetTriangles(tList, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            _taperedPrismMesh = mesh;
-            return _taperedPrismMesh;
+            return FacetedMeshFactory.CreateTaperedPrism("FacetedTaperedPrism", 6, 0.50f, 0.50f, 0.44f, 0.44f, 1.0f);
         }
 
         public static Mesh GetChiseledHeadMesh()
         {
-            if (_chiseledHeadMesh != null) return _chiseledHeadMesh;
-
-            // Faceted icosahedron-derived sculpted head
-            var mesh = new Mesh { name = "ChiseledFacelessHead" };
-            float phi = (1f + Mathf.Sqrt(5f)) * 0.5f;
-            Vector3[] raw =
-            {
-                new Vector3(-1, phi, 0), new Vector3(1, phi, 0), new Vector3(-1, -phi, 0), new Vector3(1, -phi, 0),
-                new Vector3(0, -1, phi), new Vector3(0, 1, phi), new Vector3(0, -1, -phi), new Vector3(0, 1, -phi),
-                new Vector3(phi, 0, -1), new Vector3(phi, 0, 1), new Vector3(-phi, 0, -1), new Vector3(-phi, 0, 1)
-            };
-            for (int i = 0; i < raw.Length; i++) raw[i] = raw[i].normalized * 0.5f;
-
-            int[] faces =
-            {
-                0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11,
-                1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
-                3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9,
-                4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1
-            };
-
-            var verts = new Vector3[faces.Length];
-            var tris = new int[faces.Length];
-            for (int i = 0; i < faces.Length; i++)
-            {
-                verts[i] = raw[faces[i]];
-                tris[i] = i;
-            }
-
-            mesh.vertices = verts;
-            mesh.triangles = tris;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            _chiseledHeadMesh = mesh;
-            return _chiseledHeadMesh;
+            return FacetedMeshFactory.CreateChiseledHeadMesh("ChiseledFacelessHead");
         }
     }
 }

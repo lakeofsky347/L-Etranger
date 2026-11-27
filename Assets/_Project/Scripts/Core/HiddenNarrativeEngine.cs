@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 namespace Outstander.Core
@@ -90,6 +91,7 @@ namespace Outstander.Core
 
         // Objective micro-interactions logged silently
         public readonly Dictionary<string, float> GazeDurations = new Dictionary<string, float>();
+        public readonly HashSet<string> InspectedObjects = new HashSet<string>();
         public int SilenceCount { get; private set; }
         public int LookAwayCount { get; private set; }
         public readonly List<EvidenceEntry> Evidence = new List<EvidenceEntry>();
@@ -126,6 +128,7 @@ namespace Outstander.Core
             WeptForJudge = false;
 
             GazeDurations.Clear();
+            InspectedObjects.Clear();
             SilenceCount = 0;
             LookAwayCount = 0;
             Evidence.Clear();
@@ -143,6 +146,17 @@ namespace Outstander.Core
             CurrentTemperatureC = 32;
             IsInPrisonPhase = false;
             PrisonMonth = 0;
+        }
+
+        public bool RecordInspection(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            return InspectedObjects.Add(id);
+        }
+
+        public bool HasInspected(string id)
+        {
+            return !string.IsNullOrEmpty(id) && InspectedObjects.Contains(id);
         }
 
         public void AddGazeTime(string targetId, float dt)
@@ -283,6 +297,127 @@ namespace Outstander.Core
             // Day 3 is Saturday (index 5)
             int idx = (5 + (CurrentDay - 3)) % 7;
             return $"六月第 {CurrentDay} 日 · {weekdays[idx]}";
+        }
+
+        /// <summary>
+        /// Builds a dynamic courtroom prosecution line quoting the player's ACTUAL recorded micro-behaviors.
+        /// </summary>
+        public string BuildDynamicProsecutorIndictment()
+        {
+            var clauses = new List<string>();
+
+            if (RefusedCoffinView) clauses.Add("在母亲灵前连棺盖都拒绝拧开");
+            if (DrankCoffeeAtVigil) clauses.Add("端着热牛奶咖啡镇定饮下");
+            if (SmokedAtVigil) clauses.Add("在遗体旁点燃香烟吐雾");
+
+            float nurseGaze = GetGazeTime("NurseRedBandage");
+            if (nurseGaze >= 1.5f)
+            {
+                clauses.Add($"整整盯着守灵护士脸上的绷带走神 {nurseGaze:F1} 秒");
+            }
+
+            if (Bonds[NpcId.Raymond].phase == RelationshipPhase.ViolentComplicity)
+            {
+                clauses.Add("亲笔替雷蒙写下诱骗情妇的恶毒信件");
+            }
+            if (Bonds[NpcId.Marie].casualHangouts > 0)
+            {
+                clauses.Add("母丧次日便与女子游泳看滑稽电影");
+            }
+            if (SilenceCount > 0)
+            {
+                clauses.Add($"面对庄严盘问先后 {SilenceCount} 次冷血缄默");
+            }
+            if (LookAwayCount > 0)
+            {
+                clauses.Add($"交谈时 {LookAwayCount} 次傲慢地将视线移开");
+            }
+
+            if (clauses.Count == 0 && Evidence.Count > 0)
+            {
+                return Evidence[0].prosecutorSpin;
+            }
+            if (clauses.Count == 0)
+            {
+                return "在母亲葬礼上未落一滴泪，像旁观陌生人一样走完全程！";
+            }
+
+            int take = Mathf.Min(clauses.Count, 3);
+            var sb = new StringBuilder();
+            for (int i = 0; i < take; i++)
+            {
+                if (i > 0) sb.Append("，又");
+                sb.Append(clauses[i]);
+            }
+            sb.Append("——这名毫无灵魂的怪物为什么要连补四枪？！");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Produces rich post-game Judicial Dossier prose revealing hidden stats, all 6 NPC branches,
+        /// cross-NPC locks, and objective micro-interactions vs Prosecutor spin.
+        /// </summary>
+        public string BuildDetailedDossierReport(EndingId ending)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine(CamusNarrativeBank.GetEndingEpigraph(ending));
+            sb.AppendLine();
+
+            sb.AppendLine("<b>【隐秘心境轨迹 · 终幕解封】</b>");
+            sb.AppendLine($"清醒度 {Lucidity}  ·  羁绊度 {Tether}  ·  伪装度 {Mask}  ·  逃避惯性 {RoutineAvoidance}");
+
+            float nurseGaze = GetGazeTime("NurseRedBandage");
+            float coffinGaze = GetGazeTime("CoffinScrews");
+            float cupGaze = GetGazeTime("YellowCoffeeCup");
+            sb.AppendLine($"凝视记录：护士正红绷带 {nurseGaze:F1}s ｜ 棺木螺丝 {coffinGaze:F1}s ｜ 亮黄咖啡杯 {cupGaze:F1}s");
+            sb.AppendLine($"客观微行为：拒绝开棺({(RefusedCoffinView ? "是" : "否")}) · 灵前喝咖啡({(DrankCoffeeAtVigil ? "是" : "否")}) · 灵前抽烟({(SmokedAtVigil ? "是" : "否")}) · 沉默 {SilenceCount} 次 · 移开视线 {LookAwayCount} 次");
+
+            if (InspectedObjects.Count > 0)
+            {
+                sb.Append("物理触碰与观察：");
+                int idx = 0;
+                foreach (string id in InspectedObjects)
+                {
+                    if (idx > 0) sb.Append("、");
+                    sb.Append(CamusNarrativeBank.GetInspectedObjectLabel(id));
+                    idx++;
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("<b>【六人关系终局与交叉锁死】</b>");
+            foreach (var kv in Bonds)
+            {
+                var bond = kv.Value;
+                string lockTag = "";
+                if (bond.id == NpcId.Marie && IsAuthenticMarieLockedByMask())
+                    lockTag = " <color=#EE5D36>[已被世俗伪装锁死真实羁绊]</color>";
+                else if (bond.id == NpcId.Salamano && IsMusaRouteLockedByRaymond())
+                    lockTag = " <color=#EE5D36>[因雷蒙共谋信锁死老城穆萨线]</color>";
+                else if (bond.id == NpcId.Salamano && MetMusaInOldTown)
+                    lockTag = " <color=#00B4D8>[已在老城港口认识青年穆萨]</color>";
+
+                sb.AppendLine($"• {bond.displayName}：{CamusNarrativeBank.GetPhaseDisplayLabel(bond.phase)}（相处 {bond.casualHangouts} 次）{lockTag}");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("<b>【司法卷宗对照 · 客观微行为 vs 检方荒诞构罪】</b>");
+            if (Evidence.Count == 0)
+            {
+                sb.AppendLine("• 你几乎彻底避开了人际摩擦，法庭找不到钉死你的证词，阳光的色彩却已悄然褪尽。");
+            }
+            else
+            {
+                int limit = Mathf.Min(Evidence.Count, 8);
+                for (int i = 0; i < limit; i++)
+                {
+                    var e = Evidence[i];
+                    sb.AppendLine($"• [{e.dayLabel}] 真实：{e.objectiveAction}  →  <color=#EE5D36>{e.witnessName}构罪：{e.prosecutorSpin}</color>");
+                }
+            }
+
+            return sb.ToString();
         }
 
         /// <summary>

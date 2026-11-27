@@ -12,17 +12,28 @@ namespace Outstander.Visuals
         // High-saturation Mediterranean world
         public static readonly Color SunGold = Hex("#FFA726");
         public static readonly Color CoralTerracotta = Hex("#EE5D36");
+        public static readonly Color TerracottaDark = Hex("#B83B22");
         public static readonly Color SaffronWall = Hex("#F9C74F");
         public static readonly Color WarmPlaster = Hex("#F7D488");
+        public static readonly Color CreamTile = Hex("#FAF3E0");
+        public static readonly Color WarmOchre = Hex("#E69F32");
         public static readonly Color TurquoiseSea = Hex("#00B4D8");
+        public static readonly Color DeepOceanBlue = Hex("#0A4F8F");
         public static readonly Color CobaltSky = Hex("#1565C0");
         public static readonly Color CobaltShutter = Hex("#1B4FD8");
         public static readonly Color PalmEmerald = Hex("#2ECC40");
         public static readonly Color UltramarineShadow = Hex("#182B68");
+        public static readonly Color OutlineUltramarine = Hex("#142048");
         public static readonly Color ScorchedTar = Hex("#1C1B1A");
         public static readonly Color MahoganyWood = Hex("#9E5318");
         public static readonly Color AmberCoffin = Hex("#E8921F");
+        public static readonly Color BrassGold = Hex("#E5B53B");
+        public static readonly Color SunShaftGold = Hex("#FFE082");
         public static readonly Color CellNightBlue = Hex("#0F1D3A");
+        public static readonly Color PrisonStone = Hex("#2B416E");
+        public static readonly Color PrisonIron = Hex("#161D2C");
+        public static readonly Color GunmetalDark = Hex("#2C3545");
+        public static readonly Color RevolverGripWood = Hex("#6E3A18");
 
         // Faceted cool grey-white characters (strictly desaturated alabaster-slate)
         public static readonly Color ActorCoolWhite = Hex("#CFD6DE");
@@ -68,9 +79,22 @@ namespace Outstander.Visuals
             SetGlobalVertigoState(0f, Vector3.zero, 0f);
         }
 
-        public static Material GetFacetedWorldMaterial(string key, Color baseColor, Color? shadowTint = null, float skewFactor = 1f, float desatResistance = 0f, Color? emission = null)
+        public static void ClearCaches()
         {
-            string cacheKey = $"W_{key}_{ColorUtility.ToHtmlStringRGBA(baseColor)}_{skewFactor:F2}_{desatResistance:F2}";
+            MaterialCache.Clear();
+        }
+
+        public static Material GetFacetedWorldMaterial(
+            string key,
+            Color baseColor,
+            Color? shadowTint = null,
+            float skewFactor = 1f,
+            float desatResistance = 0f,
+            Color? emission = null,
+            float outlineWidth = 0.007f)
+        {
+            string emHex = emission.HasValue ? ColorUtility.ToHtmlStringRGBA(emission.Value) : "NONE";
+            string cacheKey = $"W_{key}_{ColorUtility.ToHtmlStringRGBA(baseColor)}_{skewFactor:F2}_{desatResistance:F2}_{outlineWidth:F4}_{emHex}";
             if (MaterialCache.TryGetValue(cacheKey, out Material mat) && mat != null)
             {
                 return mat;
@@ -90,6 +114,10 @@ namespace Outstander.Visuals
                 mat.SetFloat("_SkewFactor", skewFactor);
             if (mat.HasProperty("_DesatResistance"))
                 mat.SetFloat("_DesatResistance", desatResistance);
+            if (mat.HasProperty("_OutlineWidth"))
+                mat.SetFloat("_OutlineWidth", outlineWidth);
+            if (mat.HasProperty("_OutlineColor"))
+                mat.SetColor("_OutlineColor", OutlineUltramarine);
             if (emission.HasValue && mat.HasProperty("_EmissionColor"))
                 mat.SetColor("_EmissionColor", emission.Value);
 
@@ -103,11 +131,23 @@ namespace Outstander.Visuals
                 "ActorCoolGrey",
                 ActorCoolWhite,
                 ActorCoolSlate,
-                skewFactor: 0.45f,
-                desatResistance: 0.65f);
+                skewFactor: 0.42f,
+                desatResistance: 0.70f,
+                outlineWidth: 0.0065f);
         }
 
-        public static Material GetSignatureAccentMaterial(string key, Color vividColor, float hdrBoost = 1.25f)
+        public static Material GetActorSlateAccentMaterial()
+        {
+            return GetFacetedWorldMaterial(
+                "ActorCoolSlate",
+                ActorCoolSlate,
+                UltramarineShadow,
+                skewFactor: 0.42f,
+                desatResistance: 0.70f,
+                outlineWidth: 0.0055f);
+        }
+
+        public static Material GetSignatureAccentMaterial(string key, Color vividColor, float hdrBoost = 1.28f)
         {
             string cacheKey = $"A_{key}_{ColorUtility.ToHtmlStringRGBA(vividColor)}_{hdrBoost:F2}";
             if (MaterialCache.TryGetValue(cacheKey, out Material mat) && mat != null)
@@ -124,25 +164,29 @@ namespace Outstander.Visuals
             mat = new Material(shader) { name = $"Mat_Accent_{key}" };
             mat.SetColor("_BaseColor", vividColor);
             if (mat.HasProperty("_ShadowTint"))
-                mat.SetColor("_ShadowTint", vividColor * 0.55f);
+                mat.SetColor("_ShadowTint", vividColor * 0.58f);
             if (mat.HasProperty("_HDRBoost"))
                 mat.SetFloat("_HDRBoost", hdrBoost);
+            if (mat.HasProperty("_OutlineColor"))
+                mat.SetColor("_OutlineColor", OutlineUltramarine);
 
             MaterialCache[cacheKey] = mat;
             return mat;
         }
 
-        public static Material CreateSkyMaterial(Color top, Color horizon, Color bottom, Color sun, float exposure = 1.1f)
+        public static Material CreateSkyMaterial(Color top, Color horizon, Color bottom, Color sun, float exposure = 1.15f, float starDensity = 0f)
         {
             Shader shader = Shader.Find("Outstander/VibrantGradientSky");
             if (shader == null) return null;
 
-            Material mat = new Material(shader) { name = "Mat_VibrantSky" };
+            Material mat = new Material(shader) { name = starDensity > 0.01f ? "Mat_StarryNightSky" : "Mat_VibrantSky" };
             mat.SetColor("_TopColor", top);
             mat.SetColor("_HorizonColor", horizon);
             mat.SetColor("_BottomColor", bottom);
             mat.SetColor("_SunColor", sun);
             mat.SetFloat("_Exposure", exposure);
+            if (mat.HasProperty("_StarDensity"))
+                mat.SetFloat("_StarDensity", starDensity);
             return mat;
         }
     }

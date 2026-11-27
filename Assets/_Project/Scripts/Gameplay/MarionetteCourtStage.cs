@@ -5,6 +5,11 @@ using Outstander.Visuals;
 
 namespace Outstander.Gameplay
 {
+    /// <summary>
+    /// Theatrical Marionette Courtroom Rigging Stage: overhead wooden rigging beams, beveled cross-paddles,
+    /// and taut silver HDR strings animating Judge, Prosecutor, Jurors, and Gallery in eerie stop-motion jerks.
+    /// Meursault's foreground hands remain completely stringless unless AttachStringsToPlayerHands() is invoked (Ending 3C).
+    /// </summary>
     public class MarionetteCourtStage : MonoBehaviour
     {
         [Serializable]
@@ -15,6 +20,14 @@ namespace Outstander.Gameplay
             public Transform bodyAnchor;
         }
 
+        [Serializable]
+        private class PlayerWristLink
+        {
+            public LineRenderer line;
+            public Transform handTarget;
+            public Vector3 topOffset;
+        }
+
         [SerializeField] private List<PuppetLink> links = new List<PuppetLink>();
         [SerializeField] private List<Transform> crossPaddles = new List<Transform>();
         [SerializeField] private List<MarionetteBindings> actors = new List<MarionetteBindings>();
@@ -22,9 +35,10 @@ namespace Outstander.Gameplay
         [SerializeField] private Transform playerHandLeft;
         [SerializeField] private Transform playerHandRight;
 
-        private readonly List<GameObject> _playerWristStrings = new List<GameObject>();
+        private readonly List<PlayerWristLink> _playerWristLinks = new List<PlayerWristLink>();
+        private GameObject _playerPaddleObj;
         private bool _theaterActive;
-        private float _dramaIntensity;
+        private float _dramaIntensity = 1f;
         private Material _stringMat;
 
         public void Initialize(Transform courtRoot, Transform leftHand, Transform rightHand)
@@ -33,8 +47,28 @@ namespace Outstander.Gameplay
             stageRoot.SetParent(courtRoot, false);
             playerHandLeft = leftHand;
             playerHandRight = rightHand;
-            _stringMat = Palette.GetSignatureAccentMaterial("PuppetString", Palette.PuppetStringSilver, 1.35f);
+            _stringMat = Palette.GetSignatureAccentMaterial("PuppetString", Palette.PuppetStringSilver, 1.42f);
+
+            // Architectural dark mahogany rigging gantry beams high across the courtroom ceiling
+            BuildOverheadRiggingGantry();
             stageRoot.gameObject.SetActive(false);
+        }
+
+        private void BuildOverheadRiggingGantry()
+        {
+            var woodMat = Palette.GetFacetedWorldMaterial("PuppetGantryWood", Palette.MahoganyWood, skewFactor: 0.4f);
+            Mesh beamMesh = FacetedMeshFactory.CreateTaperedPrism("PuppetGantryBeam", 4, 0.5f, 0.5f, 0.5f, 0.5f, 1f);
+
+            float[] zBeams = { 3.8f, 6.2f, 8.8f, 10.6f };
+            for (int i = 0; i < zBeams.Length; i++)
+            {
+                CreateMeshBar(stageRoot, $"RigBeam_Z_{i}", new Vector3(0f, 4.95f, zBeams[i]), new Vector3(13.6f, 0.16f, 0.18f), woodMat, beamMesh);
+            }
+            float[] xBeams = { -4.2f, 0f, 4.4f };
+            for (int i = 0; i < xBeams.Length; i++)
+            {
+                CreateMeshBar(stageRoot, $"RigBeam_X_{i}", new Vector3(xBeams[i], 4.86f, 6.8f), new Vector3(0.16f, 0.14f, 10.2f), woodMat, beamMesh);
+            }
         }
 
         public void RegisterPuppetActor(MarionetteBindings bindings)
@@ -42,18 +76,32 @@ namespace Outstander.Gameplay
             if (bindings == null || stageRoot == null) return;
             actors.Add(bindings);
 
+            float paddleHeight = bindings.name.Contains("Judge") ? 4.35f : 3.95f;
             var paddle = new GameObject($"CrossPaddle_{bindings.name}");
             paddle.transform.SetParent(stageRoot, false);
-            paddle.transform.position = bindings.transform.position + new Vector3(0f, 3.85f, 0f);
+            Vector3 actorPos = bindings.transform.position;
+            paddle.transform.position = new Vector3(actorPos.x, paddleHeight, actorPos.z);
+            paddle.transform.rotation = bindings.transform.rotation;
             crossPaddles.Add(paddle.transform);
 
-            var woodMat = Palette.GetFacetedWorldMaterial("PuppetPaddleWood", Palette.MahoganyWood);
-            CreatePaddleBar(paddle.transform, new Vector3(0.75f, 0.06f, 0.08f), Vector3.zero, woodMat);
-            CreatePaddleBar(paddle.transform, new Vector3(0.08f, 0.06f, 0.65f), Vector3.zero, woodMat);
+            var woodMat = Palette.GetFacetedWorldMaterial("PuppetPaddleWood", Palette.MahoganyWood, skewFactor: 0.5f);
+            Mesh barMesh = FacetedMeshFactory.CreateTaperedPrism("PaddleBarPrism", 6, 0.5f, 0.5f, 0.45f, 0.45f, 1f);
 
-            AddString(paddle.transform, new Vector3(0f, 0f, 0.25f), bindings.headAnchor);
-            AddString(paddle.transform, new Vector3(-0.34f, 0f, 0f), bindings.leftWristAnchor);
-            AddString(paddle.transform, new Vector3(0.34f, 0f, 0f), bindings.rightWristAnchor);
+            // Cross-paddle bars + center finial + vertical hoist cord up to ceiling gantry
+            CreateMeshBar(paddle.transform, "BarMain", Vector3.zero, new Vector3(0.84f, 0.065f, 0.09f), woodMat, barMesh);
+            CreateMeshBar(paddle.transform, "BarCross", Vector3.zero, new Vector3(0.09f, 0.065f, 0.72f), woodMat, barMesh);
+            CreateMeshBar(paddle.transform, "CenterPeg", new Vector3(0f, 0.07f, 0f), new Vector3(0.06f, 0.14f, 0.06f), woodMat, barMesh);
+
+            // Suspension cord up to rigging beam at y = 4.95
+            var ceilingAnchor = new GameObject($"CeilingTie_{bindings.name}").transform;
+            ceilingAnchor.SetParent(stageRoot, false);
+            ceilingAnchor.position = new Vector3(actorPos.x, 4.95f, actorPos.z);
+            AddString(paddle.transform, new Vector3(0f, 0.10f, 0f), ceilingAnchor, 0.015f, 0.015f);
+
+            // Taut silver HDR strings to Head, Left Wrist, Right Wrist
+            AddString(paddle.transform, new Vector3(0f, -0.02f, 0.28f), bindings.headAnchor, 0.012f, 0.008f);
+            AddString(paddle.transform, new Vector3(-0.38f, -0.02f, 0.04f), bindings.leftWristAnchor, 0.010f, 0.007f);
+            AddString(paddle.transform, new Vector3( 0.38f, -0.02f, 0.04f), bindings.rightWristAnchor, 0.010f, 0.007f);
         }
 
         public void SetTheaterActive(bool active, float dramaIntensity = 1f)
@@ -66,64 +114,97 @@ namespace Outstander.Gameplay
         public void AttachStringsToPlayerHands()
         {
             ClearPlayerStrings();
-            if (stageRoot == null) return;
-            stageRoot.gameObject.SetActive(true);
-            _theaterActive = true;
-            if (_stringMat == null) _stringMat = Palette.GetSignatureAccentMaterial("PuppetString", Palette.PuppetStringSilver, 1.35f);
+            if (_stringMat == null)
+                _stringMat = Palette.GetSignatureAccentMaterial("PuppetString", Palette.PuppetStringSilver, 1.45f);
 
-            AttachPlayerWristString(playerHandLeft);
-            AttachPlayerWristString(playerHandRight);
+            AttachPlayerWristString(playerHandLeft, new Vector3(-0.22f, 2.8f, 0.1f));
+            AttachPlayerWristString(playerHandRight, new Vector3(0.22f, 2.8f, 0.1f));
         }
 
         public void ClearPlayerStrings()
         {
-            for (int i = 0; i < _playerWristStrings.Count; i++)
+            for (int i = 0; i < _playerWristLinks.Count; i++)
             {
-                if (_playerWristStrings[i] != null) SafeDestroy(_playerWristStrings[i]);
+                if (_playerWristLinks[i] != null && _playerWristLinks[i].line != null)
+                {
+                    SafeDestroy(_playerWristLinks[i].line.gameObject);
+                }
             }
-            _playerWristStrings.Clear();
+            _playerWristLinks.Clear();
+            if (_playerPaddleObj != null)
+            {
+                SafeDestroy(_playerPaddleObj);
+                _playerPaddleObj = null;
+            }
         }
 
-        private void AttachPlayerWristString(Transform hand)
+        private void AttachPlayerWristString(Transform hand, Vector3 topOffset)
         {
             if (hand == null) return;
             var go = new GameObject("PlayerMarionetteString");
-            go.transform.SetParent(stageRoot, false);
+            // Parent under the active player root so Ending 3C strings remain visible even when courtRoot is deactivated (e.g., in Prison Cell)
+            go.transform.SetParent(hand.root, false);
             var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
             lr.positionCount = 2;
-            lr.startWidth = 0.008f;
-            lr.endWidth = 0.006f;
+            lr.startWidth = 0.011f;
+            lr.endWidth = 0.007f;
             lr.sharedMaterial = _stringMat;
-            lr.SetPosition(0, hand.position + new Vector3(0f, 3.2f, 0f));
+            lr.SetPosition(0, hand.position + topOffset);
             lr.SetPosition(1, hand.position);
-            _playerWristStrings.Add(go);
+            _playerWristLinks.Add(new PlayerWristLink { line = lr, handTarget = hand, topOffset = topOffset });
         }
 
         private void Update()
         {
+            // Always live-track player wrist strings during Ending 3C even if courtroom stageRoot is inactive
+            for (int i = 0; i < _playerWristLinks.Count; i++)
+            {
+                var pLink = _playerWristLinks[i];
+                if (pLink.line == null || pLink.handTarget == null) continue;
+                pLink.line.SetPosition(0, pLink.handTarget.position + pLink.topOffset);
+                pLink.line.SetPosition(1, pLink.handTarget.position);
+            }
+
             if (!_theaterActive) return;
 
-            float stepped = Mathf.Floor(Time.time * 3.5f) / 3.5f;
+            // Eerie stop-motion stepped marionette cadence (~3.8 FPS quantized jerks)
+            float stepped = Mathf.Floor(Time.time * 3.8f) / 3.8f;
+
             for (int i = 0; i < crossPaddles.Count; i++)
             {
                 if (crossPaddles[i] == null) continue;
-                float tilt = Mathf.Sin(stepped * 2.4f + i * 0.7f) * 14f * _dramaIntensity;
-                crossPaddles[i].localRotation = Quaternion.Euler(tilt * 0.4f, 0f, tilt);
+                float phase = i * 0.75f;
+                float roll = Mathf.Sin(stepped * 2.6f + phase) * 16f * _dramaIntensity;
+                float pitch = Mathf.Cos(stepped * 1.9f + phase) * 8f * _dramaIntensity;
+                crossPaddles[i].localRotation = Quaternion.Euler(pitch, crossPaddles[i].localEulerAngles.y, roll);
             }
 
             for (int i = 0; i < actors.Count; i++)
             {
                 var actor = actors[i];
                 if (actor == null) continue;
+                float phase = i * 0.55f;
+
                 if (actor.headAnchor != null)
                 {
-                    float headTilt = Mathf.Sin(stepped * 2.8f + i * 0.4f) * 18f * _dramaIntensity;
-                    actor.headAnchor.localRotation = Quaternion.Euler(10f, 0f, headTilt);
+                    float headRoll = Mathf.Sin(stepped * 2.9f + phase) * 19f * _dramaIntensity;
+                    float headYaw = Mathf.Cos(stepped * 1.7f + phase) * 11f * _dramaIntensity;
+                    actor.headAnchor.localRotation = Quaternion.Euler(8f, headYaw, headRoll);
                 }
-                if (actor.rightArmPivot != null && actor.name.Contains("Prosecutor"))
+
+                if (actor.rightArmPivot != null)
                 {
-                    float jab = Mathf.Sin(stepped * 4.0f) * 18f * _dramaIntensity;
-                    actor.rightArmPivot.localRotation = Quaternion.Euler(-115f + jab, -14f, -8f);
+                    if (actor.name.Contains("Prosecutor"))
+                    {
+                        float jab = Mathf.Sin(stepped * 4.4f) * 20f * _dramaIntensity;
+                        actor.rightArmPivot.localRotation = Quaternion.Euler(-110f + jab, -14f, -8f);
+                    }
+                    else if (actor.name.Contains("Judge"))
+                    {
+                        float gavel = Mathf.Abs(Mathf.Sin(stepped * 2.2f)) * 28f * _dramaIntensity;
+                        actor.rightArmPivot.localRotation = Quaternion.Euler(-38f - gavel, 0f, -6f);
+                    }
                 }
             }
 
@@ -136,14 +217,14 @@ namespace Outstander.Gameplay
             }
         }
 
-        private void CreatePaddleBar(Transform parent, Vector3 scale, Vector3 offset, Material woodMat)
+        private static void CreateMeshBar(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat, Mesh mesh)
         {
-            var bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            SafeDestroy(bar.GetComponent<Collider>());
+            var bar = new GameObject(name);
             bar.transform.SetParent(parent, false);
-            bar.transform.localPosition = offset;
+            bar.transform.localPosition = localPos;
             bar.transform.localScale = scale;
-            bar.GetComponent<MeshRenderer>().sharedMaterial = woodMat;
+            bar.AddComponent<MeshFilter>().sharedMesh = mesh;
+            bar.AddComponent<MeshRenderer>().sharedMaterial = mat;
         }
 
         private static void SafeDestroy(UnityEngine.Object obj)
@@ -153,7 +234,7 @@ namespace Outstander.Gameplay
             else DestroyImmediate(obj);
         }
 
-        private void AddString(Transform paddle, Vector3 localAttach, Transform bodyAnchor)
+        private void AddString(Transform paddle, Vector3 localAttach, Transform bodyAnchor, float startWidth, float endWidth)
         {
             if (bodyAnchor == null) return;
             var attachPt = new GameObject("StringTop").transform;
@@ -163,9 +244,10 @@ namespace Outstander.Gameplay
             var lineGo = new GameObject("SilverString");
             lineGo.transform.SetParent(stageRoot, false);
             var lr = lineGo.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
             lr.positionCount = 2;
-            lr.startWidth = 0.011f;
-            lr.endWidth = 0.008f;
+            lr.startWidth = startWidth;
+            lr.endWidth = endWidth;
             lr.sharedMaterial = _stringMat;
             lr.SetPosition(0, attachPt.position);
             lr.SetPosition(1, bodyAnchor.position);

@@ -4,7 +4,11 @@ Shader "Outstander/SignatureAccentHDR"
     {
         _BaseColor ("Signature Color", Color) = (0.902, 0.0, 0.071, 1)
         _ShadowTint ("Shadow Tint", Color) = (0.35, 0.02, 0.05, 1)
-        _HDRBoost ("Base HDR Boost", Range(0.5, 4.0)) = 1.2
+        _HDRBoost ("Base HDR Boost", Range(0.5, 4.0)) = 1.28
+        _RimBoost ("Rim Flare Boost", Range(0.0, 2.0)) = 0.45
+        _PulseSpeed ("Vertigo Pulse Speed", Range(0.0, 10.0)) = 2.8
+        _OutlineWidth ("Outline Width", Range(0.0, 0.03)) = 0.0045
+        _OutlineColor ("Outline Color", Color) = (0.078, 0.125, 0.282, 1)
     }
 
     SubShader
@@ -22,9 +26,12 @@ Shader "Outstander/SignatureAccentHDR"
             Tags { "LightMode" = "UniversalForward" }
 
             HLSLPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -47,6 +54,10 @@ Shader "Outstander/SignatureAccentHDR"
                 half4 _BaseColor;
                 half4 _ShadowTint;
                 float _HDRBoost;
+                float _RimBoost;
+                float _PulseSpeed;
+                float _OutlineWidth;
+                half4 _OutlineColor;
             CBUFFER_END
 
             float _GlobalVertigoHighlight;
@@ -57,8 +68,8 @@ Shader "Outstander/SignatureAccentHDR"
                 Varyings OUT;
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float3 relPos = posWS - _WorldSpaceCameraPos;
-                posWS.x += _GlobalSpatialSkew.x * relPos.y * 0.4;
-                posWS.z += _GlobalSpatialSkew.y * relPos.y * 0.4;
+                posWS.x += _GlobalSpatialSkew.x * relPos.y * 0.45;
+                posWS.z += _GlobalSpatialSkew.y * relPos.y * 0.45;
                 OUT.positionWS = posWS;
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
@@ -71,21 +82,115 @@ Shader "Outstander/SignatureAccentHDR"
                 float3 dpdy = ddy(IN.positionWS);
                 float3 crossN = cross(dpdy, dpdx);
                 float lenN = length(crossN);
-                float3 flatNormal = lenN > 1e-5 ? (crossN / lenN) : normalize(IN.normalWS);
-                if (dot(flatNormal, normalize(IN.normalWS)) < 0.0)
+                float3 smoothN = normalize(IN.normalWS);
+                float3 flatNormal = lenN > 1e-5 ? (crossN / lenN) : smoothN;
+                if (dot(flatNormal, smoothN) < 0.0)
                 {
                     flatNormal = -flatNormal;
                 }
 
+                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
                 Light mainLight = GetMainLight();
                 float ndotl = dot(flatNormal, mainLight.direction);
-                float litMask = smoothstep(-0.08, 0.08, ndotl);
+                float litMask = smoothstep(-0.10, 0.10, ndotl);
 
-                half3 facetShade = lerp(_ShadowTint.rgb, _BaseColor.rgb, lerp(0.58h, 1.0h, litMask));
-                // Strictly resists _GlobalWorldDesaturation and surges in HDR intensity during emotional vertigo!
-                float boost = _HDRBoost + _GlobalVertigoHighlight * 1.45;
-                half3 finalRgb = facetShade * boost;
+                // Catch indoor point light directionality without ever letting the signature accent turn dark
+                float addFactor = 0.0;
+                #if defined(_ADDITIONAL_LIGHTS)
+                    InputData inputData = (InputData)0;
+                    inputData.positionWS = IN.positionWS;
+                    inputData.positionCS = IN.positionCS;
+                    inputData.normalWS = flatNormal;
+                    inputData.viewDirectionWS = half3(viewDirWS);
+                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
+
+                    uint pixelLightCount = GetAdditionalLightsCount();
+                    LIGHT_LOOP_BEGIN(pixelLightCount)
+                        Light addLight = GetAdditionalLight(lightIndex, IN.positionWS, half4(1, 1, 1, 1));
+                        float aNdotL = smoothstep(-0.1, 0.2, dot(flatNormal, addLight.direction));
+                        addFactor = max(addFactor, aNdotL * saturate(addLight.distanceAttenuation * 1.6));
+                    LIGHT_LOOP_END
+                #endif
+
+                float combinedLit = saturate(max(litMask, addFactor));
+                half3 facetShade = lerp(_ShadowTint.rgb, _BaseColor.rgb, half(lerp(0.66, 1.0, combinedLit)));
+
+                // Crisp rim edge glow that intensifies during emotional vertigo
+                float ndotv = saturate(dot(flatNormal, viewDirWS));
+                float rimBand = smoothstep(0.55, 0.72, pow(1.0 - ndotv, 2.8));
+
+                // Strictly resists _GlobalWorldDesaturation and surges with a subtle heartbeat pulse during vertigo!
+                float pulse = 0.5 + 0.5 * sin(_Time.y * _PulseSpeed);
+                float vertigoSurge = _GlobalVertigoHighlight * (1.55 + pulse * 0.35);
+                float boost = _HDRBoost + vertigoSurge;
+
+                half3 finalRgb = facetShade * half(boost) + _BaseColor.rgb * half(rimBand * (_RimBoost + _GlobalVertigoHighlight * 0.75));
                 return half4(finalRgb, 1.0h);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Outline"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Cull Front
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex vertOutline
+            #pragma fragment fragOutline
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+            };
+
+            CBUFFER_START(UnityPerMaterial)
+                half4 _BaseColor;
+                half4 _ShadowTint;
+                float _HDRBoost;
+                float _RimBoost;
+                float _PulseSpeed;
+                float _OutlineWidth;
+                half4 _OutlineColor;
+            CBUFFER_END
+
+            float _GlobalVertigoHighlight;
+            float4 _GlobalSpatialSkew;
+
+            Varyings vertOutline(Attributes IN)
+            {
+                Varyings OUT;
+                float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float3 relPos = posWS - _WorldSpaceCameraPos;
+                posWS.x += _GlobalSpatialSkew.x * relPos.y * 0.45;
+                posWS.z += _GlobalSpatialSkew.y * relPos.y * 0.45;
+
+                float3 normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
+                float camDist = length(posWS - _WorldSpaceCameraPos);
+                float distScale = clamp(camDist * 0.25, 0.25, 1.6);
+                posWS += normalWS * (_OutlineWidth * distScale);
+                OUT.positionCS = TransformWorldToHClip(posWS);
+                return OUT;
+            }
+
+            half4 fragOutline(Varyings IN) : SV_Target
+            {
+                if (_OutlineWidth <= 0.0001)
+                {
+                    discard;
+                }
+                return half4(_OutlineColor.rgb, 1.0h);
             }
             ENDHLSL
         }

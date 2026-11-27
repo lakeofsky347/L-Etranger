@@ -25,7 +25,8 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Exposure: 1.15
+    - _Exposure: 1.18
+    - _StarDensity: 0
     - _SunSize: 0.08
     m_Colors:
     - _BottomColor: {r: 0.09411765, g: 0.16862746, b: 0.40784314, a: 1}

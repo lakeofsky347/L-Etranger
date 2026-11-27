@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Outstander.Core
+{
+    /// <summary>
+    /// Pure C# data container for physical 3D world inspections triggered by [E].
+    /// </summary>
+    [Serializable]
+    public class WorldInspectionData
+    {
+        public string interactId;
+        public string sensoryLine;
+        public string evidenceId;
+        public string evidenceDay;
+        public string objectiveAction;
+        public string prosecutorSpin;
+        public string witnessName;
+        public int lucidityDelta;
+        public int tetherDelta;
+        public int maskDelta;
+        public int avoidanceDelta;
+        public bool triggersCigaretteDraw;
+        public bool opensCalendar;
+        public bool startsBeachConfrontation;
+        public bool marksDrankCoffeeAtVigil;
+        public bool marksSmokedAtVigil;
+    }
+
+    /// <summary>
+    /// Pure C# data container for Algiers street event cards and P5 map pins.
+    /// </summary>
+    [Serializable]
+    public class AlgiersEventMeta
+    {
+        public string id;
+        public string npcName;
+        public string landmarkTitle;
+        public string summary;
+        public bool isMilestone;
+        public bool isLocked;
+        public string lockedReason;
+    }
+
+    /// <summary>
+    /// Original, terse Camusian zero-degree Chinese literary prose bank.
+    /// Cool, tactile, sensory, stripped of melodrama.
+    /// </summary>
+    public static class CamusNarrativeBank
+    {
+        public static string NormalizeAlgiersEventId(string rawId)
+        {
+            if (string.IsNullOrEmpty(rawId)) return "";
+            string key = rawId.Trim().ToLowerInvariant();
+            if (key.StartsWith("event_")) key = key.Substring(6);
+
+            switch (key)
+            {
+                case "marie": return "marie";
+                case "celeste": return "celeste";
+                case "robot":
+                case "robotwoman":
+                case "robot_woman": return "robot";
+                case "salamano": return "salamano";
+                case "raymond": return "raymond";
+                case "boss": return "boss";
+                case "balcony":
+                case "balconysleep":
+                case "balcony_sleep": return "balcony";
+                default: return key;
+            }
+        }
+
+        public static bool IsAlgiersEventId(string rawId)
+        {
+            string norm = NormalizeAlgiersEventId(rawId);
+            return norm == "marie"
+                || norm == "celeste"
+                || norm == "robot"
+                || norm == "salamano"
+                || norm == "raymond"
+                || norm == "boss"
+                || norm == "balcony";
+        }
+
+        public static string GetDayTransitionSubline(int day, int tempC)
+        {
+            if (day <= 4) return "海风还带一点凉意，街道刚从午休里醒来。";
+            if (day <= 10) return "热气从石板缝里渗出来，树影缩在墙根下。";
+            if (day <= 16) return "百叶窗缝里的日光发白，蝉鸣把午后拉得很长。";
+            if (day < 23) return $"气温逼近 {tempC}°C，空气像一块烘热的铁皮。";
+            return "四十二度。海面与天空之间没有一丝风。";
+        }
+
+        public static string GetBalconySolitudeLine(int day)
+        {
+            int idx = Mathf.Abs(day) % 3;
+            switch (idx)
+            {
+                case 0:
+                    return "【阳台独处】\n你把椅子反过来坐，手臂搭在微烫的铁艺栏杆上。两辆红黄电车空着开过去，街灯亮起时，房间里已经完全黑了。";
+                case 1:
+                    return "【阳台独处】\n你剪下一段旧报纸里的轶事夹进笔记本，抽完两支烟。楼下饭菜的气味散掉后，你和衣躺到凉席上睡着了。";
+                default:
+                    return "【阳台独处】\n热风贴着砖墙往上爬。人们沿着人行道散步，又成群走回来，你一直看到最后一家店铺拉下卷帘门。";
+            }
+        }
+
+        public static bool TryGetInspection(string interactId, int currentDay, int tempC, bool canTrueEnding, out WorldInspectionData data)
+        {
+            data = null;
+            if (string.IsNullOrEmpty(interactId)) return false;
+
+            switch (interactId)
+            {
+                case "vigil_coffin":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 棺木与螺丝】\n木漆刷得发亮，盖板边缘露出四枚未拧紧的银色螺丝。白炽灯照在上面，反射出干涩的白点，空气里有淡淡的松木油味。",
+                        evidenceId = "INSP_COFFIN_BOLTS",
+                        evidenceDay = "第1日 守灵夜",
+                        objectiveAction = "凑近端详未拧紧的棺木螺丝与松木漆面，神色平静",
+                        prosecutorSpin = "面对生母灵柩却像验收家具一般打量螺丝，冷血得令人发指！",
+                        witnessName = "养老院看门人",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "vigil_coffee":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 亮黄热咖啡杯】\n搪瓷杯壁烫手，表面浮着一层薄薄的奶皮。你抿了一口，温热顺着喉咙滑下去，刚才长途颠簸带来的困意稍稍退了些。",
+                        evidenceId = "INSP_VIGIL_COFFEE",
+                        evidenceDay = "第1日 守灵夜",
+                        objectiveAction = "端起看门人的黄色搪瓷杯喝了一口热牛奶咖啡",
+                        prosecutorSpin = "守灵当晚便津津有味地享用牛奶咖啡，全无丧母之痛！",
+                        witnessName = "养老院看门人",
+                        marksDrankCoffeeAtVigil = true
+                    };
+                    return true;
+
+                case "vigil_shutter":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 钴蓝百叶窗】\n木条摸上去还留着午后的余热。窗缝外是泛白的天空和山坡上的柏树，几只蝇虫贴着玻璃低低地嗡响。",
+                        evidenceId = "INSP_VIGIL_SHUTTER",
+                        evidenceDay = "第1日 守灵夜",
+                        objectiveAction = "推开百叶窗缝感受室外的暑气与光线",
+                        prosecutorSpin = "在灵堂里心不在焉地张望窗外，急着逃离母亲身边！",
+                        witnessName = "养老院院友",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "vigil_nurse":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 守灵护士】\n她坐在椅背笔直的位置上织着毛线。整张冷灰白的脸上，横贯鼻梁的正红色绷带格外醒目，除此之外听不见一点多余的声响。",
+                        evidenceId = "INSP_VIGIL_NURSE",
+                        evidenceDay = "第1日 守灵夜",
+                        objectiveAction = "安静注视守灵护士脸上的正红绷带与毛线针的节奏",
+                        prosecutorSpin = "在灵堂中不看遗体，反倒一直盯着陌生护士的绷带走神！",
+                        witnessName = "马朗戈护士",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "algiers_railing":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = $"【物理观察 · 铁艺栏杆 · {tempC}°C】\n栏杆被晒得发烫。楼下红黄电车正叮当驶过珊瑚色立面，穿条纹裙的玛丽、餐馆门前的礼帽女人都在烈日里走动。"
+                    };
+                    return true;
+
+                case "algiers_table":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 香烟与旧报】\n你敲出一支烟点上，辛辣的烟草味混进咸湿的海风。烟灰落在褪色的旧报纸上，风一吹就散了。",
+                        triggersCigaretteDraw = true
+                    };
+                    return true;
+
+                case "algiers_calendar":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "翻开桌上的六月街区日程地图。",
+                        opensCalendar = true
+                    };
+                    return true;
+
+                case "beach_spring":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = canTrueEnding
+                            ? "【海滩泉眼 · 阴影中的面孔】\n赤红礁石后滴落着清凉的泉水。刺眼反光退去一寸，你看清石影里坐着的正是老城港口见过的青年穆萨——他不是模糊的剪影，而是一个活生生的人。"
+                            : "【海滩泉眼 · 白金刀芒】\n你只想到那块礁石后的阴凉与泉水。刚迈出一步，对面青年抽出折刀，四十二度的烈日瞬间在刀刃上炸成一根刺进瞳孔的白刃。",
+                        startsBeachConfrontation = true
+                    };
+                    return true;
+
+                case "court_dock":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 木质被告栏】\n红木栏杆被掌心焐得潮热。抬头望去，法官、检察官与陪审团的肩颈都绷着银白提线，唯独你垂在栏杆上的双手空无一物。",
+                        evidenceId = "INSP_COURT_DOCK",
+                        evidenceDay = "第二部 庭审",
+                        objectiveAction = "握着被告栏木沿，抬头观察法庭众人与自己空无一物的双手",
+                        prosecutorSpin = "站在被告席上东张西望，对司法威严毫无敬畏！",
+                        witnessName = "法庭书记官",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "prison_window":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 高窗外的地中海夜空】\n铁栏之外是一整片深蓝星海。夜风把海港的咸味、汽笛的余韵和夏夜草木的气息送进石室，空气终于不再烫手。",
+                        lucidityDelta = 1,
+                        tetherDelta = 1
+                    };
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        public static string GetPhaseDisplayLabel(RelationshipPhase phase)
+        {
+            switch (phase)
+            {
+                case RelationshipPhase.Initial: return "擦肩未深交";
+                case RelationshipPhase.Familiar: return "日常相熟";
+                case RelationshipPhase.MilestoneUnlocked: return "临近转折";
+                case RelationshipPhase.AuthenticBond: return "真实羁绊";
+                case RelationshipPhase.FalseEngagement: return "违心敷衍（假面裂痕）";
+                case RelationshipPhase.HeartbrokenDistance: return "冷漠疏离（心碎远去）";
+                case RelationshipPhase.ViolentComplicity: return "暴力共谋（替写设局信）";
+                case RelationshipPhase.ColdRupture: return "冷静决裂";
+                case RelationshipPhase.NumbBystander: return "麻木旁观";
+                case RelationshipPhase.ClockworkAssimilation: return "发条同化（时间表囚徒）";
+                case RelationshipPhase.RegimeConformity: return "顺从体制（巴黎假面）";
+                default: return phase.ToString();
+            }
+        }
+
+        public static string GetEndingEpigraph(EndingId ending)
+        {
+            switch (ending)
+            {
+                case EndingId.EternalSunday_1A:
+                    return "阿尔及尔的珊瑚墙与深蓝海面褪成均匀的灰白。你按格勾完所有电台节目，不再觉得炎热，也不再记得太阳的重量。";
+                case EndingId.GreyParis_1B:
+                    return "轮船鸣笛离港，岸上的人为你体面的前程鼓掌。你戴稳了不会出错的笑容，把烈日与海盐留在了身后。";
+                case EndingId.DarkSea_2:
+                    return "一切虚饰都在酷暑里剥落，却没有任何人的声音留在你掌心。夜潮安静地漫过石阶，你独自步入深蓝无声的水面，将白昼的喧嚣归还给潮汐。";
+                case EndingId.GentleIndifference_3A:
+                    return "面对神父的最后一声呐喊掏空了所有滞重与虚妄。你第一次向这片星海与世界温柔的冷漠彻底敞开心扉，感到自己曾经幸福，如今依然幸福。";
+                case EndingId.IsolatedScapegoat_3B:
+                    return "你没有撒谎，也没有向任何人伸手。庭审像一场与你无关的戏迅速落幕，唯有石墙与黎明前的脚步声陪你走到尽头。";
+                case EndingId.MarionetteMask_3C:
+                    return "当你按着他们的剧本落泪忏悔，两根银白提线从穹顶垂下，精准扣住你的手腕。掌声响起，你终于成了他们满意的同类。";
+                case EndingId.InvincibleSummer_4:
+                    return "四十二度的热浪被一声清朗的呼吸劈开。你认出了石影中具体的穆萨，垂下左轮，沿着海风走回人群——在隆冬与酷暑深处，你摸到了不可战胜的夏天。";
+                default:
+                    return "卷宗尚未归档。";
+            }
+        }
+
+        public static string GetInspectedObjectLabel(string id)
+        {
+            switch (id)
+            {
+                case "vigil_coffin": return "守灵室棺木与螺丝";
+                case "vigil_coffee": return "看门人的亮黄咖啡杯";
+                case "vigil_shutter": return "钴蓝百叶窗";
+                case "vigil_nurse": return "正红绷带守灵护士";
+                case "algiers_railing": return "二楼阳台铁艺栏杆";
+                case "algiers_table": return "阳台香烟与旧报";
+                case "algiers_calendar": return "阿尔及尔六月日程图";
+                case "beach_spring": return "42°C海滩礁石泉眼";
+                case "court_dock": return "红木被告栏";
+                case "prison_window": return "死囚牢房星空铁窗";
+                default: return id;
+            }
+        }
+    }
+}

@@ -11,17 +11,36 @@ using Outstander.Visuals;
 
 namespace Outstander.UI
 {
+    public enum ChoicePresentation
+    {
+        TactileCard,
+        TornPaper
+    }
+
     public static class CJKFontProvider
     {
         private static TMP_FontAsset _cachedCjkFont;
         private static Material _openAirOutlineMat;
         private static Material _graphicOutlineMat;
+
         private static Sprite _whiteSprite;
         private static Sprite _diamondSprite;
         private static Sprite _hollowDiamondSprite;
         private static Sprite _circleSprite;
         private static Sprite _hollowCircleSprite;
         private static Sprite _radialGlowSprite;
+
+        // French Editorial Cotton Stationery & Torn Paper procedural sprites
+        private static Sprite _cottonPaperSprite;
+        private static Sprite _archivalMapPaperSprite;
+        private static Sprite _softShadowSprite;
+        private static Sprite _bottomScrimSprite;
+        private static Sprite _waxSealSprite;
+        private static Sprite _editorialRingSprite;
+        private static readonly Sprite[] _tornPaperFullSprites = new Sprite[4];
+        private static readonly Sprite[] _tornPaperLeftSprites = new Sprite[4];
+        private static readonly Sprite[] _tornPaperRightSprites = new Sprite[4];
+        private static readonly Sprite[] _paperShredSprites = new Sprite[3];
 
         public static TMP_FontAsset GetCjkFont()
         {
@@ -158,32 +177,36 @@ namespace Outstander.UI
             }
         }
 
+        /// <summary>
+        /// Refined French cinema subtitle outline: crisp deep Mediterranean indigo rim + soft atmospheric shadow,
+        /// effortlessly readable over blazing 42C yellow sand and starry nocturnal skies without heavy cartoon stroke.
+        /// </summary>
         public static Material GetOpenAirOutlineMaterial()
         {
             if (_openAirOutlineMat != null) return _openAirOutlineMat;
             var font = GetCjkFont();
             if (font == null || font.material == null) return null;
 
-            _openAirOutlineMat = new Material(font.material) { name = "RuntimeTMP_OpenAirOutline" };
+            _openAirOutlineMat = new Material(font.material) { name = "RuntimeTMP_EditorialOpenAir" };
             _openAirOutlineMat.EnableKeyword("OUTLINE_ON");
             _openAirOutlineMat.EnableKeyword("UNDERLAY_ON");
 
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_OutlineWidth))
                 _openAirOutlineMat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.21f);
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_OutlineColor))
-                _openAirOutlineMat.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(10, 18, 42, 255));
+                _openAirOutlineMat.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(12, 18, 36, 255));
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_FaceDilate))
-                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.16f);
+                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.14f);
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayColor))
-                _openAirOutlineMat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color32(8, 14, 34, 245));
+                _openAirOutlineMat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color32(8, 12, 26, 245));
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
-                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.50f);
+                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.44f);
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
-                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.60f);
+                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.58f);
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
-                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.42f);
+                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.45f);
             if (_openAirOutlineMat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
-                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.22f);
+                _openAirOutlineMat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.28f);
 
             return _openAirOutlineMat;
         }
@@ -194,27 +217,31 @@ namespace Outstander.UI
             var font = GetCjkFont();
             if (font == null || font.material == null) return null;
 
-            _graphicOutlineMat = new Material(font.material) { name = "RuntimeTMP_GraphicOutline" };
+            _graphicOutlineMat = new Material(font.material) { name = "RuntimeTMP_EditorialDisplay" };
             _graphicOutlineMat.EnableKeyword("OUTLINE_ON");
             _graphicOutlineMat.EnableKeyword("UNDERLAY_ON");
 
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_OutlineWidth))
-                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.26f);
+                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.18f);
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_OutlineColor))
-                _graphicOutlineMat.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(14, 24, 52, 255));
+                _graphicOutlineMat.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(15, 22, 42, 240));
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayColor))
-                _graphicOutlineMat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color32(10, 18, 42, 225));
+                _graphicOutlineMat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color32(10, 14, 28, 210));
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
-                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.55f);
+                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.42f);
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
-                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.65f);
+                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.58f);
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
                 _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.28f);
             if (_graphicOutlineMat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
-                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.28f);
+                _graphicOutlineMat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.42f);
 
             return _graphicOutlineMat;
         }
+
+        // =====================================================================
+        // PROCEDURAL COTTON PAPER, TORN PAPER & PRINTMAKING SPRITES
+        // =====================================================================
 
         public static Sprite GetSolidSprite()
         {
@@ -225,6 +252,483 @@ namespace Outstander.UI
             _whiteSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
             _whiteSprite.name = "SolidWhiteSprite";
             return _whiteSprite;
+        }
+
+        /// <summary>
+        /// High-resolution handmade Mediterranean cotton stationery grain texture (256x256):
+        /// subtle laid-paper ribs, warm linen fibers, micro-flecks, and gentle edge patina.
+        /// Tints cleanly via Image.color to warm ivory (#FAF4E6) or archival cream (#F3EAD6).
+        /// </summary>
+        public static Sprite GetCottonPaperSprite()
+        {
+            if (_cottonPaperSprite != null) return _cottonPaperSprite;
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)(size - 1);
+                float laidRib = Mathf.Sin(y * 0.62f) * 0.008f;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)(size - 1);
+                    float grain = EvaluateCottonGrain(x, y, 17);
+                    float edgeDist = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                    float vignette = Mathf.Lerp(0.955f, 1.0f, Mathf.Clamp01(edgeDist / 0.14f));
+
+                    float luma = Mathf.Clamp(vignette + grain + laidRib, 0.88f, 1.0f);
+                    // Subtle warm paper speck
+                    float speck = Hash01(x * 3 + 11, y * 5 + 29, 91);
+                    float r = luma;
+                    float g = luma * (speck > 0.992f ? 0.965f : 0.994f);
+                    float b = luma * (speck > 0.992f ? 0.915f : 0.982f);
+
+                    pixels[y * size + x] = new Color(r, g, b, 1f);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            _cottonPaperSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            _cottonPaperSprite.name = "CottonPaperGrainSprite";
+            return _cottonPaperSprite;
+        }
+
+        /// <summary>
+        /// Authentic 1942 French architectural folding map paper (512x320):
+        /// handmade cotton grain + subtle vertical & horizontal accordion fold creases + aged perimeter vignette.
+        /// </summary>
+        public static Sprite GetArchivalMapPaperSprite()
+        {
+            if (_archivalMapPaperSprite != null) return _archivalMapPaperSprite;
+            const int w = 512;
+            const int h = 320;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            var pixels = new Color32[w * h];
+            float[] vFolds = { 0.25f, 0.50f, 0.75f };
+
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                float hFoldDelta = v - 0.50f;
+                float hCrease = -0.042f * Mathf.Exp(-(hFoldDelta * hFoldDelta) / 0.000045f)
+                              + 0.022f * Mathf.Exp(-((hFoldDelta - 0.006f) * (hFoldDelta - 0.006f)) / 0.000060f);
+
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (float)(w - 1);
+                    float grain = EvaluateCottonGrain(x, y, 43) * 1.15f;
+
+                    // Vertical accordion fold creases (alternating valley/mountain shading)
+                    float vCrease = 0f;
+                    for (int f = 0; f < vFolds.Length; f++)
+                    {
+                        float d = u - vFolds[f];
+                        float dir = (f % 2 == 0) ? 1f : -1f;
+                        vCrease += (-0.048f * Mathf.Exp(-(d * d) / 0.000032f)
+                                  + 0.024f * Mathf.Exp(-((d - 0.005f * dir) * (d - 0.005f * dir)) / 0.000050f));
+                    }
+
+                    // Gentle aged perimeter darkening
+                    float dx = (u - 0.5f) * 2f;
+                    float dy = (v - 0.5f) * 2f;
+                    float radial = Mathf.Sqrt(dx * dx + dy * dy);
+                    float vig = Mathf.Lerp(1.0f, 0.91f, Mathf.Clamp01((radial - 0.72f) / 0.65f));
+
+                    float luma = Mathf.Clamp(vig + grain + vCrease + hCrease, 0.82f, 1.0f);
+                    pixels[y * w + x] = new Color(luma, luma * 0.992f, luma * 0.976f, 1f);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            _archivalMapPaperSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            _archivalMapPaperSprite.name = "ArchivalFoldingMapSprite";
+            return _archivalMapPaperSprite;
+        }
+
+        /// <summary>
+        /// 9-sliced feathered soft rectangular drop shadow so stationery cards & slips float naturally.
+        /// </summary>
+        public static Sprite GetSoftShadowSprite()
+        {
+            if (_softShadowSprite != null) return _softShadowSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            float half = (size - 1) * 0.5f;
+            float innerBox = 12f;
+            float feather = 18f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = Mathf.Max(0f, Mathf.Abs(x - half) - innerBox);
+                    float py = Mathf.Max(0f, Mathf.Abs(y - half) - innerBox);
+                    float d = Mathf.Sqrt(px * px + py * py) / feather;
+                    float a = Mathf.Pow(Mathf.Clamp01(1f - d), 2.15f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply(false, false);
+            _softShadowSprite = Sprite.Create(
+                tex,
+                new Rect(0, 0, size, size),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(22f, 22f, 22f, 22f));
+            _softShadowSprite.name = "SoftFloatingShadowSprite";
+            return _softShadowSprite;
+        }
+
+        /// <summary>
+        /// Whisper-soft feathered atmospheric bottom scrim (max alpha 0.21 at bottom edge fading to 0.0),
+        /// giving effortless subtitle legibility over 42C sand and night skies with ZERO opaque bar feel.
+        /// </summary>
+        public static Sprite GetBottomScrimSprite()
+        {
+            if (_bottomScrimSprite != null) return _bottomScrimSprite;
+            const int w = 4;
+            const int h = 128;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                float a = Mathf.Pow(1f - v, 2.0f) * 0.38f;
+                var col = new Color(0.050f, 0.075f, 0.155f, a);
+                for (int x = 0; x < w; x++)
+                {
+                    tex.SetPixel(x, y, col);
+                }
+            }
+            tex.Apply(false, false);
+            _bottomScrimSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            _bottomScrimSprite.name = "FeatheredBottomScrimSprite";
+            return _bottomScrimSprite;
+        }
+
+        /// <summary>
+        /// Hand-pressed circular wax/enamel seal sprite with subtle organic rim bevel.
+        /// </summary>
+        public static Sprite GetWaxSealSprite()
+        {
+            if (_waxSealSprite != null) return _waxSealSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (size - 1) * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float angle = Mathf.Atan2(dy, dx);
+                    float wobble = 0.032f * Mathf.Sin(angle * 3f + 0.7f) + 0.018f * Mathf.Cos(angle * 5f - 0.4f);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) + wobble;
+
+                    float alpha = Mathf.Clamp01((0.92f - r) * 14f);
+                    // Subtle embossed wax rim bevel & top-left highlight
+                    float rim = Mathf.Exp(-Mathf.Pow((r - 0.76f) / 0.085f, 2f)) * 0.12f;
+                    float light = Mathf.Clamp(-dx * 0.06f + dy * 0.08f, -0.08f, 0.08f);
+                    float shade = Mathf.Clamp(0.94f + rim + light, 0.78f, 1.0f);
+                    tex.SetPixel(x, y, new Color(shade, shade, shade, alpha));
+                }
+            }
+            tex.Apply(false, false);
+            _waxSealSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            _waxSealSprite.name = "WaxSealSprite";
+            return _waxSealSprite;
+        }
+
+        /// <summary>
+        /// Ultra-fine minimalist editorial timepiece ring for radial silence countdown.
+        /// </summary>
+        public static Sprite GetEditorialRingSprite()
+        {
+            if (_editorialRingSprite != null) return _editorialRingSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (size - 1) * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float outer = Mathf.Clamp01((0.94f - r) * 20f);
+                    float inner = Mathf.Clamp01((0.82f - r) * 20f);
+                    float a = Mathf.Clamp01(outer - inner);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply(false, false);
+            _editorialRingSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            _editorialRingSprite.name = "EditorialRingSprite";
+            return _editorialRingSprite;
+        }
+
+        // Exact torn-paper geometry constants so Full, LeftHalf, and RightHalf interlock pixel-for-pixel!
+        public const int TornPaperWidth = 384;
+        public const int TornPaperHeight = 112;
+        public const int TornHalfWidth = 212;
+        public const int TornRightOffsetX = TornPaperWidth - TornHalfWidth; // 172
+
+        public static Sprite GetTornPaperFullSprite(int variant)
+        {
+            int idx = ((variant % 4) + 4) % 4;
+            if (_tornPaperFullSprites[idx] != null) return _tornPaperFullSprites[idx];
+
+            var tex = new Texture2D(TornPaperWidth, TornPaperHeight, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var pixels = new Color32[TornPaperWidth * TornPaperHeight];
+
+            for (int y = 0; y < TornPaperHeight; y++)
+            {
+                float v = y / (float)(TornPaperHeight - 1);
+                float leftEdge = ComputeTornLeftEdgeX(v, idx);
+                float rightEdge = ComputeTornRightEdgeX(v, idx);
+                float centerTear = ComputeTornCenterSeamX(v, idx);
+
+                for (int x = 0; x < TornPaperWidth; x++)
+                {
+                    float u = x / (float)(TornPaperWidth - 1);
+                    float botEdge = ComputeTornBottomEdgeY(u, idx);
+                    float topEdge = ComputeTornTopEdgeY(u, idx);
+
+                    float distL = x - leftEdge;
+                    float distR = rightEdge - x;
+                    float distB = y - botEdge;
+                    float distT = topEdge - y;
+
+                    float edgeAlpha = Mathf.Clamp01(distL * 0.85f)
+                                    * Mathf.Clamp01(distR * 0.85f)
+                                    * Mathf.Clamp01(distB * 1.15f)
+                                    * Mathf.Clamp01(distT * 1.15f);
+
+                    if (edgeAlpha <= 0.004f)
+                    {
+                        pixels[y * TornPaperWidth + x] = new Color32(255, 255, 255, 0);
+                        continue;
+                    }
+
+                    // Organic cotton grain + deckle fibrous highlight right along torn edges
+                    float grain = EvaluateCottonGrain(x, y, 71 + idx * 19);
+                    float deckleDist = Mathf.Min(distL, distR);
+                    float fiberPulp = Mathf.Clamp01(1f - deckleDist / 5.5f) * 0.045f;
+                    // Subtle micro-fringe roughness at deckle boundary
+                    if (deckleDist < 3.5f)
+                    {
+                        float fNoise = Hash01(x, y, 131 + idx);
+                        edgeAlpha *= Mathf.Lerp(0.55f + 0.45f * fNoise, 1f, Mathf.Clamp01(deckleDist / 3.5f));
+                    }
+
+                    // Subtle center tear-seam fold crease (hints that this strip can be ripped in two!)
+                    float dSeam = x - centerTear;
+                    float seamShade = -0.045f * Mathf.Exp(-(dSeam * dSeam) / 2.4f)
+                                    + 0.028f * Mathf.Exp(-((dSeam - 2.1f) * (dSeam - 2.1f)) / 3.2f);
+                    // Faint perforation micro-nicks along center seam
+                    float perfDot = ((y + idx * 5) % 9 < 3 && Mathf.Abs(dSeam) < 1.25f) ? -0.042f : 0f;
+
+                    float luma = Mathf.Clamp(0.985f + grain + fiberPulp + seamShade + perfDot, 0.84f, 1.0f);
+                    pixels[y * TornPaperWidth + x] = new Color(luma, luma * 0.993f, luma * 0.980f, Mathf.Clamp01(edgeAlpha));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            _tornPaperFullSprites[idx] = Sprite.Create(tex, new Rect(0, 0, TornPaperWidth, TornPaperHeight), new Vector2(0.5f, 0.5f));
+            _tornPaperFullSprites[idx].name = $"TornPaperFull_{idx}";
+            return _tornPaperFullSprites[idx];
+        }
+
+        public static Sprite GetTornPaperHalfSprite(int variant, bool isLeftHalf)
+        {
+            int idx = ((variant % 4) + 4) % 4;
+            Sprite[] cache = isLeftHalf ? _tornPaperLeftSprites : _tornPaperRightSprites;
+            if (cache[idx] != null) return cache[idx];
+
+            var tex = new Texture2D(TornHalfWidth, TornPaperHeight, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var pixels = new Color32[TornHalfWidth * TornPaperHeight];
+
+            int srcOffsetX = isLeftHalf ? 0 : TornRightOffsetX;
+
+            for (int y = 0; y < TornPaperHeight; y++)
+            {
+                float v = y / (float)(TornPaperHeight - 1);
+                float leftEdge = ComputeTornLeftEdgeX(v, idx);
+                float rightEdge = ComputeTornRightEdgeX(v, idx);
+                float centerTear = ComputeTornCenterSeamX(v, idx);
+
+                for (int lx = 0; lx < TornHalfWidth; lx++)
+                {
+                    int x = lx + srcOffsetX;
+                    float u = x / (float)(TornPaperWidth - 1);
+                    float botEdge = ComputeTornBottomEdgeY(u, idx);
+                    float topEdge = ComputeTornTopEdgeY(u, idx);
+
+                    float distL = isLeftHalf ? (x - leftEdge) : (x - centerTear);
+                    float distR = isLeftHalf ? (centerTear - x) : (rightEdge - x);
+                    float distB = y - botEdge;
+                    float distT = topEdge - y;
+
+                    float edgeAlpha = Mathf.Clamp01(distL * 0.90f)
+                                    * Mathf.Clamp01(distR * 0.90f)
+                                    * Mathf.Clamp01(distB * 1.15f)
+                                    * Mathf.Clamp01(distT * 1.15f);
+
+                    if (edgeAlpha <= 0.004f)
+                    {
+                        pixels[y * TornHalfWidth + lx] = new Color32(255, 255, 255, 0);
+                        continue;
+                    }
+
+                    float grain = EvaluateCottonGrain(x, y, 71 + idx * 19);
+                    float freshTearDist = isLeftHalf ? distR : distL;
+                    // Freshly ripped raw white cotton edge along the torn center seam!
+                    float rawPulp = Mathf.Clamp01(1f - freshTearDist / 6.5f) * 0.065f;
+                    if (freshTearDist < 4.0f)
+                    {
+                        float fNoise = Hash01(x * 2, y * 2, 197 + idx);
+                        edgeAlpha *= Mathf.Lerp(0.45f + 0.55f * fNoise, 1f, Mathf.Clamp01(freshTearDist / 4.0f));
+                    }
+
+                    float outerDeckle = isLeftHalf ? distL : distR;
+                    if (outerDeckle < 3.5f)
+                    {
+                        float oNoise = Hash01(x, y, 131 + idx);
+                        edgeAlpha *= Mathf.Lerp(0.55f + 0.45f * oNoise, 1f, Mathf.Clamp01(outerDeckle / 3.5f));
+                    }
+
+                    float luma = Mathf.Clamp(0.985f + grain + rawPulp, 0.86f, 1.0f);
+                    pixels[y * TornHalfWidth + lx] = new Color(luma, luma * 0.994f, luma * 0.984f, Mathf.Clamp01(edgeAlpha));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            cache[idx] = Sprite.Create(tex, new Rect(0, 0, TornHalfWidth, TornPaperHeight), new Vector2(0.5f, 0.5f));
+            cache[idx].name = isLeftHalf ? $"TornPaperLeft_{idx}" : $"TornPaperRight_{idx}";
+            return cache[idx];
+        }
+
+        public static Sprite GetPaperShredSprite(int variant)
+        {
+            int idx = ((variant % 3) + 3) % 3;
+            if (_paperShredSprites[idx] != null) return _paperShredSprites[idx];
+
+            const int size = 32;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (size - 1) * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float ang = Mathf.Atan2(dy, dx);
+                    float elongX = idx == 0 ? 1.0f : (idx == 1 ? 1.55f : 0.72f);
+                    float elongY = idx == 0 ? 1.45f : (idx == 1 ? 0.78f : 1.35f);
+                    float r = Mathf.Sqrt((dx * elongX) * (dx * elongX) + (dy * elongY) * (dy * elongY));
+                    float jag = 0.22f * Mathf.Sin(ang * (4f + idx) + idx * 1.7f)
+                              + 0.14f * Mathf.Cos(ang * (7f + idx * 2) - 0.8f);
+                    float a = Mathf.Clamp01((0.76f + jag - r) * 9f);
+                    float grain = EvaluateCottonGrain(x * 3, y * 3, 211 + idx);
+                    float l = Mathf.Clamp(0.98f + grain, 0.88f, 1.0f);
+                    tex.SetPixel(x, y, new Color(l, l * 0.99f, l * 0.97f, a));
+                }
+            }
+            tex.Apply(false, false);
+            _paperShredSprites[idx] = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            _paperShredSprites[idx].name = $"PaperShred_{idx}";
+            return _paperShredSprites[idx];
+        }
+
+        private static float ComputeTornLeftEdgeX(float v, int variant)
+        {
+            float p = variant * 1.9f;
+            float jagged = Mathf.Sin(v * 21f + p) * 3.8f
+                         + Mathf.Sin(v * 53f + p * 2.1f) * 2.2f
+                         + Mathf.Cos(v * 119f - p) * 1.3f;
+            float macroTilt = (v - 0.5f) * (variant % 2 == 0 ? 5.5f : -4.8f);
+            return 13.5f + macroTilt + jagged;
+        }
+
+        private static float ComputeTornRightEdgeX(float v, int variant)
+        {
+            float p = variant * 2.7f + 0.8f;
+            float jagged = Mathf.Sin(v * 25f + p) * 4.1f
+                         + Mathf.Cos(v * 61f - p * 1.5f) * 2.3f
+                         + Mathf.Sin(v * 131f + p) * 1.4f;
+            float macroTilt = (v - 0.5f) * (variant % 2 == 0 ? -5.0f : 5.2f);
+            return (TornPaperWidth - 13.5f) + macroTilt + jagged;
+        }
+
+        private static float ComputeTornCenterSeamX(float v, int variant)
+        {
+            float p = variant * 3.1f + 0.4f;
+            float slope = (v - 0.5f) * (variant % 2 == 0 ? 11.5f : -10.5f);
+            float jag = Mathf.Sin(v * 29f + p) * 4.2f
+                      + Mathf.Sin(v * 73f - p * 1.8f) * 2.5f
+                      + Mathf.Cos(v * 149f + p) * 1.4f;
+            return Mathf.Clamp(TornPaperWidth * 0.5f + slope + jag, TornRightOffsetX + 8f, TornHalfWidth - 8f);
+        }
+
+        private static float ComputeTornBottomEdgeY(float u, int variant)
+        {
+            float p = variant * 1.4f;
+            return 3.6f + Mathf.Sin(u * 17f + p) * 1.1f + Mathf.Cos(u * 49f - p) * 0.65f;
+        }
+
+        private static float ComputeTornTopEdgeY(float u, int variant)
+        {
+            float p = variant * 2.3f + 0.5f;
+            return (TornPaperHeight - 3.6f) + Mathf.Sin(u * 19f - p) * 1.1f + Mathf.Cos(u * 53f + p) * 0.65f;
+        }
+
+        private static float EvaluateCottonGrain(int x, int y, int seed)
+        {
+            float fine = (Hash01(x, y, seed) - 0.5f) * 0.026f;
+            float fiberH = (Hash01(x / 6, y, seed + 7) - 0.5f) * 0.015f;
+            float fiberV = (Hash01(x, y / 5, seed + 13) - 0.5f) * 0.012f;
+            return fine + fiberH + fiberV;
+        }
+
+        private static float Hash01(int x, int y, int seed)
+        {
+            unchecked
+            {
+                int h = x * 374761393 + y * 668265263 + seed * 1442695041;
+                h = (h ^ (h >> 13)) * 1274126177;
+                h ^= h >> 16;
+                return (h & 0x7FFFFFFF) / 2147483647f;
+            }
         }
 
         public static Sprite GetDiamondSprite()
@@ -312,7 +816,7 @@ namespace Outstander.UI
                     float dy = (y - half) / half;
                     float r = Mathf.Sqrt(dx * dx + dy * dy);
                     float outer = Mathf.Clamp01((0.94f - r) * 16f);
-                    float inner = Mathf.Clamp01((0.72f - r) * 16f);
+                    float inner = Mathf.Clamp01((0.76f - r) * 16f);
                     float a = Mathf.Clamp01(outer - inner);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
@@ -372,7 +876,6 @@ namespace Outstander.UI
             {
                 var mat = GetOpenAirOutlineMaterial();
                 if (mat != null) tmp.fontSharedMaterial = mat;
-                tmp.fontStyle |= FontStyles.Bold;
             }
 
             tmp.text = content;
@@ -394,6 +897,33 @@ namespace Outstander.UI
             return img;
         }
 
+        public static Image CreatePaperPanel(string name, Transform parent, Color paperTint)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = GetCottonPaperSprite();
+            img.color = paperTint;
+            return img;
+        }
+
+        public static Image CreateSoftShadow(string name, Transform parent, Color shadowColor, Vector2 expandDelta, Vector2 offset)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = GetSoftShadowSprite();
+            img.type = Image.Type.Sliced;
+            img.color = shadowColor;
+            img.raycastTarget = false;
+            var rt = img.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(-expandDelta.x + offset.x, -expandDelta.y + offset.y);
+            rt.offsetMax = new Vector2(expandDelta.x + offset.x, expandDelta.y + offset.y);
+            return img;
+        }
+
         public static Image CreateShape(string name, Transform parent, Sprite sprite, Color color)
         {
             var go = new GameObject(name);
@@ -410,6 +940,7 @@ namespace Outstander.UI
     {
         public string label;
         public bool isHypocriticalMask;
+        public ChoicePresentation presentation = ChoicePresentation.TactileCard;
         public Action onSelected;
     }
 
@@ -425,32 +956,48 @@ namespace Outstander.UI
     }
 
     /// <summary>
-    /// Open-Air Mediterranean Editorial + Detroit: Become Human + Persona 5 District Map UI:
-    /// - ZERO opaque black letterbox slabs or heavy black modal boxes
-    /// - Open-air outlined ivory subtitles + top-left P5 tilted Date/Temp/Pips graphic ribbon
-    /// - Detroit: Become Human floating geometric diamond hub & radiating hairline choice cluster
-    /// - Persona 5 stylized interactive Algiers Waterfront District Event Map with pulsing pins
-    /// - Diegetic floating [E] interaction diamond, Hold-to-Act gauge, Pause/Audio modal & 2-column Dossier
+    /// Bespoke Gallimard Folio x Mediterranean Handmade Cotton Stationery UI:
+    /// - ZERO opaque black slabs anywhere; luminous open-air subtitles with whisper-soft feathered atmospheric scrim
+    /// - Mode A (TornPaper): Deckle-edged hand-torn paper slips for pivotal choices with full split-in-half rip & fiber-shred burst
+    /// - Mode B (TactileCard): Physical cotton calling cards for conversational choices gliding into bottom spoken subtitles
+    /// - Sleek folded cotton-paper date/weather bookmark, 1942 French architectural folding street map,
+    ///   minimalist circular silence timepiece, refined pause modal & two-column archival judicial dossier
     /// </summary>
     public class OutstanderUI : MonoBehaviour
     {
         [SerializeField] private Camera targetCamera;
 
         public bool IsPauseMenuOpen { get; private set; }
+        public bool IsChoiceTransitioning => _transitionMode != ChoiceTransitionMode.None;
 
-        // Palette extensions for bright Mediterranean open-air & parchment editorial UI
-        private static readonly Color OpenAirIvory = Palette.Hex("#FFFDF7");
-        private static readonly Color DeepUltramarineInk = Palette.Hex("#14224A");
-        private static readonly Color WarmParchment = Palette.Hex("#F8F1E1");
-        private static readonly Color ParchmentCard = Palette.Hex("#FFFBF0");
-        private static readonly Color MapCobaltWash = new Color(0.08f, 0.21f, 0.45f, 0.76f);
-        private static readonly Color PrisonBlueprintBg = new Color(0.07f, 0.14f, 0.34f, 0.90f);
-        private static readonly Color MaskRoseInk = Palette.Hex("#FFD8D0");
+        // =====================================================================
+        // GALLIMARD FOLIO x MEDITERRANEAN COTTON STATIONERY PALETTE
+        // =====================================================================
+        private static readonly Color PaperIvory = Palette.Hex("#FAF4E6");
+        private static readonly Color PaperArchival = Palette.Hex("#F3EAD6");
+        private static readonly Color PaperAgedMask = Palette.Hex("#F5E7D7");
+        private static readonly Color SubtitleIvory = Palette.Hex("#FCF8EE");
+        private static readonly Color IndigoInk = Palette.Hex("#18233C");
+        private static readonly Color IndigoInkSoft = new Color(0.094f, 0.137f, 0.235f, 0.72f);
+        private static readonly Color IndigoHairline = new Color(0.094f, 0.137f, 0.235f, 0.22f);
+        private static readonly Color TerracottaFoil = Palette.Hex("#C84B2B");
+        private static readonly Color CrimsonSeal = Palette.Hex("#A81B22");
+        private static readonly Color AntiqueGold = Palette.Hex("#C9922E");
+        private static readonly Color MediterraneanCobalt = Palette.Hex("#1E4E8C");
+        private static readonly Color SoftShadowUmber = new Color(0.085f, 0.115f, 0.205f, 0.30f);
+        private static readonly Color SoftShadowDeep = new Color(0.065f, 0.090f, 0.165f, 0.42f);
+        private static readonly Color MapIndigoVeil = new Color(0.075f, 0.125f, 0.245f, 0.68f);
+        private static readonly Color PrisonBlueprintBg = new Color(0.095f, 0.145f, 0.275f, 0.94f);
+
+        private static readonly string[] RomanNumerals = { "I", "II", "III", "IV" };
 
         private Canvas _canvas;
+        private RectTransform _canvasRect;
+        private PhysiologicalAudioDirector _cachedAudio;
 
-        // Layer roots (managed strictly via RefreshLayerVisibility for zero overlap)
-        private GameObject _letterboxGroup; // Open-air gameplay HUD root (zero black slabs)
+        // Layer roots (strictly managed via RefreshLayerVisibility for zero overlap)
+        private GameObject _letterboxGroup; // Open-air gameplay HUD root
+        private RectTransform _choiceTransitionRoot;
         private GameObject _titleOverlay;
         private GameObject _calendarOverlay;
         private GameObject _dossierOverlay;
@@ -460,51 +1007,58 @@ namespace Outstander.UI
         private GameObject _dayTransitionRoot;
         private GameObject _closeMapBtnObj;
 
-        // Open-Air Gameplay HUD elements
+        // Top-Left Cotton Bookmark & Open-Air HUD
         private TextMeshProUGUI _hudDateText;
         private TextMeshProUGUI _hudTempText;
-        private Image _hudTempBadgeImg;
+        private Image _hudTempSealImg;
+        private GameObject _hudTempDividerObj;
         private readonly List<Image> _hudSlotPips = new List<Image>();
         private GameObject _hudPipsRow;
         private TextMeshProUGUI _gazeHintText;
+
+        // Open-Air Subtitles + Whisper-Soft Feathered Scrim
+        private Image _subtitleScrimImg;
+        private CanvasGroup _subtitleGroup;
         private TextMeshProUGUI _subtitleText;
         private RectTransform _subtitleRect;
         private GameObject _subtitleAccentBar;
-        private RectTransform _detroitClusterRoot;
-        private RectTransform _detroitHubDiamond;
-        private RectTransform _detroitChoicesContainer;
-        private GameObject _silenceBarRoot;
-        private Image _silenceFill;
 
-        // Diegetic [E] Prompt & Hold-to-Act Gauge
+        // Choice Composition Cluster (hosts either TornPaper strips or TactileCard fan)
+        private RectTransform _choiceClusterRoot;
+        private RectTransform _choicesContainer;
+
+        // Minimalist Editorial Silence Timepiece
+        private GameObject _silenceBarRoot;
+        private Image _silenceRingFill;
+        private Image _silenceHairlineFill;
+
+        // Diegetic [E] Prompt & Hold-to-Act Editorial Gauge
         private TextMeshProUGUI _interactPromptText;
-        private RectTransform _interactDiamond;
+        private RectTransform _interactBadgeRt;
         private TextMeshProUGUI _holdLabelText;
         private Image _holdFillImg;
-        private RectTransform _holdLeftCap;
-        private RectTransform _holdRightCap;
 
-        // P5 Animated Diagonal Day Transition Banner
+        // Literary Chapter Slip Day Transition Banner
         private CanvasGroup _dayTransGroup;
-        private RectTransform _dayTransRibbon;
+        private RectTransform _dayTransSlip;
         private TextMeshProUGUI _dayTransHeaderText;
         private TextMeshProUGUI _dayTransTempText;
-        private Image _dayTransTempBadge;
+        private Image _dayTransTempSeal;
         private TextMeshProUGUI _dayTransSublineText;
         private float _dayTransTimer;
         private bool _dayTransActive;
-        private const float DayTransDuration = 2.1f;
+        private const float DayTransDuration = 2.15f;
 
-        // Title screen
+        // Title Screen
         private TextMeshProUGUI _titleText;
         private TextMeshProUGUI _titlePromptText;
 
-        // Persona 5 Interactive Algiers District Event Map
+        // 1942 French Architectural Folding Algiers Street Map
         private Image _mapBoardBg;
         private GameObject _mapStreetArtRoot;
         private TextMeshProUGUI _calDayHeader;
         private TextMeshProUGUI _calTempBadge;
-        private Image _calTempBadgeBg;
+        private Image _calTempSealBg;
         private Image _calMercuryFill;
         private TextMeshProUGUI _calSlotsText;
         private readonly List<Image> _calSlotPips = new List<Image>();
@@ -528,25 +1082,104 @@ namespace Outstander.UI
         private Action<int> _onPauseJumpStage;
         private Action<float, float> _onPauseVolumeChanged;
 
-        // Two-Column Editorial Judicial Dossier
+        // Two-Column Archival Judicial Dossier
         private TextMeshProUGUI _dossierEndingTitle;
         private TextMeshProUGUI _dossierLeftText;
         private RectTransform _dossierStatsBarsRoot;
         private TextMeshProUGUI _dossierRightText;
         private ScrollRect _dossierScrollRect;
 
-        // Choice / Silence / Heat Shimmer state
+        // Active Choice Interactive Items (for gentle paper breath & hover spring animation)
+        private sealed class ActiveChoiceVisual
+        {
+            public GameObject root;
+            public RectTransform rt;
+            public CanvasGroup group;
+            public Image shadowImg;
+            public Image highlightRule;
+            public TextMeshProUGUI labelText;
+            public ChoiceSpec spec;
+            public ChoicePresentation mode;
+            public int variant;
+            public int index;
+            public Vector2 basePos;
+            public float baseAngle;
+            public float hoverTarget;
+            public float hoverCurrent;
+            public float phase;
+            public Vector2 size;
+            public Color accentColor;
+        }
+
+        private readonly List<ActiveChoiceVisual> _activeChoiceVisuals = new List<ActiveChoiceVisual>();
         private readonly List<GameObject> _activeChoiceObjects = new List<GameObject>();
         private readonly List<TextMeshProUGUI> _heatShimmerTexts = new List<TextMeshProUGUI>();
         private readonly List<Action> _choiceCallbacks = new List<Action>();
 
+        // =====================================================================
+        // SIGNATURE CHOICE TRANSITION STATE MACHINE (TORN RIP + CARD FLIGHT)
+        // =====================================================================
+        private enum ChoiceTransitionMode
+        {
+            None,
+            TornPaperRip,
+            CardToSubtitleFlight
+        }
+
+        private sealed class PaperShredState
+        {
+            public RectTransform rt;
+            public Image img;
+            public Vector2 pos;
+            public Vector2 vel;
+            public float rot;
+            public float rotSpeed;
+            public float flutterPhase;
+            public float flutterAmp;
+            public float life;
+            public float maxLife;
+        }
+
+        private ChoiceTransitionMode _transitionMode = ChoiceTransitionMode.None;
+        private float _transitionTimer;
+        private Action _pendingChoiceCallback;
+        private readonly List<CanvasGroup> _fadingUnselectedGroups = new List<CanvasGroup>();
+        private readonly List<RectTransform> _fadingUnselectedRts = new List<RectTransform>();
+        private readonly List<Vector2> _fadingUnselectedStartPos = new List<Vector2>();
+
+        // Mode A — TornPaperRip actors
+        private const float TornRipDuration = 0.56f;
+        private GameObject _ripRootObj;
+        private RectTransform _ripLeftRt;
+        private RectTransform _ripRightRt;
+        private CanvasGroup _ripLeftGroup;
+        private CanvasGroup _ripRightGroup;
+        private Vector2 _ripLeftStartPos;
+        private Vector2 _ripRightStartPos;
+        private readonly List<PaperShredState> _ripShreds = new List<PaperShredState>();
+
+        // Mode B — CardToSubtitleFlight actors
+        private const float CardFlightDuration = 0.42f;
+        private const float CardHoldDuration = 0.44f;
+        private GameObject _flyingCardObj;
+        private RectTransform _flyingCardRt;
+        private CanvasGroup _flyingCardBackingGroup;
+        private CanvasGroup _flyingCardWholeGroup;
+        private TextMeshProUGUI _flyingCardText;
+        private Vector2 _cardStartPos;
+        private Vector2 _cardTargetPos;
+        private float _cardStartAngle;
+        private Color _cardStartInkColor = IndigoInk;
+        private string _cardSpokenFormatted;
+        private bool _cardSettledIntoSubtitle;
+
+        // Silence / Heat / Visibility state
         private Action _onSilenceExpired;
         private float _silenceDuration;
         private float _silenceElapsed;
         private float _currentSensoryHeat;
         private bool _silenceActive;
 
-        // Modal visibility flags (zero-overlap state machine)
         private bool _isTitleVisible;
         private bool _isCalendarVisible;
         private bool _isDossierVisible;
@@ -564,6 +1197,8 @@ namespace Outstander.UI
         public void BuildUI(Camera mainCam)
         {
             targetCamera = mainCam;
+            CancelActiveChoiceTransition();
+
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 var child = transform.GetChild(i).gameObject;
@@ -576,6 +1211,7 @@ namespace Outstander.UI
             _hudSlotPips.Clear();
             _calSlotPips.Clear();
             _pulsingPinRings.Clear();
+            _activeChoiceVisuals.Clear();
             _activeChoiceObjects.Clear();
             _heatShimmerTexts.Clear();
             _choiceCallbacks.Clear();
@@ -587,6 +1223,7 @@ namespace Outstander.UI
             _canvas.worldCamera = mainCam;
             _canvas.planeDistance = 0.35f;
             _canvas.sortingOrder = 50;
+            _canvasRect = canvasGo.GetComponent<RectTransform>();
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -594,7 +1231,7 @@ namespace Outstander.UI
             scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            BuildOpenAirGameplayHud(canvasGo.transform);
+            BuildEditorialGameplayHud(canvasGo.transform);
             BuildInteractAndHoldPrompts(canvasGo.transform);
             BuildDayTransitionBanner(canvasGo.transform);
             BuildAlgiersEventMapOverlay(canvasGo.transform);
@@ -612,320 +1249,352 @@ namespace Outstander.UI
         }
 
         // =====================================================================
-        // 1. OPEN-AIR GAMEPLAY HUD (ZERO BLACK BACKING + DETROIT CHOICE CLUSTER)
+        // 1. EDITORIAL STATIONERY GAMEPLAY HUD (ZERO BLACK SLABS)
         // =====================================================================
 
-        private void BuildOpenAirGameplayHud(Transform root)
+        private void BuildEditorialGameplayHud(Transform root)
         {
-            _letterboxGroup = new GameObject("OpenAirGameplayHUD");
+            _letterboxGroup = new GameObject("EditorialGameplayHUD");
             _letterboxGroup.transform.SetParent(root, false);
             var hudRect = _letterboxGroup.AddComponent<RectTransform>();
             StretchFull(hudRect);
 
-            // --- TOP-LEFT PERSONA 5 FLOATING GRAPHIC RIBBON (ZERO BLACK SLAB) ---
-            var ribbonAnchor = new GameObject("P5DateRibbonAnchor");
-            ribbonAnchor.transform.SetParent(_letterboxGroup.transform, false);
-            var rRt = ribbonAnchor.AddComponent<RectTransform>();
-            rRt.anchorMin = new Vector2(0f, 1f);
-            rRt.anchorMax = new Vector2(0f, 1f);
-            rRt.pivot = new Vector2(0f, 1f);
-            rRt.anchoredPosition = new Vector2(38f, -26f);
-            rRt.sizeDelta = new Vector2(470f, 118f);
+            // --- WHISPER-SOFT FEATHERED BOTTOM ATMOSPHERIC SCRIM (MAX ALPHA 0.38, ZERO BAR LOOK) ---
+            _subtitleScrimImg = CJKFontProvider.CreateShape("FeatheredSubtitleScrim", _letterboxGroup.transform, CJKFontProvider.GetBottomScrimSprite(), Color.white);
+            _subtitleScrimImg.rectTransform.anchorMin = new Vector2(0f, 0f);
+            _subtitleScrimImg.rectTransform.anchorMax = new Vector2(1f, 0.27f);
+            _subtitleScrimImg.rectTransform.offsetMin = _subtitleScrimImg.rectTransform.offsetMax = Vector2.zero;
+            _subtitleScrimImg.gameObject.SetActive(false);
 
-            // Slanted Cobalt offset architectural backing strip
-            var dateShadow = CJKFontProvider.CreatePanel("DateRibbonShadow", rRt, Palette.CobaltSky);
-            dateShadow.raycastTarget = false;
-            dateShadow.rectTransform.anchorMin = new Vector2(0f, 1f);
-            dateShadow.rectTransform.anchorMax = new Vector2(0f, 1f);
-            dateShadow.rectTransform.pivot = new Vector2(0f, 1f);
-            dateShadow.rectTransform.anchoredPosition = new Vector2(7f, -7f);
-            dateShadow.rectTransform.sizeDelta = new Vector2(314f, 46f);
-            dateShadow.rectTransform.localEulerAngles = new Vector3(0f, 0f, -2.4f);
+            // --- TOP-LEFT FOLDED COTTON-PAPER DATE & WEATHER BOOKMARK ---
+            var bookmarkAnchor = new GameObject("EditorialDateBookmark");
+            bookmarkAnchor.transform.SetParent(_letterboxGroup.transform, false);
+            var bRt = bookmarkAnchor.AddComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(0f, 1f);
+            bRt.anchorMax = new Vector2(0f, 1f);
+            bRt.pivot = new Vector2(0f, 1f);
+            bRt.anchoredPosition = new Vector2(36f, -24f);
+            bRt.sizeDelta = new Vector2(468f, 108f);
 
-            // Slanted SunGold primary ribbon
-            var dateStrip = CJKFontProvider.CreatePanel("DateRibbonGold", rRt, Palette.SunGold);
-            dateStrip.raycastTarget = false;
-            dateStrip.rectTransform.anchorMin = new Vector2(0f, 1f);
-            dateStrip.rectTransform.anchorMax = new Vector2(0f, 1f);
-            dateStrip.rectTransform.pivot = new Vector2(0f, 1f);
-            dateStrip.rectTransform.anchoredPosition = Vector2.zero;
-            dateStrip.rectTransform.sizeDelta = new Vector2(314f, 46f);
-            dateStrip.rectTransform.localEulerAngles = new Vector3(0f, 0f, -2.4f);
+            var cardGo = new GameObject("BookmarkSlip");
+            cardGo.transform.SetParent(bRt, false);
+            var cardRt = cardGo.AddComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0f, 1f);
+            cardRt.anchorMax = new Vector2(0f, 1f);
+            cardRt.pivot = new Vector2(0f, 1f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(436f, 56f);
 
-            _hudDateText = CJKFontProvider.CreateText("HudDateText", dateStrip.transform, "序章 · 马朗戈养老院", 24f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            // Soft layered paper shadow
+            CJKFontProvider.CreateSoftShadow("BookmarkShadow", cardRt, SoftShadowUmber, new Vector2(12f, 12f), new Vector2(4f, -6f));
+
+            // Warm handmade cotton paper slip
+            var paperBg = CJKFontProvider.CreatePaperPanel("BookmarkPaper", cardRt, PaperIvory);
+            paperBg.raycastTarget = false;
+            StretchFull(paperBg.rectTransform);
+
+            // Subtle 1px inset editorial hairline frame
+            AddInsetHairlineFrame(paperBg.rectTransform, IndigoHairline, 4f, 1f);
+
+            // Refined 3.5px left Terracotta bookbinding spine
+            var spine = CJKFontProvider.CreatePanel("BookmarkSpine", paperBg.transform, TerracottaFoil);
+            spine.raycastTarget = false;
+            spine.rectTransform.anchorMin = new Vector2(0f, 0f);
+            spine.rectTransform.anchorMax = new Vector2(0f, 1f);
+            spine.rectTransform.pivot = new Vector2(0f, 0.5f);
+            spine.rectTransform.sizeDelta = new Vector2(4f, 0f);
+
+            _hudDateText = CJKFontProvider.CreateText("HudDateText", paperBg.transform, "序章 · 马朗戈养老院", 21.5f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             _hudDateText.fontStyle = FontStyles.Bold;
-            _hudDateText.rectTransform.anchorMin = new Vector2(0.05f, 0.05f);
-            _hudDateText.rectTransform.anchorMax = new Vector2(0.96f, 0.95f);
-            _hudDateText.rectTransform.offsetMin = _hudDateText.rectTransform.offsetMax = Vector2.zero;
+            _hudDateText.characterSpacing = 1.6f;
+            _hudDateText.textWrappingMode = TextWrappingModes.NoWrap;
+            _hudDateText.overflowMode = TextOverflowModes.Ellipsis;
+            _hudDateText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            _hudDateText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _hudDateText.rectTransform.offsetMin = new Vector2(18f, 2f);
+            _hudDateText.rectTransform.offsetMax = new Vector2(-114f, -2f);
 
-            // Angled Temperature graphic stamp beside date ribbon
-            var tempShadow = CJKFontProvider.CreatePanel("TempStampShadow", rRt, Palette.UltramarineShadow);
-            tempShadow.raycastTarget = false;
-            tempShadow.rectTransform.anchorMin = new Vector2(0f, 1f);
-            tempShadow.rectTransform.anchorMax = new Vector2(0f, 1f);
-            tempShadow.rectTransform.pivot = new Vector2(0f, 1f);
-            tempShadow.rectTransform.anchoredPosition = new Vector2(328f, -12f);
-            tempShadow.rectTransform.sizeDelta = new Vector2(106f, 42f);
-            tempShadow.rectTransform.localEulerAngles = new Vector3(0f, 0f, 3.0f);
+            // Vertical hairline divider before weather seal
+            var div = CJKFontProvider.CreatePanel("TempDivider", paperBg.transform, IndigoHairline);
+            _hudTempDividerObj = div.gameObject;
+            div.raycastTarget = false;
+            div.rectTransform.anchorMin = new Vector2(1f, 0.22f);
+            div.rectTransform.anchorMax = new Vector2(1f, 0.78f);
+            div.rectTransform.pivot = new Vector2(1f, 0.5f);
+            div.rectTransform.anchoredPosition = new Vector2(-104f, 0f);
+            div.rectTransform.sizeDelta = new Vector2(1f, 0f);
 
-            _hudTempBadgeImg = CJKFontProvider.CreatePanel("TempStampFill", rRt, Palette.CoralTerracotta);
-            _hudTempBadgeImg.raycastTarget = false;
-            _hudTempBadgeImg.rectTransform.anchorMin = new Vector2(0f, 1f);
-            _hudTempBadgeImg.rectTransform.anchorMax = new Vector2(0f, 1f);
-            _hudTempBadgeImg.rectTransform.pivot = new Vector2(0f, 1f);
-            _hudTempBadgeImg.rectTransform.anchoredPosition = new Vector2(322f, -6f);
-            _hudTempBadgeImg.rectTransform.sizeDelta = new Vector2(106f, 42f);
-            _hudTempBadgeImg.rectTransform.localEulerAngles = new Vector3(0f, 0f, 3.0f);
+            // Minimalist circular terracotta/gold temperature wax dot + single-line temperature figure
+            _hudTempSealImg = CJKFontProvider.CreateShape("TempDot", paperBg.transform, CJKFontProvider.GetCircleSprite(), TerracottaFoil);
+            _hudTempSealImg.rectTransform.anchorMin = _hudTempSealImg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            _hudTempSealImg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            _hudTempSealImg.rectTransform.anchoredPosition = new Vector2(-89f, 0f);
+            _hudTempSealImg.rectTransform.sizeDelta = new Vector2(10f, 10f);
 
-            _hudTempText = CJKFontProvider.CreateText("HudTempText", _hudTempBadgeImg.transform, "32°C", 24f, OpenAirIvory, TextAlignmentOptions.Center, openAirOutline: true);
+            _hudTempText = CJKFontProvider.CreateText("HudTempText", paperBg.transform, "32°C", 19.5f, IndigoInk, TextAlignmentOptions.MidlineRight);
             _hudTempText.fontStyle = FontStyles.Bold;
-            StretchFull(_hudTempText.rectTransform);
+            _hudTempText.characterSpacing = 0.5f;
+            _hudTempText.textWrappingMode = TextWrappingModes.NoWrap;
+            _hudTempText.rectTransform.anchorMin = new Vector2(1f, 0f);
+            _hudTempText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _hudTempText.rectTransform.pivot = new Vector2(1f, 0.5f);
+            _hudTempText.rectTransform.anchoredPosition = new Vector2(-14f, 0f);
+            _hudTempText.rectTransform.sizeDelta = new Vector2(72f, 0f);
 
-            // Floating Daily Action Slot Pips (under ribbon, shown during Algiers calendar days)
+            // Understated Daily Action Pips beneath bookmark (Algiers calendar days)
             _hudPipsRow = new GameObject("HudActionPips");
-            _hudPipsRow.transform.SetParent(rRt, false);
+            _hudPipsRow.transform.SetParent(bRt, false);
             var pipsRt = _hudPipsRow.AddComponent<RectTransform>();
             pipsRt.anchorMin = new Vector2(0f, 1f);
             pipsRt.anchorMax = new Vector2(0f, 1f);
             pipsRt.pivot = new Vector2(0f, 1f);
-            pipsRt.anchoredPosition = new Vector2(8f, -58f);
+            pipsRt.anchoredPosition = new Vector2(6f, -64f);
             pipsRt.sizeDelta = new Vector2(260f, 24f);
 
-            var pipsLabel = CJKFontProvider.CreateText("PipsLabel", pipsRt, "行动", 18f, OpenAirIvory, TextAlignmentOptions.Left, openAirOutline: true);
+            var pipsLabel = CJKFontProvider.CreateText("PipsLabel", pipsRt, "今日行动", 16.5f, SubtitleIvory, TextAlignmentOptions.MidlineLeft, openAirOutline: true);
+            pipsLabel.characterSpacing = 1.5f;
             pipsLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             pipsLabel.rectTransform.anchorMax = new Vector2(0f, 1f);
             pipsLabel.rectTransform.pivot = new Vector2(0f, 0.5f);
             pipsLabel.rectTransform.anchoredPosition = Vector2.zero;
-            pipsLabel.rectTransform.sizeDelta = new Vector2(48f, 24f);
+            pipsLabel.rectTransform.sizeDelta = new Vector2(76f, 24f);
 
             for (int i = 0; i < 3; i++)
             {
-                var pip = CJKFontProvider.CreateShape($"SlotPip_{i}", pipsRt, CJKFontProvider.GetCircleSprite(), Palette.SunGold);
+                var pip = CJKFontProvider.CreateShape($"SlotPip_{i}", pipsRt, CJKFontProvider.GetCircleSprite(), PaperIvory);
                 pip.rectTransform.anchorMin = new Vector2(0f, 0.5f);
                 pip.rectTransform.anchorMax = new Vector2(0f, 0.5f);
                 pip.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                pip.rectTransform.anchoredPosition = new Vector2(64f + i * 24f, 0f);
-                pip.rectTransform.sizeDelta = new Vector2(14f, 14f);
+                pip.rectTransform.anchoredPosition = new Vector2(90f + i * 22f, 0f);
+                pip.rectTransform.sizeDelta = new Vector2(12f, 12f);
                 _hudSlotPips.Add(pip);
             }
             _hudPipsRow.SetActive(false);
 
             // Open-air Gaze / Scene Context Indicator (outlined ivory, ZERO dark box!)
-            _gazeHintText = CJKFontProvider.CreateText("GazeHint", _letterboxGroup.transform, "", 21f, OpenAirIvory, TextAlignmentOptions.Left, openAirOutline: true);
+            _gazeHintText = CJKFontProvider.CreateText("GazeHint", _letterboxGroup.transform, "", 18.5f, new Color(0.99f, 0.97f, 0.93f, 0.94f), TextAlignmentOptions.Left, openAirOutline: true);
+            _gazeHintText.characterSpacing = 1.0f;
             var gazeRt = _gazeHintText.rectTransform;
             gazeRt.anchorMin = new Vector2(0f, 1f);
             gazeRt.anchorMax = new Vector2(0f, 1f);
             gazeRt.pivot = new Vector2(0f, 1f);
-            gazeRt.anchoredPosition = new Vector2(44f, -112f);
-            gazeRt.sizeDelta = new Vector2(680f, 36f);
+            gazeRt.anchoredPosition = new Vector2(40f, -118f);
+            gazeRt.sizeDelta = new Vector2(700f, 34f);
 
-            // Top-right unobtrusive open-air key legend (no black box)
-            var keyHint = CJKFontProvider.CreateText("KeyLegend", _letterboxGroup.transform, "[M]/[Tab] 阿尔及尔地图    [Esc] 菜单设置", 19f, new Color(1f, 0.99f, 0.96f, 0.92f), TextAlignmentOptions.Right, openAirOutline: true);
+            // Top-right understated open-air key legend
+            var keyHint = CJKFontProvider.CreateText("KeyLegend", _letterboxGroup.transform, "[M] / [Tab]  阿尔及尔地图      [Esc]  菜单设置", 17.5f, new Color(0.99f, 0.97f, 0.93f, 0.88f), TextAlignmentOptions.Right, openAirOutline: true);
+            keyHint.characterSpacing = 1.2f;
             var khRt = keyHint.rectTransform;
             khRt.anchorMin = new Vector2(1f, 1f);
             khRt.anchorMax = new Vector2(1f, 1f);
             khRt.pivot = new Vector2(1f, 1f);
             khRt.anchoredPosition = new Vector2(-36f, -28f);
-            khRt.sizeDelta = new Vector2(420f, 34f);
+            khRt.sizeDelta = new Vector2(460f, 32f);
 
-            // --- DIEGETIC CENTER RETICLE (6px crisp ivory dot + subtle ultramarine halo) ---
-            var reticleHalo = CJKFontProvider.CreateShape("ReticleHalo", _letterboxGroup.transform, CJKFontProvider.GetCircleSprite(), new Color(0.08f, 0.14f, 0.32f, 0.42f));
+            // --- DIEGETIC CENTER RETICLE (crisp ivory pinpoint + faint indigo rim) ---
+            var reticleHalo = CJKFontProvider.CreateShape("ReticleHalo", _letterboxGroup.transform, CJKFontProvider.GetCircleSprite(), new Color(0.09f, 0.14f, 0.24f, 0.36f));
             reticleHalo.rectTransform.anchorMin = reticleHalo.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            reticleHalo.rectTransform.sizeDelta = new Vector2(11f, 11f);
+            reticleHalo.rectTransform.sizeDelta = new Vector2(9f, 9f);
 
-            var reticleDot = CJKFontProvider.CreateShape("ReticleDot", _letterboxGroup.transform, CJKFontProvider.GetCircleSprite(), OpenAirIvory);
+            var reticleDot = CJKFontProvider.CreateShape("ReticleDot", _letterboxGroup.transform, CJKFontProvider.GetCircleSprite(), SubtitleIvory);
             reticleDot.rectTransform.anchorMin = reticleDot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            reticleDot.rectTransform.sizeDelta = new Vector2(6f, 6f);
+            reticleDot.rectTransform.sizeDelta = new Vector2(5f, 5f);
 
-            // --- OPEN-AIR FLOATING LITERARY SUBTITLES (ZERO BLACK BOX) ---
+            // --- OPEN-AIR FLOATING LITERARY SUBTITLES ---
             var subAnchor = new GameObject("OpenAirSubtitleAnchor");
             subAnchor.transform.SetParent(_letterboxGroup.transform, false);
             _subtitleRect = subAnchor.AddComponent<RectTransform>();
-            _subtitleRect.anchorMin = new Vector2(0.10f, 0.045f);
-            _subtitleRect.anchorMax = new Vector2(0.86f, 0.21f);
+            _subtitleRect.anchorMin = new Vector2(0.12f, 0.042f);
+            _subtitleRect.anchorMax = new Vector2(0.88f, 0.21f);
             _subtitleRect.offsetMin = _subtitleRect.offsetMax = Vector2.zero;
+            _subtitleGroup = subAnchor.AddComponent<CanvasGroup>();
+            _subtitleGroup.alpha = 1f;
 
-            // Delicate 3px SunGold vertical editorial hairline on left of active subtitle
-            var accentLine = CJKFontProvider.CreatePanel("SubtitleGoldHairline", _subtitleRect, Palette.SunGold);
+            // Delicate 2px Antique Gold vertical editorial rule beside active subtitle
+            var accentLine = CJKFontProvider.CreatePanel("SubtitleGoldHairline", _subtitleRect, AntiqueGold);
             accentLine.raycastTarget = false;
-            accentLine.rectTransform.anchorMin = new Vector2(0f, 0.18f);
-            accentLine.rectTransform.anchorMax = new Vector2(0f, 0.88f);
+            accentLine.rectTransform.anchorMin = new Vector2(0f, 0.14f);
+            accentLine.rectTransform.anchorMax = new Vector2(0f, 0.86f);
             accentLine.rectTransform.pivot = new Vector2(0f, 0.5f);
             accentLine.rectTransform.anchoredPosition = new Vector2(-16f, 0f);
-            accentLine.rectTransform.sizeDelta = new Vector2(3.5f, 0f);
+            accentLine.rectTransform.sizeDelta = new Vector2(2.2f, 0f);
+
+            var accentFinial = CJKFontProvider.CreateShape("SubtitleFinial", accentLine.transform, CJKFontProvider.GetDiamondSprite(), AntiqueGold);
+            accentFinial.rectTransform.anchorMin = accentFinial.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            accentFinial.rectTransform.anchoredPosition = new Vector2(0f, 6f);
+            accentFinial.rectTransform.sizeDelta = new Vector2(7f, 7f);
+
             _subtitleAccentBar = accentLine.gameObject;
             _subtitleAccentBar.SetActive(false);
 
-            _subtitleText = CJKFontProvider.CreateText("SubtitleText", _subtitleRect, "", 28f, OpenAirIvory, TextAlignmentOptions.BottomLeft, openAirOutline: true);
-            _subtitleText.lineSpacing = 8f;
+            _subtitleText = CJKFontProvider.CreateText("SubtitleText", _subtitleRect, "", 27f, SubtitleIvory, TextAlignmentOptions.BottomLeft, openAirOutline: true);
+            _subtitleText.fontStyle = FontStyles.Bold;
+            _subtitleText.lineSpacing = 11f;
+            _subtitleText.characterSpacing = 0.8f;
             StretchFull(_subtitleText.rectTransform);
 
-            // --- DETROIT: BECOME HUMAN FLOATING GEOMETRIC CHOICE CLUSTER (RIGHT-CENTER) ---
-            var detroitGo = new GameObject("DetroitChoiceCluster");
-            detroitGo.transform.SetParent(_letterboxGroup.transform, false);
-            _detroitClusterRoot = detroitGo.AddComponent<RectTransform>();
-            _detroitClusterRoot.anchorMin = new Vector2(0.53f, 0.16f);
-            _detroitClusterRoot.anchorMax = new Vector2(0.96f, 0.74f);
-            _detroitClusterRoot.offsetMin = _detroitClusterRoot.offsetMax = Vector2.zero;
+            // --- RIGHT-SIDE EDITORIAL CHOICE COMPOSITION CLUSTER (TORN PAPER / TACTILE CARDS) ---
+            var clusterGo = new GameObject("EditorialChoiceCluster");
+            clusterGo.transform.SetParent(_letterboxGroup.transform, false);
+            _choiceClusterRoot = clusterGo.AddComponent<RectTransform>();
+            _choiceClusterRoot.anchorMin = new Vector2(0.515f, 0.16f);
+            _choiceClusterRoot.anchorMax = new Vector2(0.965f, 0.80f);
+            _choiceClusterRoot.offsetMin = _choiceClusterRoot.offsetMax = Vector2.zero;
 
-            // Central Geometric Hub Diamond
-            var hubOuter = CJKFontProvider.CreateShape("DetroitHubOuter", _detroitClusterRoot, CJKFontProvider.GetHollowDiamondSprite(), OpenAirIvory);
-            _detroitHubDiamond = hubOuter.rectTransform;
-            _detroitHubDiamond.anchorMin = _detroitHubDiamond.anchorMax = new Vector2(0f, 0.5f);
-            _detroitHubDiamond.pivot = new Vector2(0.5f, 0.5f);
-            _detroitHubDiamond.anchoredPosition = new Vector2(56f, 0f);
-            _detroitHubDiamond.sizeDelta = new Vector2(38f, 38f);
+            var choicesGo = new GameObject("ChoiceItemsContainer");
+            choicesGo.transform.SetParent(_choiceClusterRoot, false);
+            _choicesContainer = choicesGo.AddComponent<RectTransform>();
+            StretchFull(_choicesContainer);
 
-            var hubInner = CJKFontProvider.CreateShape("DetroitHubCore", _detroitHubDiamond, CJKFontProvider.GetDiamondSprite(), Palette.SunGold);
-            hubInner.rectTransform.anchorMin = hubInner.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            hubInner.rectTransform.sizeDelta = new Vector2(12f, 12f);
-
-            // Radiating Choices Container (anchored at same center-left origin as hub!)
-            var choicesGo = new GameObject("RadiatingChoices");
-            choicesGo.transform.SetParent(_detroitClusterRoot, false);
-            _detroitChoicesContainer = choicesGo.AddComponent<RectTransform>();
-            _detroitChoicesContainer.anchorMin = _detroitChoicesContainer.anchorMax = new Vector2(0f, 0.5f);
-            _detroitChoicesContainer.pivot = new Vector2(0f, 0.5f);
-            _detroitChoicesContainer.anchoredPosition = new Vector2(56f, 0f);
-            _detroitChoicesContainer.sizeDelta = new Vector2(760f, 520f);
-
-            // Sleek Open-Air Silence Countdown Hairline directly beneath Hub (NO dark slab)
-            var silRootGo = new GameObject("SilenceCountdown");
-            silRootGo.transform.SetParent(_detroitClusterRoot, false);
+            // --- WHISPER-THIN MINIMALIST SILENCE TIMEPIECE (TOP-RIGHT OF CHOICE CLUSTER) ---
+            var silRootGo = new GameObject("SilenceTimepiece");
+            silRootGo.transform.SetParent(_choiceClusterRoot, false);
             _silenceBarRoot = silRootGo;
             var silRt = silRootGo.AddComponent<RectTransform>();
-            silRt.anchorMin = silRt.anchorMax = new Vector2(0f, 0.5f);
-            silRt.pivot = new Vector2(0.5f, 1f);
-            silRt.anchoredPosition = new Vector2(56f, -32f);
-            silRt.sizeDelta = new Vector2(130f, 32f);
+            silRt.anchorMin = silRt.anchorMax = new Vector2(1f, 1f);
+            silRt.pivot = new Vector2(1f, 1f);
+            silRt.anchoredPosition = new Vector2(-18f, 22f);
+            silRt.sizeDelta = new Vector2(210f, 36f);
 
-            var silTrack = CJKFontProvider.CreatePanel("SilenceTrack", silRt, new Color(1f, 0.99f, 0.96f, 0.28f));
-            silTrack.raycastTarget = false;
-            silTrack.rectTransform.anchorMin = new Vector2(0f, 0.78f);
-            silTrack.rectTransform.anchorMax = new Vector2(1f, 0.94f);
-            silTrack.rectTransform.offsetMin = silTrack.rectTransform.offsetMax = Vector2.zero;
+            var ringTrack = CJKFontProvider.CreateShape("TimepieceTrack", silRt, CJKFontProvider.GetEditorialRingSprite(), new Color(0.98f, 0.96f, 0.90f, 0.28f));
+            ringTrack.rectTransform.anchorMin = ringTrack.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            ringTrack.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            ringTrack.rectTransform.anchoredPosition = new Vector2(-16f, 0f);
+            ringTrack.rectTransform.sizeDelta = new Vector2(28f, 28f);
 
-            _silenceFill = CJKFontProvider.CreatePanel("SilenceFill", silTrack.transform, Palette.SunGold);
-            _silenceFill.raycastTarget = false;
-            StretchFull(_silenceFill.rectTransform);
+            _silenceRingFill = CJKFontProvider.CreateShape("TimepieceArc", ringTrack.transform, CJKFontProvider.GetEditorialRingSprite(), AntiqueGold);
+            _silenceRingFill.type = Image.Type.Filled;
+            _silenceRingFill.fillMethod = Image.FillMethod.Radial360;
+            _silenceRingFill.fillOrigin = (int)Image.Origin360.Top;
+            _silenceRingFill.fillClockwise = false;
+            _silenceRingFill.fillAmount = 1f;
+            StretchFull(_silenceRingFill.rectTransform);
 
-            var silLabel = CJKFontProvider.CreateText("SilenceHint", silRt, "沉默 · 凝视", 15f, OpenAirIvory, TextAlignmentOptions.Center, openAirOutline: true);
-            silLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
-            silLabel.rectTransform.anchorMax = new Vector2(1f, 0.72f);
-            silLabel.rectTransform.offsetMin = silLabel.rectTransform.offsetMax = Vector2.zero;
+            var silLabel = CJKFontProvider.CreateText("SilenceHint", silRt, "沉默 · 凝视", 15.5f, SubtitleIvory, TextAlignmentOptions.MidlineRight, openAirOutline: true);
+            silLabel.characterSpacing = 2.2f;
+            silLabel.rectTransform.anchorMin = new Vector2(0f, 0.34f);
+            silLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
+            silLabel.rectTransform.offsetMin = Vector2.zero;
+            silLabel.rectTransform.offsetMax = new Vector2(-38f, 0f);
+
+            var hairTrack = CJKFontProvider.CreatePanel("SilenceHairlineTrack", silRt, new Color(0.98f, 0.96f, 0.90f, 0.22f));
+            hairTrack.raycastTarget = false;
+            hairTrack.rectTransform.anchorMin = new Vector2(0.18f, 0.16f);
+            hairTrack.rectTransform.anchorMax = new Vector2(1f, 0.16f);
+            hairTrack.rectTransform.pivot = new Vector2(1f, 0.5f);
+            hairTrack.rectTransform.offsetMin = new Vector2(0f, -0.75f);
+            hairTrack.rectTransform.offsetMax = new Vector2(-38f, 0.75f);
+
+            _silenceHairlineFill = CJKFontProvider.CreatePanel("SilenceHairlineFill", hairTrack.transform, AntiqueGold);
+            _silenceHairlineFill.raycastTarget = false;
+            StretchFull(_silenceHairlineFill.rectTransform);
 
             _silenceBarRoot.SetActive(false);
-            _detroitClusterRoot.gameObject.SetActive(false);
+            _choiceClusterRoot.gameObject.SetActive(false);
+
+            // --- FULL-CANVAS TRANSITION LAYER (TORN HALVES, PAPER SHREDS, FLYING CARD) ---
+            var transGo = new GameObject("ChoiceTransitionOverlay");
+            transGo.transform.SetParent(_letterboxGroup.transform, false);
+            _choiceTransitionRoot = transGo.AddComponent<RectTransform>();
+            StretchFull(_choiceTransitionRoot);
         }
 
         // =====================================================================
-        // 2. DIEGETIC FLOATING [E] PROMPT & SLUGGISH HOLD-TO-ACT GAUGE
+        // 2. DIEGETIC [E] STATIONERY STAMP & MINIMALIST HOLD-TO-ACT GAUGE
         // =====================================================================
 
         private void BuildInteractAndHoldPrompts(Transform root)
         {
-            // Floating [E] Diamond Badge + Label right beside screen center reticle (NO dark box!)
             _interactPromptRoot = new GameObject("DiegeticInteractPrompt");
             _interactPromptRoot.transform.SetParent(root, false);
             var iRt = _interactPromptRoot.AddComponent<RectTransform>();
             iRt.anchorMin = iRt.anchorMax = new Vector2(0.5f, 0.5f);
             iRt.pivot = new Vector2(0f, 0.5f);
-            iRt.anchoredPosition = new Vector2(26f, -22f);
-            iRt.sizeDelta = new Vector2(420f, 44f);
+            iRt.anchoredPosition = new Vector2(26f, -20f);
+            iRt.sizeDelta = new Vector2(430f, 44f);
 
-            // Thin crisp diagonal connector from reticle toward [E] diamond
-            var leadLine = CJKFontProvider.CreatePanel("ReticleConnector", iRt, new Color(1f, 0.99f, 0.96f, 0.85f));
+            // Delicate hairline connector from center reticle
+            var leadLine = CJKFontProvider.CreatePanel("ReticleConnector", iRt, new Color(0.99f, 0.97f, 0.93f, 0.78f));
             leadLine.raycastTarget = false;
             leadLine.rectTransform.anchorMin = leadLine.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             leadLine.rectTransform.pivot = new Vector2(0f, 0.5f);
-            leadLine.rectTransform.anchoredPosition = new Vector2(-18f, 10f);
-            leadLine.rectTransform.sizeDelta = new Vector2(22f, 1.8f);
-            leadLine.rectTransform.localEulerAngles = new Vector3(0f, 0f, -28f);
+            leadLine.rectTransform.anchoredPosition = new Vector2(-18f, 9f);
+            leadLine.rectTransform.sizeDelta = new Vector2(20f, 1.2f);
+            leadLine.rectTransform.localEulerAngles = new Vector3(0f, 0f, -26f);
 
-            var diamondBg = CJKFontProvider.CreateShape("InteractDiamondFill", iRt, CJKFontProvider.GetDiamondSprite(), Palette.SunGold);
-            _interactDiamond = diamondBg.rectTransform;
-            _interactDiamond.anchorMin = _interactDiamond.anchorMax = new Vector2(0f, 0.5f);
-            _interactDiamond.pivot = new Vector2(0.5f, 0.5f);
-            _interactDiamond.anchoredPosition = new Vector2(18f, 0f);
-            _interactDiamond.sizeDelta = new Vector2(36f, 36f);
+            // Crisp cotton-ivory tactile key tile with hairline border
+            var badgeHolder = new GameObject("KeyBadge");
+            badgeHolder.transform.SetParent(iRt, false);
+            _interactBadgeRt = badgeHolder.AddComponent<RectTransform>();
+            _interactBadgeRt.anchorMin = _interactBadgeRt.anchorMax = new Vector2(0f, 0.5f);
+            _interactBadgeRt.pivot = new Vector2(0.5f, 0.5f);
+            _interactBadgeRt.anchoredPosition = new Vector2(17f, 0f);
+            _interactBadgeRt.sizeDelta = new Vector2(32f, 32f);
 
-            var diamondRing = CJKFontProvider.CreateShape("InteractDiamondRing", _interactDiamond, CJKFontProvider.GetHollowDiamondSprite(), OpenAirIvory);
-            diamondRing.rectTransform.anchorMin = diamondRing.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            diamondRing.rectTransform.sizeDelta = new Vector2(44f, 44f);
+            CJKFontProvider.CreateSoftShadow("KeyBadgeShadow", _interactBadgeRt, SoftShadowUmber, new Vector2(6f, 6f), new Vector2(2f, -3f));
+            var keyPaper = CJKFontProvider.CreatePaperPanel("KeyBadgePaper", _interactBadgeRt, PaperIvory);
+            keyPaper.raycastTarget = false;
+            StretchFull(keyPaper.rectTransform);
+            AddInsetHairlineFrame(keyPaper.rectTransform, IndigoInk, 2.5f, 1f);
 
-            var keyE = CJKFontProvider.CreateText("KeyE", _interactDiamond, "E", 20f, DeepUltramarineInk, TextAlignmentOptions.Center);
+            var keyE = CJKFontProvider.CreateText("KeyE", _interactBadgeRt, "E", 17.5f, IndigoInk, TextAlignmentOptions.Center);
             keyE.fontStyle = FontStyles.Bold;
             StretchFull(keyE.rectTransform);
 
-            _interactPromptText = CJKFontProvider.CreateText("PromptLabel", iRt, "", 23f, OpenAirIvory, TextAlignmentOptions.Left, openAirOutline: true);
-            _interactPromptText.fontStyle = FontStyles.Bold;
+            _interactPromptText = CJKFontProvider.CreateText("PromptLabel", iRt, "", 21.5f, SubtitleIvory, TextAlignmentOptions.MidlineLeft, openAirOutline: true);
+            _interactPromptText.characterSpacing = 1.0f;
             _interactPromptText.rectTransform.anchorMin = new Vector2(0f, 0f);
             _interactPromptText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            _interactPromptText.rectTransform.offsetMin = new Vector2(48f, 0f);
+            _interactPromptText.rectTransform.offsetMin = new Vector2(44f, 0f);
             _interactPromptText.rectTransform.offsetMax = Vector2.zero;
 
             _interactPromptRoot.SetActive(false);
 
-            // Sluggish Hold-to-Act Geometric Progress Gauge (42C Beach Trigger & Chaplain Catharsis, NO dark box!)
+            // Minimalist Editorial Hold-Space Gauge (42C Beach Trigger & Chaplain Catharsis)
             _holdPromptRoot = new GameObject("HoldActionGauge");
             _holdPromptRoot.transform.SetParent(root, false);
             var hRt = _holdPromptRoot.AddComponent<RectTransform>();
             hRt.anchorMin = hRt.anchorMax = new Vector2(0.5f, 0.28f);
             hRt.pivot = new Vector2(0.5f, 0.5f);
-            hRt.sizeDelta = new Vector2(480f, 76f);
+            hRt.sizeDelta = new Vector2(520f, 70f);
 
-            _holdLabelText = CJKFontProvider.CreateText("HoldLabel", hRt, "[长按 空格键]", 24f, Palette.SunGold, TextAlignmentOptions.Center, graphicOutline: true);
+            _holdLabelText = CJKFontProvider.CreateText("HoldLabel", hRt, "[长按 空格键]", 22f, SubtitleIvory, TextAlignmentOptions.Center, graphicOutline: true);
             _holdLabelText.fontStyle = FontStyles.Bold;
-            _holdLabelText.rectTransform.anchorMin = new Vector2(0f, 0.45f);
+            _holdLabelText.characterSpacing = 1.5f;
+            _holdLabelText.rectTransform.anchorMin = new Vector2(0f, 0.42f);
             _holdLabelText.rectTransform.anchorMax = new Vector2(1f, 1f);
             _holdLabelText.rectTransform.offsetMin = _holdLabelText.rectTransform.offsetMax = Vector2.zero;
 
-            var barOutline = CJKFontProvider.CreatePanel("HoldBarTrack", hRt, new Color(1f, 0.99f, 0.96f, 0.30f));
-            barOutline.raycastTarget = false;
-            barOutline.rectTransform.anchorMin = new Vector2(0.10f, 0.14f);
-            barOutline.rectTransform.anchorMax = new Vector2(0.90f, 0.34f);
-            barOutline.rectTransform.offsetMin = barOutline.rectTransform.offsetMax = Vector2.zero;
+            var barTrack = CJKFontProvider.CreatePanel("HoldBarTrack", hRt, new Color(0.99f, 0.97f, 0.93f, 0.28f));
+            barTrack.raycastTarget = false;
+            barTrack.rectTransform.anchorMin = new Vector2(0.10f, 0.22f);
+            barTrack.rectTransform.anchorMax = new Vector2(0.90f, 0.28f);
+            barTrack.rectTransform.offsetMin = barTrack.rectTransform.offsetMax = Vector2.zero;
 
-            // Crisp top & bottom ivory hairlines
-            var topBorder = CJKFontProvider.CreatePanel("TopBorder", barOutline.transform, OpenAirIvory);
-            topBorder.raycastTarget = false;
-            topBorder.rectTransform.anchorMin = new Vector2(0f, 1f);
-            topBorder.rectTransform.anchorMax = new Vector2(1f, 1f);
-            topBorder.rectTransform.sizeDelta = new Vector2(0f, 2f);
-
-            var botBorder = CJKFontProvider.CreatePanel("BotBorder", barOutline.transform, OpenAirIvory);
-            botBorder.raycastTarget = false;
-            botBorder.rectTransform.anchorMin = new Vector2(0f, 0f);
-            botBorder.rectTransform.anchorMax = new Vector2(1f, 0f);
-            botBorder.rectTransform.sizeDelta = new Vector2(0f, 2f);
-
-            _holdFillImg = CJKFontProvider.CreatePanel("HoldFill", barOutline.transform, Palette.SunGold);
+            _holdFillImg = CJKFontProvider.CreatePanel("HoldFill", barTrack.transform, AntiqueGold);
             _holdFillImg.raycastTarget = false;
             _holdFillImg.rectTransform.anchorMin = new Vector2(0f, 0f);
             _holdFillImg.rectTransform.anchorMax = new Vector2(0f, 1f);
-            _holdFillImg.rectTransform.offsetMin = new Vector2(2f, 2f);
-            _holdFillImg.rectTransform.offsetMax = new Vector2(-2f, -2f);
+            _holdFillImg.rectTransform.offsetMin = _holdFillImg.rectTransform.offsetMax = Vector2.zero;
 
-            var leftCap = CJKFontProvider.CreateShape("HoldCapL", barOutline.transform, CJKFontProvider.GetDiamondSprite(), OpenAirIvory);
-            _holdLeftCap = leftCap.rectTransform;
-            _holdLeftCap.anchorMin = _holdLeftCap.anchorMax = new Vector2(0f, 0.5f);
-            _holdLeftCap.sizeDelta = new Vector2(16f, 16f);
+            var leftCap = CJKFontProvider.CreateShape("HoldCapL", barTrack.transform, CJKFontProvider.GetDiamondSprite(), SubtitleIvory);
+            leftCap.rectTransform.anchorMin = leftCap.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            leftCap.rectTransform.sizeDelta = new Vector2(10f, 10f);
 
-            var rightCap = CJKFontProvider.CreateShape("HoldCapR", barOutline.transform, CJKFontProvider.GetDiamondSprite(), OpenAirIvory);
-            _holdRightCap = rightCap.rectTransform;
-            _holdRightCap.anchorMin = _holdRightCap.anchorMax = new Vector2(1f, 0.5f);
-            _holdRightCap.sizeDelta = new Vector2(16f, 16f);
+            var rightCap = CJKFontProvider.CreateShape("HoldCapR", barTrack.transform, CJKFontProvider.GetDiamondSprite(), SubtitleIvory);
+            rightCap.rectTransform.anchorMin = rightCap.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            rightCap.rectTransform.sizeDelta = new Vector2(10f, 10f);
 
             _holdPromptRoot.SetActive(false);
         }
 
         // =====================================================================
-        // 3. PERSONA 5 ANIMATED DIAGONAL DAY / TEMPERATURE TRANSITION BANNER
+        // 3. FRENCH LITERARY CHAPTER SLIP — DAY / TEMPERATURE TRANSITION BANNER
         // =====================================================================
 
         private void BuildDayTransitionBanner(Transform root)
         {
-            _dayTransitionRoot = new GameObject("P5DayTransitionBanner");
+            _dayTransitionRoot = new GameObject("EditorialDayTransition");
             _dayTransitionRoot.transform.SetParent(root, false);
             var dtRt = _dayTransitionRoot.AddComponent<RectTransform>();
             StretchFull(dtRt);
@@ -935,53 +1604,58 @@ namespace Outstander.UI
             _dayTransGroup.blocksRaycasts = false;
             _dayTransGroup.alpha = 0f;
 
-            var ribbonGo = new GameObject("SlantedRibbon");
-            ribbonGo.transform.SetParent(dtRt, false);
-            _dayTransRibbon = ribbonGo.AddComponent<RectTransform>();
-            _dayTransRibbon.anchorMin = _dayTransRibbon.anchorMax = new Vector2(0.5f, 0.68f);
-            _dayTransRibbon.pivot = new Vector2(0.5f, 0.5f);
-            _dayTransRibbon.sizeDelta = new Vector2(920f, 128f);
-            _dayTransRibbon.localEulerAngles = new Vector3(0f, 0f, -3.2f);
+            var slipGo = new GameObject("ChapterSlip");
+            slipGo.transform.SetParent(dtRt, false);
+            _dayTransSlip = slipGo.AddComponent<RectTransform>();
+            _dayTransSlip.anchorMin = _dayTransSlip.anchorMax = new Vector2(0.5f, 0.72f);
+            _dayTransSlip.pivot = new Vector2(0.5f, 0.5f);
+            _dayTransSlip.sizeDelta = new Vector2(820f, 112f);
 
-            // Cobalt offset accent slab
-            var backBand = CJKFontProvider.CreatePanel("CobaltBackBand", _dayTransRibbon, Palette.CobaltSky);
-            backBand.raycastTarget = false;
-            backBand.rectTransform.anchorMin = Vector2.zero;
-            backBand.rectTransform.anchorMax = Vector2.one;
-            backBand.rectTransform.offsetMin = new Vector2(12f, -12f);
-            backBand.rectTransform.offsetMax = new Vector2(12f, -12f);
+            CJKFontProvider.CreateSoftShadow("SlipShadow", _dayTransSlip, SoftShadowDeep, new Vector2(18f, 18f), new Vector2(0f, -10f));
 
-            // Vibrant SunGold main diagonal banner
-            var frontBand = CJKFontProvider.CreatePanel("SunGoldFrontBand", _dayTransRibbon, Palette.SunGold);
-            frontBand.raycastTarget = false;
-            StretchFull(frontBand.rectTransform);
+            var paper = CJKFontProvider.CreatePaperPanel("SlipPaper", _dayTransSlip, PaperIvory);
+            paper.raycastTarget = false;
+            StretchFull(paper.rectTransform);
+            AddInsetHairlineFrame(paper.rectTransform, IndigoHairline, 6f, 1f);
 
-            // Crisp ivory diagonal trim bar
-            var trim = CJKFontProvider.CreatePanel("IvoryTrim", frontBand.transform, OpenAirIvory);
-            trim.raycastTarget = false;
-            trim.rectTransform.anchorMin = new Vector2(0f, 0.90f);
-            trim.rectTransform.anchorMax = new Vector2(1f, 0.96f);
-            trim.rectTransform.offsetMin = trim.rectTransform.offsetMax = Vector2.zero;
+            // Top & bottom thin antique gold editorial rules
+            var topGold = CJKFontProvider.CreatePanel("SlipTopRule", paper.transform, AntiqueGold);
+            topGold.raycastTarget = false;
+            topGold.rectTransform.anchorMin = new Vector2(0.03f, 0.92f);
+            topGold.rectTransform.anchorMax = new Vector2(0.97f, 0.935f);
+            topGold.rectTransform.offsetMin = topGold.rectTransform.offsetMax = Vector2.zero;
 
-            _dayTransHeaderText = CJKFontProvider.CreateText("DayTransHeader", frontBand.transform, "六月第 3 日 · 周六", 42f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            var leftAccent = CJKFontProvider.CreatePanel("SlipLeftFoil", paper.transform, TerracottaFoil);
+            leftAccent.raycastTarget = false;
+            leftAccent.rectTransform.anchorMin = new Vector2(0f, 0f);
+            leftAccent.rectTransform.anchorMax = new Vector2(0f, 1f);
+            leftAccent.rectTransform.pivot = new Vector2(0f, 0.5f);
+            leftAccent.rectTransform.sizeDelta = new Vector2(5f, 0f);
+
+            _dayTransHeaderText = CJKFontProvider.CreateText("DayTransHeader", paper.transform, "六月第 3 日 · 周六", 34f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             _dayTransHeaderText.fontStyle = FontStyles.Bold;
-            _dayTransHeaderText.rectTransform.anchorMin = new Vector2(0.05f, 0.36f);
-            _dayTransHeaderText.rectTransform.anchorMax = new Vector2(0.72f, 0.88f);
+            _dayTransHeaderText.characterSpacing = 2.4f;
+            _dayTransHeaderText.rectTransform.anchorMin = new Vector2(0.05f, 0.42f);
+            _dayTransHeaderText.rectTransform.anchorMax = new Vector2(0.77f, 0.88f);
             _dayTransHeaderText.rectTransform.offsetMin = _dayTransHeaderText.rectTransform.offsetMax = Vector2.zero;
 
-            _dayTransSublineText = CJKFontProvider.CreateText("DayTransSubline", frontBand.transform, "", 22f, new Color(0.09f, 0.16f, 0.36f, 0.92f), TextAlignmentOptions.Left);
-            _dayTransSublineText.rectTransform.anchorMin = new Vector2(0.05f, 0.08f);
-            _dayTransSublineText.rectTransform.anchorMax = new Vector2(0.74f, 0.38f);
+            _dayTransSublineText = CJKFontProvider.CreateText("DayTransSubline", paper.transform, "", 19.5f, IndigoInkSoft, TextAlignmentOptions.MidlineLeft);
+            _dayTransSublineText.characterSpacing = 1.0f;
+            _dayTransSublineText.rectTransform.anchorMin = new Vector2(0.05f, 0.12f);
+            _dayTransSublineText.rectTransform.anchorMax = new Vector2(0.77f, 0.42f);
             _dayTransSublineText.rectTransform.offsetMin = _dayTransSublineText.rectTransform.offsetMax = Vector2.zero;
 
-            _dayTransTempBadge = CJKFontProvider.CreatePanel("DayTransTempBadge", frontBand.transform, Palette.CoralTerracotta);
-            _dayTransTempBadge.raycastTarget = false;
-            _dayTransTempBadge.rectTransform.anchorMin = new Vector2(0.76f, 0.14f);
-            _dayTransTempBadge.rectTransform.anchorMax = new Vector2(0.96f, 0.84f);
-            _dayTransTempBadge.rectTransform.offsetMin = _dayTransTempBadge.rectTransform.offsetMax = Vector2.zero;
-            _dayTransTempBadge.rectTransform.localEulerAngles = new Vector3(0f, 0f, 4.5f);
+            // Circular wax/enamel temperature seal on the right
+            _dayTransTempSeal = CJKFontProvider.CreateShape("DayTransTempSeal", paper.transform, CJKFontProvider.GetWaxSealSprite(), TerracottaFoil);
+            _dayTransTempSeal.rectTransform.anchorMin = _dayTransTempSeal.rectTransform.anchorMax = new Vector2(0.89f, 0.5f);
+            _dayTransTempSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            _dayTransTempSeal.rectTransform.sizeDelta = new Vector2(78f, 78f);
 
-            _dayTransTempText = CJKFontProvider.CreateText("DayTransTempText", _dayTransTempBadge.transform, "31°C", 38f, OpenAirIvory, TextAlignmentOptions.Center, graphicOutline: true);
+            var sealRing = CJKFontProvider.CreateShape("TempSealRing", _dayTransTempSeal.transform, CJKFontProvider.GetEditorialRingSprite(), PaperIvory);
+            sealRing.rectTransform.anchorMin = sealRing.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            sealRing.rectTransform.sizeDelta = new Vector2(66f, 66f);
+
+            _dayTransTempText = CJKFontProvider.CreateText("DayTransTempText", _dayTransTempSeal.transform, "31°C", 23f, PaperIvory, TextAlignmentOptions.Center);
             _dayTransTempText.fontStyle = FontStyles.Bold;
             StretchFull(_dayTransTempText.rectTransform);
 
@@ -989,36 +1663,45 @@ namespace Outstander.UI
         }
 
         // =====================================================================
-        // 4. PERSONA 5 STYLIZED INTERACTIVE ALGIERS DISTRICT EVENT MAP
+        // 4. 1942 FRENCH ARCHITECTURAL FOLDING ALGIERS STREET MAP (P5 LOGIC)
         // =====================================================================
 
         private void BuildAlgiersEventMapOverlay(Transform root)
         {
-            // Translucent vibrant Mediterranean Cobalt blueprint backdrop (ZERO opaque black!)
-            var bg = CJKFontProvider.CreatePanel("AlgiersDistrictMapOverlay", root, MapCobaltWash);
+            var bg = CJKFontProvider.CreatePanel("AlgiersDistrictMapOverlay", root, MapIndigoVeil);
             _calendarOverlay = bg.gameObject;
             StretchFull(bg.rectTransform);
 
-            // Architectural Map Board (Bright Warm Mediterranean Parchment)
-            _mapBoardBg = CJKFontProvider.CreatePanel("AlgiersMapBoard", bg.transform, WarmParchment);
+            // Soft deep floating drop shadow beneath the folded archival map
+            var boardHolder = new GameObject("ArchivalMapHolder");
+            boardHolder.transform.SetParent(bg.transform, false);
+            var holderRt = boardHolder.AddComponent<RectTransform>();
+            holderRt.anchorMin = new Vector2(0.055f, 0.065f);
+            holderRt.anchorMax = new Vector2(0.945f, 0.925f);
+            holderRt.offsetMin = holderRt.offsetMax = Vector2.zero;
+
+            CJKFontProvider.CreateSoftShadow("MapBoardShadow", holderRt, SoftShadowDeep, new Vector2(22f, 22f), new Vector2(0f, -12f));
+
+            // Archival 1942 Folding Cotton Map Board (with authentic fold creases!)
+            _mapBoardBg = CJKFontProvider.CreateShape("AlgiersMapBoard", holderRt, CJKFontProvider.GetArchivalMapPaperSprite(), PaperArchival);
+            _mapBoardBg.raycastTarget = true;
             var boardRt = _mapBoardBg.rectTransform;
-            boardRt.anchorMin = new Vector2(0.055f, 0.065f);
-            boardRt.anchorMax = new Vector2(0.945f, 0.925f);
-            boardRt.offsetMin = boardRt.offsetMax = Vector2.zero;
+            StretchFull(boardRt);
 
-            // Crisp Cobalt border frame around the parchment map board
-            AddBorderFrame(boardRt, Palette.CobaltSky, 4f);
+            // Double hairline cartographic border (outer indigo 1.5px + inner antique gold 1px)
+            AddBorderFrame(boardRt, new Color(0.094f, 0.137f, 0.235f, 0.55f), 1.5f);
+            AddInsetHairlineFrame(boardRt, new Color(0.788f, 0.573f, 0.180f, 0.45f), 8f, 1f);
 
-            // Stylized Architectural Algiers Waterfront Vector Map Graphics
+            // Refined 1942 Algiers Architectural Cartography Artwork
             BuildAlgiersVectorMapArtwork(boardRt);
 
-            // Interactive Pulsing Pins Layer (sits right on top of the Algiers map!)
+            // Interactive Brass-Ringed Enamel Pins Layer
             var pinsGo = new GameObject("DistrictEventPins");
             pinsGo.transform.SetParent(boardRt, false);
             _calPinsRoot = pinsGo.AddComponent<RectTransform>();
             StretchFull(_calPinsRoot);
 
-            // Prison Collapse Bars Overlay (stark translucent cobalt + diagonal crimson/white iron bars)
+            // Prison Collapse Bars Overlay (stark architectural Prussian blueprint + crimson/iron bars)
             var barsGo = new GameObject("PrisonCollapseOverlay");
             barsGo.transform.SetParent(boardRt, false);
             _prisonBarsOverlay = barsGo;
@@ -1027,103 +1710,122 @@ namespace Outstander.UI
             for (int i = 0; i < 8; i++)
             {
                 float x = 0.06f + i * 0.125f;
-                var bar = CJKFontProvider.CreatePanel($"PrisonBar_{i}", barsRt, i % 2 == 0 ? new Color(0.86f, 0.10f, 0.15f, 0.34f) : new Color(0.92f, 0.95f, 1f, 0.22f));
+                var bar = CJKFontProvider.CreatePanel($"PrisonBar_{i}", barsRt, i % 2 == 0 ? new Color(0.66f, 0.11f, 0.13f, 0.34f) : new Color(0.94f, 0.92f, 0.88f, 0.18f));
                 bar.raycastTarget = false;
-                bar.rectTransform.anchorMin = new Vector2(x, -0.05f);
-                bar.rectTransform.anchorMax = new Vector2(x + 0.016f, 1.05f);
+                bar.rectTransform.anchorMin = new Vector2(x, -0.02f);
+                bar.rectTransform.anchorMax = new Vector2(x + 0.011f, 1.02f);
                 bar.rectTransform.offsetMin = bar.rectTransform.offsetMax = Vector2.zero;
-                bar.rectTransform.localEulerAngles = new Vector3(0f, 0f, -6f);
             }
             _prisonBarsOverlay.SetActive(false);
 
-            // --- BOLD ANGLED PERSONA 5 TOP-LEFT HEADER RIBBON (Date + Mercury Thermometer + Pips) ---
-            var headerAnchor = new GameObject("P5MapHeader");
+            // --- TOP-LEFT ARCHIVAL FOLIO HEADER (DATE + MERCURY CAPILLARY + ACTION PIPS) ---
+            var headerAnchor = new GameObject("EditorialMapHeader");
             headerAnchor.transform.SetParent(bg.transform, false);
             var hRt = headerAnchor.AddComponent<RectTransform>();
-            hRt.anchorMin = new Vector2(0.035f, 0.84f);
-            hRt.anchorMax = new Vector2(0.62f, 0.97f);
+            hRt.anchorMin = new Vector2(0.042f, 0.855f);
+            hRt.anchorMax = new Vector2(0.60f, 0.965f);
             hRt.offsetMin = hRt.offsetMax = Vector2.zero;
-            hRt.localEulerAngles = new Vector3(0f, 0f, -2.0f);
 
-            var hdrShadow = CJKFontProvider.CreatePanel("MapHeaderShadow", hRt, Palette.CobaltSky);
-            hdrShadow.raycastTarget = false;
-            hdrShadow.rectTransform.anchorMin = Vector2.zero;
-            hdrShadow.rectTransform.anchorMax = Vector2.one;
-            hdrShadow.rectTransform.offsetMin = new Vector2(9f, -9f);
-            hdrShadow.rectTransform.offsetMax = new Vector2(9f, -9f);
+            CJKFontProvider.CreateSoftShadow("MapHeaderShadow", hRt, SoftShadowDeep, new Vector2(14f, 14f), new Vector2(4f, -7f));
 
-            var hdrGold = CJKFontProvider.CreatePanel("MapHeaderGold", hRt, Palette.SunGold);
-            hdrGold.raycastTarget = false;
-            StretchFull(hdrGold.rectTransform);
+            var hdrPaper = CJKFontProvider.CreatePaperPanel("MapHeaderPaper", hRt, PaperIvory);
+            hdrPaper.raycastTarget = false;
+            StretchFull(hdrPaper.rectTransform);
+            AddInsetHairlineFrame(hdrPaper.rectTransform, IndigoHairline, 5f, 1f);
 
-            _calDayHeader = CJKFontProvider.CreateText("MapDayHeader", hdrGold.transform, "六月第 3 日 · 周六", 36f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            var hdrSpine = CJKFontProvider.CreatePanel("MapHeaderSpine", hdrPaper.transform, TerracottaFoil);
+            hdrSpine.raycastTarget = false;
+            hdrSpine.rectTransform.anchorMin = new Vector2(0f, 0f);
+            hdrSpine.rectTransform.anchorMax = new Vector2(0f, 1f);
+            hdrSpine.rectTransform.pivot = new Vector2(0f, 0.5f);
+            hdrSpine.rectTransform.sizeDelta = new Vector2(5f, 0f);
+
+            _calDayHeader = CJKFontProvider.CreateText("MapDayHeader", hdrPaper.transform, "六月第 3 日 · 周六", 31f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             _calDayHeader.fontStyle = FontStyles.Bold;
-            _calDayHeader.rectTransform.anchorMin = new Vector2(0.03f, 0.42f);
-            _calDayHeader.rectTransform.anchorMax = new Vector2(0.56f, 0.94f);
+            _calDayHeader.characterSpacing = 1.8f;
+            _calDayHeader.rectTransform.anchorMin = new Vector2(0.032f, 0.44f);
+            _calDayHeader.rectTransform.anchorMax = new Vector2(0.56f, 0.92f);
             _calDayHeader.rectTransform.offsetMin = _calDayHeader.rectTransform.offsetMax = Vector2.zero;
 
-            // Action slot pips row inside bottom-left of P5 header
-            _calSlotsText = CJKFontProvider.CreateText("MapSlotsText", hdrGold.transform, "今日剩余行动：", 21f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            _calSlotsText = CJKFontProvider.CreateText("MapSlotsText", hdrPaper.transform, "今日行动", 17.5f, IndigoInkSoft, TextAlignmentOptions.MidlineLeft);
             _calSlotsText.fontStyle = FontStyles.Bold;
-            _calSlotsText.rectTransform.anchorMin = new Vector2(0.03f, 0.08f);
-            _calSlotsText.rectTransform.anchorMax = new Vector2(0.32f, 0.42f);
+            _calSlotsText.characterSpacing = 1.5f;
+            _calSlotsText.rectTransform.anchorMin = new Vector2(0.032f, 0.08f);
+            _calSlotsText.rectTransform.anchorMax = new Vector2(0.24f, 0.42f);
             _calSlotsText.rectTransform.offsetMin = _calSlotsText.rectTransform.offsetMax = Vector2.zero;
 
             for (int i = 0; i < 3; i++)
             {
-                var pip = CJKFontProvider.CreateShape($"MapPip_{i}", hdrGold.transform, CJKFontProvider.GetCircleSprite(), DeepUltramarineInk);
-                pip.rectTransform.anchorMin = new Vector2(0.165f, 0.25f);
-                pip.rectTransform.anchorMax = new Vector2(0.165f, 0.25f);
-                pip.rectTransform.anchoredPosition = new Vector2(i * 26f, 0f);
-                pip.rectTransform.sizeDelta = new Vector2(16f, 16f);
+                var pip = CJKFontProvider.CreateShape($"MapPip_{i}", hdrPaper.transform, CJKFontProvider.GetCircleSprite(), IndigoInk);
+                pip.rectTransform.anchorMin = new Vector2(0.155f, 0.25f);
+                pip.rectTransform.anchorMax = new Vector2(0.155f, 0.25f);
+                pip.rectTransform.anchoredPosition = new Vector2(i * 22f, 0f);
+                pip.rectTransform.sizeDelta = new Vector2(13f, 13f);
                 _calSlotPips.Add(pip);
             }
 
-            // Dynamic Temperature Stamp + Visual Mercury Thermometer Bar
-            _calTempBadgeBg = CJKFontProvider.CreatePanel("MapTempBadge", hdrGold.transform, Palette.CoralTerracotta);
-            _calTempBadgeBg.raycastTarget = false;
-            _calTempBadgeBg.rectTransform.anchorMin = new Vector2(0.57f, 0.14f);
-            _calTempBadgeBg.rectTransform.anchorMax = new Vector2(0.97f, 0.88f);
-            _calTempBadgeBg.rectTransform.offsetMin = _calTempBadgeBg.rectTransform.offsetMax = Vector2.zero;
+            // Vertical divider before mercury weather block
+            var hdrDiv = CJKFontProvider.CreatePanel("HdrDiv", hdrPaper.transform, IndigoHairline);
+            hdrDiv.raycastTarget = false;
+            hdrDiv.rectTransform.anchorMin = new Vector2(0.565f, 0.16f);
+            hdrDiv.rectTransform.anchorMax = new Vector2(0.565f, 0.84f);
+            hdrDiv.rectTransform.sizeDelta = new Vector2(1f, 0f);
 
-            _calTempBadge = CJKFontProvider.CreateText("MapTempText", _calTempBadgeBg.transform, "31°C · 阿尔及尔盛夏", 25f, OpenAirIvory, TextAlignmentOptions.Left, openAirOutline: true);
+            // Weather & Capillary Thermometer Block
+            var tempBlock = new GameObject("MapWeatherBlock");
+            tempBlock.transform.SetParent(hdrPaper.transform, false);
+            var tbRt = tempBlock.AddComponent<RectTransform>();
+            tbRt.anchorMin = new Vector2(0.585f, 0.12f);
+            tbRt.anchorMax = new Vector2(0.97f, 0.88f);
+            tbRt.offsetMin = tbRt.offsetMax = Vector2.zero;
+
+            _calTempSealBg = CJKFontProvider.CreateShape("MapTempDot", tbRt, CJKFontProvider.GetCircleSprite(), TerracottaFoil);
+            _calTempSealBg.rectTransform.anchorMin = _calTempSealBg.rectTransform.anchorMax = new Vector2(0.04f, 0.70f);
+            _calTempSealBg.rectTransform.sizeDelta = new Vector2(12f, 12f);
+
+            _calTempBadge = CJKFontProvider.CreateText("MapTempText", tbRt, "31°C · 阿尔及尔盛夏", 20.5f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             _calTempBadge.fontStyle = FontStyles.Bold;
-            _calTempBadge.rectTransform.anchorMin = new Vector2(0.06f, 0.44f);
-            _calTempBadge.rectTransform.anchorMax = new Vector2(0.95f, 0.94f);
+            _calTempBadge.characterSpacing = 1.0f;
+            _calTempBadge.rectTransform.anchorMin = new Vector2(0.10f, 0.44f);
+            _calTempBadge.rectTransform.anchorMax = new Vector2(0.98f, 0.94f);
             _calTempBadge.rectTransform.offsetMin = _calTempBadge.rectTransform.offsetMax = Vector2.zero;
 
-            // Thermometer glass tube + mercury bulb + glowing mercury fill
-            var thermTrack = CJKFontProvider.CreatePanel("MercuryTrack", _calTempBadgeBg.transform, new Color(1f, 0.98f, 0.94f, 0.35f));
+            var thermTrack = CJKFontProvider.CreatePanel("MercuryTrack", tbRt, new Color(0.094f, 0.137f, 0.235f, 0.14f));
             thermTrack.raycastTarget = false;
-            thermTrack.rectTransform.anchorMin = new Vector2(0.10f, 0.18f);
-            thermTrack.rectTransform.anchorMax = new Vector2(0.94f, 0.36f);
+            thermTrack.rectTransform.anchorMin = new Vector2(0.10f, 0.20f);
+            thermTrack.rectTransform.anchorMax = new Vector2(0.95f, 0.30f);
             thermTrack.rectTransform.offsetMin = thermTrack.rectTransform.offsetMax = Vector2.zero;
 
-            _calMercuryFill = CJKFontProvider.CreatePanel("MercuryFill", thermTrack.transform, Palette.SunGold);
+            _calMercuryFill = CJKFontProvider.CreatePanel("MercuryFill", thermTrack.transform, TerracottaFoil);
             _calMercuryFill.raycastTarget = false;
             _calMercuryFill.rectTransform.anchorMin = new Vector2(0f, 0f);
             _calMercuryFill.rectTransform.anchorMax = new Vector2(0.4f, 1f);
             _calMercuryFill.rectTransform.offsetMin = _calMercuryFill.rectTransform.offsetMax = Vector2.zero;
 
-            var thermBulb = CJKFontProvider.CreateShape("MercuryBulb", _calTempBadgeBg.transform, CJKFontProvider.GetCircleSprite(), OpenAirIvory);
-            thermBulb.rectTransform.anchorMin = new Vector2(0.08f, 0.27f);
-            thermBulb.rectTransform.anchorMax = new Vector2(0.08f, 0.27f);
-            thermBulb.rectTransform.sizeDelta = new Vector2(18f, 18f);
+            var thermBulb = CJKFontProvider.CreateShape("MercuryBulb", tbRt, CJKFontProvider.GetCircleSprite(), TerracottaFoil);
+            thermBulb.rectTransform.anchorMin = thermBulb.rectTransform.anchorMax = new Vector2(0.075f, 0.25f);
+            thermBulb.rectTransform.sizeDelta = new Vector2(14f, 14f);
 
-            // --- TOP-RIGHT ANGLED CLOSE / RETURN TO STREET BUTTON ---
-            var closeBtnImg = CJKFontProvider.CreatePanel("CloseMapBtn", bg.transform, Palette.CobaltSky);
-            _closeMapBtnObj = closeBtnImg.gameObject;
-            closeBtnImg.rectTransform.anchorMin = new Vector2(0.76f, 0.885f);
-            closeBtnImg.rectTransform.anchorMax = new Vector2(0.955f, 0.955f);
-            closeBtnImg.rectTransform.offsetMin = closeBtnImg.rectTransform.offsetMax = Vector2.zero;
-            closeBtnImg.rectTransform.localEulerAngles = new Vector3(0f, 0f, 1.8f);
-            AddBorderFrame(closeBtnImg.rectTransform, Palette.SunGold, 3f);
+            // --- TOP-RIGHT EDITORIAL CLOSE / RETURN TO STREET BUTTON ---
+            var closeWrap = new GameObject("CloseMapWrap");
+            closeWrap.transform.SetParent(bg.transform, false);
+            var cwRt = closeWrap.AddComponent<RectTransform>();
+            cwRt.anchorMin = new Vector2(0.765f, 0.888f);
+            cwRt.anchorMax = new Vector2(0.952f, 0.952f);
+            cwRt.offsetMin = cwRt.offsetMax = Vector2.zero;
+            _closeMapBtnObj = closeWrap;
+
+            CJKFontProvider.CreateSoftShadow("CloseMapShadow", cwRt, SoftShadowDeep, new Vector2(10f, 10f), new Vector2(3f, -5f));
+            var closeBtnImg = CJKFontProvider.CreatePaperPanel("CloseMapBtn", cwRt, PaperIvory);
+            StretchFull(closeBtnImg.rectTransform);
+            AddInsetHairlineFrame(closeBtnImg.rectTransform, IndigoInk, 3.5f, 1f);
 
             var closeBtn = closeBtnImg.gameObject.AddComponent<Button>();
             closeBtn.targetGraphic = closeBtnImg;
             var closeColors = closeBtn.colors;
-            closeColors.highlightedColor = Palette.CoralTerracotta;
-            closeColors.pressedColor = Palette.SunGold;
+            closeColors.normalColor = PaperIvory;
+            closeColors.highlightedColor = Palette.Hex("#EFE3C8");
+            closeColors.pressedColor = Palette.Hex("#E3D2AE");
             closeBtn.colors = closeColors;
             closeBtn.onClick.AddListener(() =>
             {
@@ -1133,53 +1835,62 @@ namespace Outstander.UI
                 cb?.Invoke();
             });
 
-            var closeLbl = CJKFontProvider.CreateText("CloseMapLabel", closeBtnImg.transform, "[M]/[Tab] 回到街道自由行走", 22f, OpenAirIvory, TextAlignmentOptions.Center, openAirOutline: true);
+            var closeLbl = CJKFontProvider.CreateText("CloseMapLabel", closeBtnImg.transform, "[M]/[Tab]  回到街道行走", 19.5f, IndigoInk, TextAlignmentOptions.Center);
             closeLbl.fontStyle = FontStyles.Bold;
+            closeLbl.characterSpacing = 1.2f;
             StretchFull(closeLbl.rectTransform);
 
-            // --- BOTTOM-RIGHT SLANTED BRIGHT IVORY P5 EVENT PREVIEW CARD ---
-            var previewShadow = CJKFontProvider.CreatePanel("PreviewCardShadow", bg.transform, Palette.CobaltSky);
-            previewShadow.raycastTarget = false;
-            previewShadow.rectTransform.anchorMin = new Vector2(0.615f, 0.045f);
-            previewShadow.rectTransform.anchorMax = new Vector2(0.965f, 0.295f);
-            previewShadow.rectTransform.offsetMin = new Vector2(8f, -8f);
-            previewShadow.rectTransform.offsetMax = new Vector2(8f, -8f);
-            previewShadow.rectTransform.localEulerAngles = new Vector3(0f, 0f, 1.3f);
+            // --- BOTTOM-RIGHT ARCHIVAL COTTON-PAPER EVENT PREVIEW CARD ---
+            var prevHolder = new GameObject("EventPreviewHolder");
+            prevHolder.transform.SetParent(bg.transform, false);
+            var phRt = prevHolder.AddComponent<RectTransform>();
+            phRt.anchorMin = new Vector2(0.615f, 0.048f);
+            phRt.anchorMax = new Vector2(0.958f, 0.292f);
+            phRt.offsetMin = phRt.offsetMax = Vector2.zero;
 
-            var previewCard = CJKFontProvider.CreatePanel("EventPreviewCard", bg.transform, ParchmentCard);
-            previewCard.rectTransform.anchorMin = new Vector2(0.615f, 0.045f);
-            previewCard.rectTransform.anchorMax = new Vector2(0.965f, 0.295f);
-            previewCard.rectTransform.offsetMin = previewCard.rectTransform.offsetMax = Vector2.zero;
-            previewCard.rectTransform.localEulerAngles = new Vector3(0f, 0f, 1.3f);
-            AddBorderFrame(previewCard.rectTransform, Palette.CobaltSky, 2.5f);
+            CJKFontProvider.CreateSoftShadow("PreviewCardShadow", phRt, SoftShadowDeep, new Vector2(16f, 16f), new Vector2(4f, -8f));
 
-            _previewAccentBar = CJKFontProvider.CreatePanel("PreviewAccentStripe", previewCard.transform, Palette.CoralTerracotta);
+            var previewCard = CJKFontProvider.CreatePaperPanel("EventPreviewCard", phRt, PaperIvory);
+            StretchFull(previewCard.rectTransform);
+            AddInsetHairlineFrame(previewCard.rectTransform, IndigoHairline, 6f, 1f);
+
+            _previewAccentBar = CJKFontProvider.CreatePanel("PreviewAccentStripe", previewCard.transform, TerracottaFoil);
             _previewAccentBar.raycastTarget = false;
             _previewAccentBar.rectTransform.anchorMin = new Vector2(0f, 0f);
-            _previewAccentBar.rectTransform.anchorMax = new Vector2(0.022f, 1f);
-            _previewAccentBar.rectTransform.offsetMin = _previewAccentBar.rectTransform.offsetMax = Vector2.zero;
+            _previewAccentBar.rectTransform.anchorMax = new Vector2(0f, 1f);
+            _previewAccentBar.rectTransform.pivot = new Vector2(0f, 0.5f);
+            _previewAccentBar.rectTransform.sizeDelta = new Vector2(5f, 0f);
 
-            _previewTitleText = CJKFontProvider.CreateText("PreviewTitle", previewCard.transform, "阿尔及尔滨海街区地图", 25f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            _previewTitleText = CJKFontProvider.CreateText("PreviewTitle", previewCard.transform, "阿尔及尔滨海街区地图", 23f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             _previewTitleText.fontStyle = FontStyles.Bold;
-            _previewTitleText.rectTransform.anchorMin = new Vector2(0.055f, 0.72f);
-            _previewTitleText.rectTransform.anchorMax = new Vector2(0.96f, 0.94f);
+            _previewTitleText.characterSpacing = 1.2f;
+            _previewTitleText.rectTransform.anchorMin = new Vector2(0.05f, 0.72f);
+            _previewTitleText.rectTransform.anchorMax = new Vector2(0.95f, 0.93f);
             _previewTitleText.rectTransform.offsetMin = _previewTitleText.rectTransform.offsetMax = Vector2.zero;
 
-            _previewNpcText = CJKFontProvider.CreateText("PreviewNpc", previewCard.transform, "悬停或点击地标查看事件", 19f, Palette.CoralTerracotta, TextAlignmentOptions.Left);
+            _previewNpcText = CJKFontProvider.CreateText("PreviewNpc", previewCard.transform, "悬停或点击地标查看事件", 17.5f, TerracottaFoil, TextAlignmentOptions.MidlineLeft);
             _previewNpcText.fontStyle = FontStyles.Bold;
-            _previewNpcText.rectTransform.anchorMin = new Vector2(0.055f, 0.56f);
-            _previewNpcText.rectTransform.anchorMax = new Vector2(0.96f, 0.72f);
+            _previewNpcText.characterSpacing = 1.0f;
+            _previewNpcText.rectTransform.anchorMin = new Vector2(0.05f, 0.56f);
+            _previewNpcText.rectTransform.anchorMax = new Vector2(0.95f, 0.71f);
             _previewNpcText.rectTransform.offsetMin = _previewNpcText.rectTransform.offsetMax = Vector2.zero;
 
-            _previewSummaryText = CJKFontProvider.CreateText("PreviewSummary", previewCard.transform, "在地图上查看阿尔及尔今日可触发的人物与事件，点击标记后走近交互。", 19f, new Color(0.14f, 0.20f, 0.36f, 0.94f), TextAlignmentOptions.TopLeft);
-            _previewSummaryText.rectTransform.anchorMin = new Vector2(0.055f, 0.21f);
-            _previewSummaryText.rectTransform.anchorMax = new Vector2(0.96f, 0.55f);
+            var prevRule = CJKFontProvider.CreatePanel("PreviewRule", previewCard.transform, IndigoHairline);
+            prevRule.raycastTarget = false;
+            prevRule.rectTransform.anchorMin = new Vector2(0.05f, 0.545f);
+            prevRule.rectTransform.anchorMax = new Vector2(0.95f, 0.550f);
+            prevRule.rectTransform.offsetMin = prevRule.rectTransform.offsetMax = Vector2.zero;
+
+            _previewSummaryText = CJKFontProvider.CreateText("PreviewSummary", previewCard.transform, "在地图上查看阿尔及尔今日可触发的人物与事件，点击标记后走近交互。", 17.5f, IndigoInkSoft, TextAlignmentOptions.TopLeft);
+            _previewSummaryText.lineSpacing = 5f;
+            _previewSummaryText.rectTransform.anchorMin = new Vector2(0.05f, 0.21f);
+            _previewSummaryText.rectTransform.anchorMax = new Vector2(0.95f, 0.52f);
             _previewSummaryText.rectTransform.offsetMin = _previewSummaryText.rectTransform.offsetMax = Vector2.zero;
 
-            _previewActionHintText = CJKFontProvider.CreateText("PreviewHint", previewCard.transform, "→ 点击设为步行目标，回到街道走近按 [E] 交互", 18f, Palette.CobaltSky, TextAlignmentOptions.Left);
+            _previewActionHintText = CJKFontProvider.CreateText("PreviewHint", previewCard.transform, "→ 点击设为步行目标，回到街道走近按 [E] 交互", 16.5f, MediterraneanCobalt, TextAlignmentOptions.MidlineLeft);
             _previewActionHintText.fontStyle = FontStyles.Bold;
-            _previewActionHintText.rectTransform.anchorMin = new Vector2(0.055f, 0.04f);
-            _previewActionHintText.rectTransform.anchorMax = new Vector2(0.96f, 0.20f);
+            _previewActionHintText.rectTransform.anchorMin = new Vector2(0.05f, 0.05f);
+            _previewActionHintText.rectTransform.anchorMax = new Vector2(0.95f, 0.19f);
             _previewActionHintText.rectTransform.offsetMin = _previewActionHintText.rectTransform.offsetMax = Vector2.zero;
 
             _calendarOverlay.SetActive(false);
@@ -1193,108 +1904,124 @@ namespace Outstander.UI
             var artRt = artGo.AddComponent<RectTransform>();
             StretchFull(artRt);
 
-            // Subtle cobalt architectural drafting grid
-            Color gridCol = new Color(0.08f, 0.36f, 0.72f, 0.09f);
-            for (int gx = 1; gx < 10; gx++)
+            // Delicate 1942 French cartographer drafting grid (ultra-thin ink rules)
+            Color gridCol = new Color(0.094f, 0.137f, 0.235f, 0.065f);
+            for (int gx = 1; gx < 12; gx++)
             {
                 var vl = CJKFontProvider.CreatePanel($"GridV_{gx}", artRt, gridCol);
                 vl.raycastTarget = false;
-                float x = gx * 0.1f;
-                vl.rectTransform.anchorMin = new Vector2(x, 0f);
-                vl.rectTransform.anchorMax = new Vector2(x, 1f);
-                vl.rectTransform.sizeDelta = new Vector2(1.5f, 0f);
+                float x = gx / 12f;
+                vl.rectTransform.anchorMin = new Vector2(x, 0.02f);
+                vl.rectTransform.anchorMax = new Vector2(x, 0.98f);
+                vl.rectTransform.sizeDelta = new Vector2(1f, 0f);
             }
-            for (int gy = 1; gy < 6; gy++)
+            for (int gy = 1; gy < 7; gy++)
             {
                 var hl = CJKFontProvider.CreatePanel($"GridH_{gy}", artRt, gridCol);
                 hl.raycastTarget = false;
-                float y = gy * 0.16f;
-                hl.rectTransform.anchorMin = new Vector2(0f, y);
-                hl.rectTransform.anchorMax = new Vector2(1f, y);
-                hl.rectTransform.sizeDelta = new Vector2(0f, 1.5f);
+                float y = gy / 7f;
+                hl.rectTransform.anchorMin = new Vector2(0.02f, y);
+                hl.rectTransform.anchorMax = new Vector2(0.98f, y);
+                hl.rectTransform.sizeDelta = new Vector2(0f, 1f);
             }
 
-            // North Mediterranean Sea Bay (Turquoise + Cobalt deep band)
-            var seaDeep = CJKFontProvider.CreatePanel("SeaDeep", artRt, Palette.CobaltSky);
+            // Mediterranean Bay watercolor-print wash (muted archival cerulean + turquoise coastal band)
+            var seaDeep = CJKFontProvider.CreatePaperPanel("SeaDeep", artRt, Palette.Hex("#2B5C8F"));
             seaDeep.raycastTarget = false;
-            seaDeep.rectTransform.anchorMin = new Vector2(0f, 0.85f);
-            seaDeep.rectTransform.anchorMax = new Vector2(1f, 1f);
+            seaDeep.rectTransform.anchorMin = new Vector2(0.01f, 0.855f);
+            seaDeep.rectTransform.anchorMax = new Vector2(0.99f, 0.99f);
             seaDeep.rectTransform.offsetMin = seaDeep.rectTransform.offsetMax = Vector2.zero;
 
-            var seaShore = CJKFontProvider.CreatePanel("SeaTurquoise", artRt, Palette.TurquoiseSea);
+            var seaShore = CJKFontProvider.CreatePaperPanel("SeaTurquoise", artRt, Palette.Hex("#589BB4"));
             seaShore.raycastTarget = false;
-            seaShore.rectTransform.anchorMin = new Vector2(0f, 0.74f);
-            seaShore.rectTransform.anchorMax = new Vector2(1f, 0.86f);
+            seaShore.rectTransform.anchorMin = new Vector2(0.01f, 0.745f);
+            seaShore.rectTransform.anchorMax = new Vector2(0.99f, 0.862f);
             seaShore.rectTransform.offsetMin = seaShore.rectTransform.offsetMax = Vector2.zero;
 
-            // Stylized white wave accents + harbor pier
-            for (int w = 0; w < 4; w++)
+            // Fine engraved coastline ink rule
+            var shoreRule = CJKFontProvider.CreatePanel("ShorelineInk", artRt, new Color(0.094f, 0.137f, 0.235f, 0.45f));
+            shoreRule.raycastTarget = false;
+            shoreRule.rectTransform.anchorMin = new Vector2(0.01f, 0.743f);
+            shoreRule.rectTransform.anchorMax = new Vector2(0.99f, 0.746f);
+            shoreRule.rectTransform.offsetMin = shoreRule.rectTransform.offsetMax = Vector2.zero;
+
+            // Delicate engraved wave hatching
+            for (int w = 0; w < 5; w++)
             {
-                var wave = CJKFontProvider.CreatePanel($"Wave_{w}", artRt, new Color(1f, 1f, 1f, 0.55f));
+                var wave = CJKFontProvider.CreatePanel($"Wave_{w}", artRt, new Color(0.98f, 0.96f, 0.91f, 0.38f));
                 wave.raycastTarget = false;
-                float wx = 0.12f + w * 0.22f;
-                wave.rectTransform.anchorMin = new Vector2(wx, 0.79f + (w % 2) * 0.035f);
-                wave.rectTransform.anchorMax = new Vector2(wx + 0.11f, 0.797f + (w % 2) * 0.035f);
+                float wx = 0.08f + w * 0.19f;
+                wave.rectTransform.anchorMin = new Vector2(wx, 0.785f + (w % 2) * 0.032f);
+                wave.rectTransform.anchorMax = new Vector2(wx + 0.09f, 0.788f + (w % 2) * 0.032f);
                 wave.rectTransform.offsetMin = wave.rectTransform.offsetMax = Vector2.zero;
             }
 
-            var pier = CJKFontProvider.CreatePanel("HarborPier", artRt, Palette.WarmPlaster);
+            // Eastern Stone Harbor Jetty (cleanly attached to right shoreline away from Marie's pin)
+            var pier = CJKFontProvider.CreatePaperPanel("HarborPier", artRt, Palette.Hex("#E7DBBF"));
             pier.raycastTarget = false;
-            pier.rectTransform.anchorMin = new Vector2(0.17f, 0.71f);
-            pier.rectTransform.anchorMax = new Vector2(0.28f, 0.84f);
+            pier.rectTransform.anchorMin = new Vector2(0.84f, 0.744f);
+            pier.rectTransform.anchorMax = new Vector2(0.91f, 0.805f);
             pier.rectTransform.offsetMin = pier.rectTransform.offsetMax = Vector2.zero;
+            AddBorderFrame(pier.rectTransform, new Color(0.094f, 0.137f, 0.235f, 0.35f), 1f);
 
-            var seaLabel = CJKFontProvider.CreateText("SeaTitle", artRt, "地中海 · 阿尔及尔海湾与海滨浴场", 21f, OpenAirIvory, TextAlignmentOptions.Center, openAirOutline: true);
-            seaLabel.fontStyle = FontStyles.Bold;
-            seaLabel.rectTransform.anchorMin = new Vector2(0.32f, 0.77f);
-            seaLabel.rectTransform.anchorMax = new Vector2(0.72f, 0.85f);
+            var seaLabel = CJKFontProvider.CreateText("SeaTitle", artRt, "MEDITERRANEE  ·  地中海阿尔及尔湾", 18.5f, PaperIvory, TextAlignmentOptions.Center);
+            seaLabel.characterSpacing = 3.2f;
+            seaLabel.rectTransform.anchorMin = new Vector2(0.28f, 0.775f);
+            seaLabel.rectTransform.anchorMax = new Vector2(0.76f, 0.85f);
             seaLabel.rectTransform.offsetMin = seaLabel.rectTransform.offsetMax = Vector2.zero;
 
-            // Sunlit Coastal Boulevard & Parallel Tramway Tracks
-            var mainRoad = CJKFontProvider.CreatePanel("MainBoulevard", artRt, new Color(0.95f, 0.82f, 0.58f, 0.92f));
+            // Coastal Boulevard & Fine Cartographic Tramway Rails
+            var mainRoad = CJKFontProvider.CreatePanel("MainBoulevard", artRt, new Color(0.89f, 0.82f, 0.67f, 0.75f));
             mainRoad.raycastTarget = false;
-            mainRoad.rectTransform.anchorMin = new Vector2(0.02f, 0.44f);
-            mainRoad.rectTransform.anchorMax = new Vector2(0.98f, 0.55f);
+            mainRoad.rectTransform.anchorMin = new Vector2(0.02f, 0.445f);
+            mainRoad.rectTransform.anchorMax = new Vector2(0.98f, 0.545f);
             mainRoad.rectTransform.offsetMin = mainRoad.rectTransform.offsetMax = Vector2.zero;
 
-            var tramTrack1 = CJKFontProvider.CreatePanel("TramTrack1", artRt, new Color(0.08f, 0.40f, 0.75f, 0.65f));
+            var tramTrack1 = CJKFontProvider.CreatePanel("TramTrack1", artRt, new Color(0.12f, 0.30f, 0.55f, 0.48f));
             tramTrack1.raycastTarget = false;
-            tramTrack1.rectTransform.anchorMin = new Vector2(0.02f, 0.486f);
-            tramTrack1.rectTransform.anchorMax = new Vector2(0.98f, 0.493f);
+            tramTrack1.rectTransform.anchorMin = new Vector2(0.02f, 0.488f);
+            tramTrack1.rectTransform.anchorMax = new Vector2(0.98f, 0.491f);
             tramTrack1.rectTransform.offsetMin = tramTrack1.rectTransform.offsetMax = Vector2.zero;
 
-            var tramTrack2 = CJKFontProvider.CreatePanel("TramTrack2", artRt, new Color(0.93f, 0.36f, 0.21f, 0.70f));
+            var tramTrack2 = CJKFontProvider.CreatePanel("TramTrack2", artRt, new Color(0.78f, 0.29f, 0.17f, 0.55f));
             tramTrack2.raycastTarget = false;
-            tramTrack2.rectTransform.anchorMin = new Vector2(0.02f, 0.506f);
-            tramTrack2.rectTransform.anchorMax = new Vector2(0.98f, 0.513f);
+            tramTrack2.rectTransform.anchorMin = new Vector2(0.02f, 0.504f);
+            tramTrack2.rectTransform.anchorMax = new Vector2(0.98f, 0.507f);
             tramTrack2.rectTransform.offsetMin = tramTrack2.rectTransform.offsetMax = Vector2.zero;
 
             // Cross streets
-            var crossL = CJKFontProvider.CreatePanel("CrossStreetL", artRt, new Color(0.95f, 0.84f, 0.64f, 0.85f));
+            var crossL = CJKFontProvider.CreatePanel("CrossStreetL", artRt, new Color(0.89f, 0.82f, 0.68f, 0.68f));
             crossL.raycastTarget = false;
-            crossL.rectTransform.anchorMin = new Vector2(0.28f, 0.12f);
-            crossL.rectTransform.anchorMax = new Vector2(0.34f, 0.74f);
+            crossL.rectTransform.anchorMin = new Vector2(0.285f, 0.11f);
+            crossL.rectTransform.anchorMax = new Vector2(0.335f, 0.743f);
             crossL.rectTransform.offsetMin = crossL.rectTransform.offsetMax = Vector2.zero;
 
-            var crossR = CJKFontProvider.CreatePanel("CrossStreetR", artRt, new Color(0.95f, 0.84f, 0.64f, 0.85f));
+            var crossR = CJKFontProvider.CreatePanel("CrossStreetR", artRt, new Color(0.89f, 0.82f, 0.68f, 0.68f));
             crossR.raycastTarget = false;
-            crossR.rectTransform.anchorMin = new Vector2(0.62f, 0.14f);
-            crossR.rectTransform.anchorMax = new Vector2(0.68f, 0.74f);
+            crossR.rectTransform.anchorMin = new Vector2(0.625f, 0.13f);
+            crossR.rectTransform.anchorMax = new Vector2(0.675f, 0.743f);
             crossR.rectTransform.offsetMin = crossR.rectTransform.offsetMax = Vector2.zero;
 
-            // Architectural Mediterranean District Blocks (flat vivid pop-art blocks!)
-            CreateMapBlock(artRt, "Block_Cinema", new Vector2(0.06f, 0.58f), new Vector2(0.25f, 0.70f), new Color(0.96f, 0.62f, 0.24f, 0.50f), "海滨浴场 · 滑稽影院");
-            CreateMapBlock(artRt, "Block_Celeste", new Vector2(0.36f, 0.58f), new Vector2(0.58f, 0.70f), new Color(0.00f, 0.71f, 0.85f, 0.30f), "塞莱斯特餐馆");
-            CreateMapBlock(artRt, "Block_Boss", new Vector2(0.71f, 0.58f), new Vector2(0.93f, 0.71f), new Color(0.08f, 0.40f, 0.75f, 0.32f), "阿尔及尔货运行");
-            CreateMapBlock(artRt, "Block_OldTown", new Vector2(0.06f, 0.15f), new Vector2(0.25f, 0.39f), new Color(0.97f, 0.78f, 0.31f, 0.52f), "老城港口 · 公寓走廊");
-            CreateMapBlock(artRt, "Block_Meursault", new Vector2(0.37f, 0.26f), new Vector2(0.59f, 0.42f), new Color(0.93f, 0.36f, 0.21f, 0.38f), "默尔索二楼阳台（你在这里）");
-            CreateMapBlock(artRt, "Block_Raymond", new Vector2(0.70f, 0.31f), new Vector2(0.93f, 0.42f), new Color(0.76f, 0.09f, 0.36f, 0.26f), "街角台球吧与楼道");
+            // Refined Architectural City Blocks (muted archival printmaking tints + crisp 1px ink rules)
+            CreateMapBlock(artRt, "Block_Cinema", new Vector2(0.055f, 0.575f), new Vector2(0.255f, 0.705f), new Color(0.85f, 0.56f, 0.34f, 0.22f), "海滨浴场 · 滑稽影院");
+            CreateMapBlock(artRt, "Block_Celeste", new Vector2(0.365f, 0.575f), new Vector2(0.595f, 0.705f), new Color(0.24f, 0.56f, 0.66f, 0.18f), "塞莱斯特餐馆");
+            CreateMapBlock(artRt, "Block_Boss", new Vector2(0.705f, 0.575f), new Vector2(0.935f, 0.705f), new Color(0.15f, 0.32f, 0.56f, 0.18f), "阿尔及尔货运行");
+            CreateMapBlock(artRt, "Block_OldTown", new Vector2(0.055f, 0.145f), new Vector2(0.255f, 0.405f), new Color(0.82f, 0.65f, 0.30f, 0.24f), "老城港口 · 公寓走廊");
+            CreateMapBlock(artRt, "Block_Meursault", new Vector2(0.365f, 0.255f), new Vector2(0.595f, 0.415f), new Color(0.78f, 0.31f, 0.18f, 0.22f), "默尔索二楼阳台");
+            CreateMapBlock(artRt, "Block_Raymond", new Vector2(0.705f, 0.310f), new Vector2(0.935f, 0.415f), new Color(0.60f, 0.16f, 0.28f, 0.18f), "街角台球吧与楼道");
 
-            // Subtle compass / map title stamp bottom-left
-            var mapTag = CJKFontProvider.CreateText("DistrictStamp", artRt, "ALGIERS · 贝尔库尔街区动线图", 18f, new Color(0.08f, 0.21f, 0.45f, 0.52f), TextAlignmentOptions.Left);
-            mapTag.fontStyle = FontStyles.Bold;
-            mapTag.rectTransform.anchorMin = new Vector2(0.03f, 0.02f);
-            mapTag.rectTransform.anchorMax = new Vector2(0.45f, 0.08f);
+            // Minimalist Cartographic Compass & Edition Colophon (bottom-left)
+            var compass = CJKFontProvider.CreateShape("CompassRing", artRt, CJKFontProvider.GetEditorialRingSprite(), new Color(0.094f, 0.137f, 0.235f, 0.36f));
+            compass.rectTransform.anchorMin = compass.rectTransform.anchorMax = new Vector2(0.045f, 0.068f);
+            compass.rectTransform.sizeDelta = new Vector2(36f, 36f);
+            var compassN = CJKFontProvider.CreateText("CompassN", compass.transform, "N", 13f, IndigoInkSoft, TextAlignmentOptions.Center);
+            compassN.fontStyle = FontStyles.Bold;
+            StretchFull(compassN.rectTransform);
+
+            var mapTag = CJKFontProvider.CreateText("DistrictStamp", artRt, "PLAN D'ALGER · 1942 · 贝尔库尔街区折叠手绘图", 15.5f, new Color(0.094f, 0.137f, 0.235f, 0.56f), TextAlignmentOptions.MidlineLeft);
+            mapTag.characterSpacing = 2.0f;
+            mapTag.rectTransform.anchorMin = new Vector2(0.070f, 0.036f);
+            mapTag.rectTransform.anchorMax = new Vector2(0.55f, 0.095f);
             mapTag.rectTransform.offsetMin = mapTag.rectTransform.offsetMax = Vector2.zero;
         }
 
@@ -1305,140 +2032,167 @@ namespace Outstander.UI
             block.rectTransform.anchorMin = min;
             block.rectTransform.anchorMax = max;
             block.rectTransform.offsetMin = block.rectTransform.offsetMax = Vector2.zero;
-            AddBorderFrame(block.rectTransform, new Color(0.08f, 0.21f, 0.45f, 0.35f), 2f);
+            AddBorderFrame(block.rectTransform, new Color(0.094f, 0.137f, 0.235f, 0.26f), 1f);
 
-            var lbl = CJKFontProvider.CreateText("BlockLabel", block.transform, label, 17f, new Color(0.08f, 0.16f, 0.36f, 0.72f), TextAlignmentOptions.BottomRight);
-            lbl.fontStyle = FontStyles.Bold;
+            var lbl = CJKFontProvider.CreateText("BlockLabel", block.transform, label, 15.5f, new Color(0.094f, 0.137f, 0.235f, 0.66f), TextAlignmentOptions.BottomRight);
+            lbl.characterSpacing = 0.8f;
             lbl.rectTransform.anchorMin = new Vector2(0.05f, 0.06f);
-            lbl.rectTransform.anchorMax = new Vector2(0.95f, 0.48f);
+            lbl.rectTransform.anchorMax = new Vector2(0.95f, 0.46f);
             lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
         }
 
         // =====================================================================
-        // 5. TITLE SCREEN (TRANSLUCENT MEDITERRANEAN VEIL, ZERO OPAQUE BLACK)
+        // 5. FRENCH LITERARY TITLE SCREEN (TRANSLUCENT MEDITERRANEAN DUSK VEIL)
         // =====================================================================
 
         private void BuildTitleOverlay(Transform root)
         {
-            var bg = CJKFontProvider.CreatePanel("TitleOverlay", root, new Color(0.08f, 0.17f, 0.36f, 0.46f));
+            var bg = CJKFontProvider.CreatePanel("TitleOverlay", root, new Color(0.075f, 0.118f, 0.228f, 0.44f));
             _titleOverlay = bg.gameObject;
             StretchFull(bg.rectTransform);
 
-            // Subtle warm SunGold editorial rule across center
-            var goldRule = CJKFontProvider.CreatePanel("TitleGoldRule", bg.transform, Palette.SunGold);
-            goldRule.raycastTarget = false;
-            goldRule.rectTransform.anchorMin = new Vector2(0.28f, 0.465f);
-            goldRule.rectTransform.anchorMax = new Vector2(0.72f, 0.470f);
-            goldRule.rectTransform.offsetMin = goldRule.rectTransform.offsetMax = Vector2.zero;
+            // Refined double antique-gold editorial rules framing the Gallimard title block
+            var topRule = CJKFontProvider.CreatePanel("TitleTopRule", bg.transform, new Color(0.788f, 0.573f, 0.180f, 0.72f));
+            topRule.raycastTarget = false;
+            topRule.rectTransform.anchorMin = new Vector2(0.32f, 0.745f);
+            topRule.rectTransform.anchorMax = new Vector2(0.68f, 0.747f);
+            topRule.rectTransform.offsetMin = topRule.rectTransform.offsetMax = Vector2.zero;
+
+            var midRule = CJKFontProvider.CreatePanel("TitleMidRule", bg.transform, new Color(0.788f, 0.573f, 0.180f, 0.80f));
+            midRule.raycastTarget = false;
+            midRule.rectTransform.anchorMin = new Vector2(0.36f, 0.455f);
+            midRule.rectTransform.anchorMax = new Vector2(0.64f, 0.457f);
+            midRule.rectTransform.offsetMin = midRule.rectTransform.offsetMax = Vector2.zero;
+
+            var editionTag = CJKFontProvider.CreateText(
+                "EditionTag",
+                bg.transform,
+                "L'ETRANGER  ·  ALGER  ·  JUIN",
+                17f,
+                new Color(0.95f, 0.88f, 0.74f, 0.86f),
+                TextAlignmentOptions.Center,
+                openAirOutline: true);
+            editionTag.characterSpacing = 7.5f;
+            editionTag.rectTransform.anchorMin = new Vector2(0.20f, 0.755f);
+            editionTag.rectTransform.anchorMax = new Vector2(0.80f, 0.81f);
+            editionTag.rectTransform.offsetMin = editionTag.rectTransform.offsetMax = Vector2.zero;
 
             _titleText = CJKFontProvider.CreateText(
                 "OpeningQuote",
                 bg.transform,
-                "今天，妈妈死了。也许是在昨天，我不知道。\n\n<size=25><color=#FFE5B4>《局外人》3D 交互式小说 · 阿尔及尔盛夏</color></size>",
-                44f,
-                OpenAirIvory,
+                "今天，妈妈死了。也许是在昨天，我不知道。\n\n<size=23><color=#EBD9B7>《局外人》交互式文学影像  ·  阿尔及尔盛夏</color></size>",
+                42f,
+                SubtitleIvory,
                 TextAlignmentOptions.Center,
                 graphicOutline: true);
-            _titleText.fontStyle = FontStyles.Bold;
+            _titleText.lineSpacing = 12f;
+            _titleText.characterSpacing = 1.6f;
             _titleText.rectTransform.anchorMin = new Vector2(0.10f, 0.46f);
-            _titleText.rectTransform.anchorMax = new Vector2(0.90f, 0.80f);
+            _titleText.rectTransform.anchorMax = new Vector2(0.90f, 0.74f);
             _titleText.rectTransform.offsetMin = _titleText.rectTransform.offsetMax = Vector2.zero;
 
             _titlePromptText = CJKFontProvider.CreateText(
                 "StartPrompt",
                 bg.transform,
-                "◆  按 空格键 或 点击画面进入盛夏  ◆",
-                26f,
-                Palette.SunGold,
+                "按 空格键 或 点击画面进入盛夏",
+                22.5f,
+                PaperIvory,
                 TextAlignmentOptions.Center,
-                graphicOutline: true);
-            _titlePromptText.fontStyle = FontStyles.Bold;
-            _titlePromptText.rectTransform.anchorMin = new Vector2(0.20f, 0.28f);
+                openAirOutline: true);
+            _titlePromptText.characterSpacing = 4.2f;
+            _titlePromptText.rectTransform.anchorMin = new Vector2(0.20f, 0.30f);
             _titlePromptText.rectTransform.anchorMax = new Vector2(0.80f, 0.40f);
             _titlePromptText.rectTransform.offsetMin = _titlePromptText.rectTransform.offsetMax = Vector2.zero;
         }
 
         // =====================================================================
-        // 6. CLEAN PAUSE & AUDIO SETTINGS OVERLAY (BRIGHT EDITORIAL PARCHMENT)
+        // 6. ARCHIVAL COTTON STATIONERY PAUSE & AUDIO SETTINGS MODAL
         // =====================================================================
 
         private void BuildPauseOverlay(Transform root)
         {
-            var veil = CJKFontProvider.CreatePanel("PauseOverlay", root, new Color(0.08f, 0.18f, 0.38f, 0.62f));
+            var veil = CJKFontProvider.CreatePanel("PauseOverlay", root, new Color(0.075f, 0.118f, 0.225f, 0.62f));
             _pauseOverlay = veil.gameObject;
             StretchFull(veil.rectTransform);
 
-            // Offset Cobalt shadow card
-            var cardShadow = CJKFontProvider.CreatePanel("PauseCardShadow", veil.transform, Palette.CobaltSky);
-            cardShadow.raycastTarget = false;
-            cardShadow.rectTransform.anchorMin = cardShadow.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            cardShadow.rectTransform.anchoredPosition = new Vector2(10f, -10f);
-            cardShadow.rectTransform.sizeDelta = new Vector2(760f, 590f);
+            var cardHolder = new GameObject("PauseCardHolder");
+            cardHolder.transform.SetParent(veil.transform, false);
+            var chRt = cardHolder.AddComponent<RectTransform>();
+            chRt.anchorMin = chRt.anchorMax = new Vector2(0.5f, 0.5f);
+            chRt.sizeDelta = new Vector2(740f, 575f);
 
-            // Bright Warm Parchment Editorial Card (NO dark black modal!)
-            var card = CJKFontProvider.CreatePanel("PauseCard", veil.transform, WarmParchment);
-            card.rectTransform.anchorMin = card.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            card.rectTransform.sizeDelta = new Vector2(760f, 590f);
-            AddBorderFrame(card.rectTransform, Palette.CobaltSky, 3f);
+            CJKFontProvider.CreateSoftShadow("PauseCardShadow", chRt, SoftShadowDeep, new Vector2(20f, 20f), new Vector2(0f, -12f));
 
-            // Slanted SunGold top header ribbon
-            var headerRibbon = CJKFontProvider.CreatePanel("PauseHeaderRibbon", card.transform, Palette.SunGold);
-            headerRibbon.raycastTarget = false;
-            headerRibbon.rectTransform.anchorMin = new Vector2(-0.03f, 0.87f);
-            headerRibbon.rectTransform.anchorMax = new Vector2(0.66f, 0.99f);
-            headerRibbon.rectTransform.offsetMin = headerRibbon.rectTransform.offsetMax = Vector2.zero;
-            headerRibbon.rectTransform.localEulerAngles = new Vector3(0f, 0f, -1.8f);
+            var card = CJKFontProvider.CreatePaperPanel("PauseCard", chRt, PaperIvory);
+            StretchFull(card.rectTransform);
+            AddBorderFrame(card.rectTransform, new Color(0.094f, 0.137f, 0.235f, 0.45f), 1.2f);
+            AddInsetHairlineFrame(card.rectTransform, IndigoHairline, 8f, 1f);
 
-            var hdrTitle = CJKFontProvider.CreateText("PauseTitle", headerRibbon.transform, "暂停与声景设置  ·  PAUSE", 28f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            var leftSpine = CJKFontProvider.CreatePanel("PauseSpine", card.transform, TerracottaFoil);
+            leftSpine.raycastTarget = false;
+            leftSpine.rectTransform.anchorMin = new Vector2(0f, 0f);
+            leftSpine.rectTransform.anchorMax = new Vector2(0f, 1f);
+            leftSpine.rectTransform.pivot = new Vector2(0f, 0.5f);
+            leftSpine.rectTransform.sizeDelta = new Vector2(5f, 0f);
+
+            var hdrTitle = CJKFontProvider.CreateText("PauseTitle", card.transform, "暂停与声景  ·  PAUSE", 27f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             hdrTitle.fontStyle = FontStyles.Bold;
-            hdrTitle.rectTransform.anchorMin = new Vector2(0.06f, 0.08f);
-            hdrTitle.rectTransform.anchorMax = new Vector2(0.95f, 0.92f);
+            hdrTitle.characterSpacing = 2.4f;
+            hdrTitle.rectTransform.anchorMin = new Vector2(0.075f, 0.855f);
+            hdrTitle.rectTransform.anchorMax = new Vector2(0.925f, 0.945f);
             hdrTitle.rectTransform.offsetMin = hdrTitle.rectTransform.offsetMax = Vector2.zero;
 
+            var hdrRule = CJKFontProvider.CreatePanel("PauseHdrRule", card.transform, AntiqueGold);
+            hdrRule.raycastTarget = false;
+            hdrRule.rectTransform.anchorMin = new Vector2(0.075f, 0.845f);
+            hdrRule.rectTransform.anchorMax = new Vector2(0.925f, 0.848f);
+            hdrRule.rectTransform.offsetMin = hdrRule.rectTransform.offsetMax = Vector2.zero;
+
             // Resume Primary Button
-            CreateEditorialButton(card.transform, "BtnResume", "继续体验  [Esc]", new Vector2(0.08f, 0.72f), new Vector2(0.92f, 0.82f), Palette.CobaltSky, OpenAirIvory, () =>
+            CreateEditorialButton(card.transform, "BtnResume", "继续体验  [Esc]", new Vector2(0.075f, 0.715f), new Vector2(0.925f, 0.81f), IndigoInk, PaperIvory, () =>
             {
                 PlayUiTickSafe();
                 SetPauseMenuVisible(false);
                 _onPauseResume?.Invoke();
             });
 
-            // Audio Sliders Section
-            _ambienceSlider = CreateEditorialSlider(card.transform, "AmbienceSlider", "环境音景音量", 0.72f, 0.60f, out _ambiencePctText, val =>
+            // Audio Sliders
+            _ambienceSlider = CreateEditorialSlider(card.transform, "AmbienceSlider", "环境音景音量", 0.72f, 0.595f, out _ambiencePctText, val =>
             {
                 if (_ambiencePctText != null) _ambiencePctText.text = $"{Mathf.RoundToInt(val * 100f)}%";
                 ApplyVolumeChange();
             });
 
-            _sfxSlider = CreateEditorialSlider(card.transform, "SfxSlider", "交互音效音量", 0.85f, 0.47f, out _sfxPctText, val =>
+            _sfxSlider = CreateEditorialSlider(card.transform, "SfxSlider", "纸张与交互音效", 0.85f, 0.470f, out _sfxPctText, val =>
             {
                 if (_sfxPctText != null) _sfxPctText.text = $"{Mathf.RoundToInt(val * 100f)}%";
                 ApplyVolumeChange();
             });
 
             // Quick Chapter Jump Section
-            var jumpHdr = CJKFontProvider.CreateText("JumpHeader", card.transform, "快速章节跳转", 20f, Palette.CobaltSky, TextAlignmentOptions.Left);
+            var jumpHdr = CJKFontProvider.CreateText("JumpHeader", card.transform, "章节快速跳转", 18.5f, IndigoInkSoft, TextAlignmentOptions.MidlineLeft);
             jumpHdr.fontStyle = FontStyles.Bold;
-            jumpHdr.rectTransform.anchorMin = new Vector2(0.08f, 0.35f);
-            jumpHdr.rectTransform.anchorMax = new Vector2(0.92f, 0.41f);
+            jumpHdr.characterSpacing = 2.0f;
+            jumpHdr.rectTransform.anchorMin = new Vector2(0.075f, 0.355f);
+            jumpHdr.rectTransform.anchorMax = new Vector2(0.925f, 0.415f);
             jumpHdr.rectTransform.offsetMin = jumpHdr.rectTransform.offsetMax = Vector2.zero;
 
-            string[] stageNames = { "序章守灵", "阿尔及尔日程", "42°C 海滩", "木偶法庭" };
+            string[] stageNames = { "序章守灵", "阿尔及尔", "42°C 海滩", "木偶法庭" };
             for (int i = 0; i < stageNames.Length; i++)
             {
                 int stageIdx = i;
-                float x0 = 0.08f + i * 0.215f;
-                float x1 = x0 + 0.195f;
-                CreateEditorialButton(card.transform, $"BtnJump_{i}", stageNames[i], new Vector2(x0, 0.23f), new Vector2(x1, 0.33f), ParchmentCard, DeepUltramarineInk, () =>
+                float x0 = 0.075f + i * 0.217f;
+                float x1 = x0 + 0.198f;
+                CreateEditorialButton(card.transform, $"BtnJump_{i}", stageNames[i], new Vector2(x0, 0.235f), new Vector2(x1, 0.330f), PaperArchival, IndigoInk, () =>
                 {
                     PlayUiTickSafe();
                     SetPauseMenuVisible(false);
                     _onPauseJumpStage?.Invoke(stageIdx);
-                }, borderColor: Palette.CobaltSky);
+                }, borderColor: IndigoHairline);
             }
 
             // Restart Run Button
-            CreateEditorialButton(card.transform, "BtnRestart", "重新开始人生轨迹", new Vector2(0.08f, 0.07f), new Vector2(0.92f, 0.17f), Palette.CoralTerracotta, OpenAirIvory, () =>
+            CreateEditorialButton(card.transform, "BtnRestart", "重新开始人生轨迹", new Vector2(0.075f, 0.075f), new Vector2(0.925f, 0.170f), TerracottaFoil, PaperIvory, () =>
             {
                 PlayUiTickSafe();
                 SetPauseMenuVisible(false);
@@ -1449,53 +2203,68 @@ namespace Outstander.UI
         }
 
         // =====================================================================
-        // 7. UPGRADED TWO-COLUMN EDITORIAL POST-GAME JUDICIAL DOSSIER
+        // 7. TWO-COLUMN ARCHIVAL COTTON-PAPER POST-GAME JUDICIAL DOSSIER
         // =====================================================================
 
         private void BuildDossierOverlay(Transform root)
         {
-            var bg = CJKFontProvider.CreatePanel("JudicialDossierOverlay", root, new Color(0.08f, 0.17f, 0.36f, 0.84f));
+            var bg = CJKFontProvider.CreatePanel("JudicialDossierOverlay", root, new Color(0.075f, 0.118f, 0.225f, 0.80f));
             _dossierOverlay = bg.gameObject;
             StretchFull(bg.rectTransform);
 
-            // Top Editorial Banner (Angled SunGold & Crimson Stamp)
-            var titleRibbon = CJKFontProvider.CreatePanel("DossierTitleRibbon", bg.transform, Palette.SunGold);
-            titleRibbon.raycastTarget = false;
-            titleRibbon.rectTransform.anchorMin = new Vector2(0.05f, 0.875f);
-            titleRibbon.rectTransform.anchorMax = new Vector2(0.95f, 0.965f);
-            titleRibbon.rectTransform.offsetMin = titleRibbon.rectTransform.offsetMax = Vector2.zero;
-            titleRibbon.rectTransform.localEulerAngles = new Vector3(0f, 0f, -0.7f);
-            AddBorderFrame(titleRibbon.rectTransform, Palette.CobaltSky, 3f);
+            // Top Archival Folio Header Strip
+            var titleWrap = new GameObject("DossierHeaderWrap");
+            titleWrap.transform.SetParent(bg.transform, false);
+            var twRt = titleWrap.AddComponent<RectTransform>();
+            twRt.anchorMin = new Vector2(0.05f, 0.875f);
+            twRt.anchorMax = new Vector2(0.95f, 0.962f);
+            twRt.offsetMin = twRt.offsetMax = Vector2.zero;
 
-            var stamp = CJKFontProvider.CreatePanel("JudicialStamp", titleRibbon.transform, Palette.ProsecutorScarlet);
+            CJKFontProvider.CreateSoftShadow("DossierTitleShadow", twRt, SoftShadowDeep, new Vector2(14f, 14f), new Vector2(0f, -8f));
+            var titleRibbon = CJKFontProvider.CreatePaperPanel("DossierTitleRibbon", twRt, PaperIvory);
+            titleRibbon.raycastTarget = false;
+            StretchFull(titleRibbon.rectTransform);
+            AddInsetHairlineFrame(titleRibbon.rectTransform, IndigoHairline, 5f, 1f);
+
+            var stamp = CJKFontProvider.CreatePanel("JudicialStamp", titleRibbon.transform, CrimsonSeal);
             stamp.raycastTarget = false;
-            stamp.rectTransform.anchorMin = new Vector2(0.015f, 0.16f);
-            stamp.rectTransform.anchorMax = new Vector2(0.145f, 0.84f);
+            stamp.rectTransform.anchorMin = new Vector2(0.015f, 0.18f);
+            stamp.rectTransform.anchorMax = new Vector2(0.135f, 0.82f);
             stamp.rectTransform.offsetMin = stamp.rectTransform.offsetMax = Vector2.zero;
-            var stampTxt = CJKFontProvider.CreateText("StampText", stamp.transform, "终审卷宗", 22f, OpenAirIvory, TextAlignmentOptions.Center);
+            AddInsetHairlineFrame(stamp.rectTransform, new Color(0.98f, 0.95f, 0.88f, 0.55f), 3f, 1f);
+            var stampTxt = CJKFontProvider.CreateText("StampText", stamp.transform, "终审卷宗", 20f, PaperIvory, TextAlignmentOptions.Center);
             stampTxt.fontStyle = FontStyles.Bold;
+            stampTxt.characterSpacing = 2.4f;
             StretchFull(stampTxt.rectTransform);
 
-            _dossierEndingTitle = CJKFontProvider.CreateText("EndingTitle", titleRibbon.transform, "", 34f, DeepUltramarineInk, TextAlignmentOptions.Left);
+            _dossierEndingTitle = CJKFontProvider.CreateText("EndingTitle", titleRibbon.transform, "", 31f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             _dossierEndingTitle.fontStyle = FontStyles.Bold;
-            _dossierEndingTitle.rectTransform.anchorMin = new Vector2(0.165f, 0.08f);
+            _dossierEndingTitle.characterSpacing = 1.6f;
+            _dossierEndingTitle.rectTransform.anchorMin = new Vector2(0.155f, 0.08f);
             _dossierEndingTitle.rectTransform.anchorMax = new Vector2(0.98f, 0.92f);
             _dossierEndingTitle.rectTransform.offsetMin = _dossierEndingTitle.rectTransform.offsetMax = Vector2.zero;
 
             // --- LEFT COLUMN (41% width): Hidden Psychological Trajectory & 6 NPC Bonds ---
-            var leftSheet = CJKFontProvider.CreatePanel("DossierLeftSheet", bg.transform, WarmParchment);
-            leftSheet.rectTransform.anchorMin = new Vector2(0.05f, 0.145f);
-            leftSheet.rectTransform.anchorMax = new Vector2(0.455f, 0.855f);
-            leftSheet.rectTransform.offsetMin = leftSheet.rectTransform.offsetMax = Vector2.zero;
-            AddBorderFrame(leftSheet.rectTransform, Palette.CobaltSky, 2.5f);
+            var leftWrap = new GameObject("DossierLeftWrap");
+            leftWrap.transform.SetParent(bg.transform, false);
+            var lwRt = leftWrap.AddComponent<RectTransform>();
+            lwRt.anchorMin = new Vector2(0.05f, 0.145f);
+            lwRt.anchorMax = new Vector2(0.455f, 0.852f);
+            lwRt.offsetMin = lwRt.offsetMax = Vector2.zero;
 
-            var leftHdr = CJKFontProvider.CreatePanel("LeftHeaderBar", leftSheet.transform, Palette.CobaltSky);
+            CJKFontProvider.CreateSoftShadow("LeftSheetShadow", lwRt, SoftShadowDeep, new Vector2(14f, 14f), new Vector2(0f, -8f));
+            var leftSheet = CJKFontProvider.CreatePaperPanel("DossierLeftSheet", lwRt, PaperArchival);
+            StretchFull(leftSheet.rectTransform);
+            AddInsetHairlineFrame(leftSheet.rectTransform, IndigoHairline, 6f, 1f);
+
+            var leftHdr = CJKFontProvider.CreatePanel("LeftHeaderBar", leftSheet.transform, IndigoInk);
             leftHdr.raycastTarget = false;
-            leftHdr.rectTransform.anchorMin = new Vector2(0f, 0.91f);
+            leftHdr.rectTransform.anchorMin = new Vector2(0f, 0.915f);
             leftHdr.rectTransform.anchorMax = new Vector2(1f, 1f);
             leftHdr.rectTransform.offsetMin = leftHdr.rectTransform.offsetMax = Vector2.zero;
-            var leftHdrTxt = CJKFontProvider.CreateText("LeftHdrTxt", leftHdr.transform, "隐藏内在维度 & 六人群像终局", 22f, OpenAirIvory, TextAlignmentOptions.Left);
+            var leftHdrTxt = CJKFontProvider.CreateText("LeftHdrTxt", leftHdr.transform, "内在轨迹维度  &  六人群像终局", 20f, PaperIvory, TextAlignmentOptions.MidlineLeft);
             leftHdrTxt.fontStyle = FontStyles.Bold;
+            leftHdrTxt.characterSpacing = 1.5f;
             leftHdrTxt.rectTransform.anchorMin = new Vector2(0.04f, 0f);
             leftHdrTxt.rectTransform.anchorMax = new Vector2(0.96f, 1f);
             leftHdrTxt.rectTransform.offsetMin = leftHdrTxt.rectTransform.offsetMax = Vector2.zero;
@@ -1504,35 +2273,41 @@ namespace Outstander.UI
             var barsGo = new GameObject("HiddenStatsBars");
             barsGo.transform.SetParent(leftSheet.transform, false);
             _dossierStatsBarsRoot = barsGo.AddComponent<RectTransform>();
-            _dossierStatsBarsRoot.anchorMin = new Vector2(0.04f, 0.62f);
-            _dossierStatsBarsRoot.anchorMax = new Vector2(0.96f, 0.89f);
+            _dossierStatsBarsRoot.anchorMin = new Vector2(0.045f, 0.62f);
+            _dossierStatsBarsRoot.anchorMax = new Vector2(0.955f, 0.89f);
             _dossierStatsBarsRoot.offsetMin = _dossierStatsBarsRoot.offsetMax = Vector2.zero;
 
-            _dossierLeftText = CJKFontProvider.CreateText("DossierLeftText", leftSheet.transform, "", 20f, DeepUltramarineInk, TextAlignmentOptions.TopLeft);
-            _dossierLeftText.lineSpacing = 6f;
-            _dossierLeftText.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
-            _dossierLeftText.rectTransform.anchorMax = new Vector2(0.96f, 0.60f);
+            _dossierLeftText = CJKFontProvider.CreateText("DossierLeftText", leftSheet.transform, "", 19.5f, IndigoInk, TextAlignmentOptions.TopLeft);
+            _dossierLeftText.lineSpacing = 7f;
+            _dossierLeftText.rectTransform.anchorMin = new Vector2(0.045f, 0.035f);
+            _dossierLeftText.rectTransform.anchorMax = new Vector2(0.955f, 0.60f);
             _dossierLeftText.rectTransform.offsetMin = _dossierLeftText.rectTransform.offsetMax = Vector2.zero;
 
             // --- RIGHT COLUMN (51% width): Scrollable Micro-Interactions vs Prosecutor Distortion ---
-            var rightSheet = CJKFontProvider.CreatePanel("DossierRightSheet", bg.transform, ParchmentCard);
-            rightSheet.rectTransform.anchorMin = new Vector2(0.475f, 0.145f);
-            rightSheet.rectTransform.anchorMax = new Vector2(0.95f, 0.855f);
-            rightSheet.rectTransform.offsetMin = rightSheet.rectTransform.offsetMax = Vector2.zero;
-            AddBorderFrame(rightSheet.rectTransform, Palette.ProsecutorScarlet, 2.5f);
+            var rightWrap = new GameObject("DossierRightWrap");
+            rightWrap.transform.SetParent(bg.transform, false);
+            var rwRt = rightWrap.AddComponent<RectTransform>();
+            rwRt.anchorMin = new Vector2(0.475f, 0.145f);
+            rwRt.anchorMax = new Vector2(0.95f, 0.852f);
+            rwRt.offsetMin = rwRt.offsetMax = Vector2.zero;
 
-            var rightHdr = CJKFontProvider.CreatePanel("RightHeaderBar", rightSheet.transform, Palette.ProsecutorScarlet);
+            CJKFontProvider.CreateSoftShadow("RightSheetShadow", rwRt, SoftShadowDeep, new Vector2(14f, 14f), new Vector2(0f, -8f));
+            var rightSheet = CJKFontProvider.CreatePaperPanel("DossierRightSheet", rwRt, PaperIvory);
+            StretchFull(rightSheet.rectTransform);
+            AddInsetHairlineFrame(rightSheet.rectTransform, new Color(0.659f, 0.106f, 0.133f, 0.25f), 6f, 1f);
+
+            var rightHdr = CJKFontProvider.CreatePanel("RightHeaderBar", rightSheet.transform, CrimsonSeal);
             rightHdr.raycastTarget = false;
-            rightHdr.rectTransform.anchorMin = new Vector2(0f, 0.91f);
+            rightHdr.rectTransform.anchorMin = new Vector2(0f, 0.915f);
             rightHdr.rectTransform.anchorMax = new Vector2(1f, 1f);
             rightHdr.rectTransform.offsetMin = rightHdr.rectTransform.offsetMax = Vector2.zero;
-            var rightHdrTxt = CJKFontProvider.CreateText("RightHdrTxt", rightHdr.transform, "客观微行为档案  vs  检察官荒诞定性（可滚动）", 22f, OpenAirIvory, TextAlignmentOptions.Left);
+            var rightHdrTxt = CJKFontProvider.CreateText("RightHdrTxt", rightHdr.transform, "客观微行为档案  vs  检察官荒诞定性（可滚动）", 20f, PaperIvory, TextAlignmentOptions.MidlineLeft);
             rightHdrTxt.fontStyle = FontStyles.Bold;
+            rightHdrTxt.characterSpacing = 1.4f;
             rightHdrTxt.rectTransform.anchorMin = new Vector2(0.035f, 0f);
             rightHdrTxt.rectTransform.anchorMax = new Vector2(0.96f, 1f);
             rightHdrTxt.rectTransform.offsetMin = rightHdrTxt.rectTransform.offsetMax = Vector2.zero;
 
-            // ScrollRect + RectMask2D Viewport
             var scrollGo = new GameObject("EvidenceScrollView");
             scrollGo.transform.SetParent(rightSheet.transform, false);
             var scrollRt = scrollGo.AddComponent<RectTransform>();
@@ -1564,7 +2339,7 @@ namespace Outstander.UI
             contentRt.sizeDelta = new Vector2(0f, 400f);
 
             var vlg = contentGo.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(8, 12, 8, 18);
+            vlg.padding = new RectOffset(10, 14, 10, 18);
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
@@ -1573,48 +2348,49 @@ namespace Outstander.UI
             var csf = contentGo.AddComponent<ContentSizeFitter>();
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            _dossierRightText = CJKFontProvider.CreateText("DossierRightBody", contentRt, "", 20f, DeepUltramarineInk, TextAlignmentOptions.TopLeft);
-            _dossierRightText.lineSpacing = 7f;
+            _dossierRightText = CJKFontProvider.CreateText("DossierRightBody", contentRt, "", 19.5f, IndigoInk, TextAlignmentOptions.TopLeft);
+            _dossierRightText.lineSpacing = 8f;
 
             _dossierScrollRect.viewport = vpRt;
             _dossierScrollRect.content = contentRt;
 
-            // --- BOTTOM ACTION BAR (Clickable Restart + Chapter Replay Buttons) ---
-            CreateEditorialButton(bg.transform, "DossierRestartBtn", "重新开始人生轨迹 [R]", new Vector2(0.05f, 0.045f), new Vector2(0.31f, 0.115f), Palette.CoralTerracotta, OpenAirIvory, () =>
+            // --- BOTTOM ACTION BAR ---
+            CreateEditorialButton(bg.transform, "DossierRestartBtn", "重新开始人生轨迹  [R]", new Vector2(0.05f, 0.045f), new Vector2(0.31f, 0.115f), TerracottaFoil, PaperIvory, () =>
             {
                 PlayUiTickSafe();
                 _onPauseRestart?.Invoke();
             });
 
-            string[] replayLabels = { "[1] 序章守灵", "[2] 阿尔及尔日程", "[3] 42°C海滩", "[4] 木偶法庭" };
+            string[] replayLabels = { "[1] 序章守灵", "[2] 阿尔及尔", "[3] 42°C 海滩", "[4] 木偶法庭" };
             for (int i = 0; i < replayLabels.Length; i++)
             {
                 int idx = i;
                 float x0 = 0.335f + i * 0.155f;
-                CreateEditorialButton(bg.transform, $"DossierReplay_{i}", replayLabels[i], new Vector2(x0, 0.045f), new Vector2(x0 + 0.145f, 0.115f), WarmParchment, DeepUltramarineInk, () =>
+                CreateEditorialButton(bg.transform, $"DossierReplay_{i}", replayLabels[i], new Vector2(x0, 0.045f), new Vector2(x0 + 0.145f, 0.115f), PaperIvory, IndigoInk, () =>
                 {
                     PlayUiTickSafe();
                     _onPauseJumpStage?.Invoke(idx);
-                }, borderColor: Palette.SunGold);
+                }, borderColor: AntiqueGold);
             }
 
             _dossierOverlay.SetActive(false);
         }
 
         // =====================================================================
-        // PUBLIC API (ALL EXISTING + ALL FROZEN V2 + USER PIVOT METHODS)
+        // PUBLIC API (PRESERVED + NEW CHOICE PRESENTATION MODES)
         // =====================================================================
 
         public void ShowTitle(bool visible)
         {
-            _isTitleVisible = visible;
             if (visible)
             {
+                CancelActiveChoiceTransition();
                 _silenceActive = false;
                 _isCalendarVisible = false;
                 _isDossierVisible = false;
                 IsPauseMenuOpen = false;
             }
+            _isTitleVisible = visible;
             RefreshLayerVisibility();
         }
 
@@ -1628,18 +2404,7 @@ namespace Outstander.UI
 
         public void SetHudDayInfo(string dayHeader, int tempC, int remainingSlots = -1)
         {
-            if (_hudDateText != null && !string.IsNullOrEmpty(dayHeader))
-            {
-                _hudDateText.text = dayHeader;
-            }
-            if (_hudTempText != null)
-            {
-                _hudTempText.text = $"{tempC}°C";
-            }
-            if (_hudTempBadgeImg != null)
-            {
-                _hudTempBadgeImg.color = GetHeatColor(tempC);
-            }
+            UpdateBookmarkHeader(dayHeader, tempC);
             if (_hudPipsRow != null)
             {
                 bool showPips = remainingSlots >= 0;
@@ -1652,18 +2417,66 @@ namespace Outstander.UI
                         _hudSlotPips[i].gameObject.SetActive(visiblePip);
                         bool filled = i < remainingSlots;
                         _hudSlotPips[i].sprite = filled ? CJKFontProvider.GetCircleSprite() : CJKFontProvider.GetHollowCircleSprite();
-                        _hudSlotPips[i].color = filled ? Palette.SunGold : new Color(1f, 0.99f, 0.96f, 0.55f);
+                        _hudSlotPips[i].color = filled ? PaperIvory : new Color(0.98f, 0.96f, 0.90f, 0.45f);
                     }
                 }
             }
         }
 
+        private void UpdateBookmarkHeader(string dayHeader, int tempC)
+        {
+            bool isPrison = !string.IsNullOrEmpty(dayHeader) && dayHeader.Contains("铁窗");
+            if (_hudDateText != null && !string.IsNullOrEmpty(dayHeader))
+            {
+                string display = isPrison ? dayHeader.Replace("失去日历的夏末", "重罪法庭") : dayHeader;
+                _hudDateText.text = display;
+                _hudDateText.rectTransform.offsetMax = isPrison ? new Vector2(-18f, -2f) : new Vector2(-114f, -2f);
+            }
+            if (_hudTempDividerObj != null) _hudTempDividerObj.SetActive(!isPrison);
+            if (_hudTempSealImg != null)
+            {
+                _hudTempSealImg.gameObject.SetActive(!isPrison);
+                _hudTempSealImg.color = GetHeatColor(tempC);
+            }
+            if (_hudTempText != null)
+            {
+                _hudTempText.gameObject.SetActive(!isPrison);
+                _hudTempText.text = $"{tempC}°C";
+            }
+        }
+
         public void ShowSubtitleBeat(string speakerAndLine, IList<ChoiceSpec> choices, float sensoryHeat, float silenceSeconds = 0f, Action onSilence = null)
         {
+            ChoicePresentation inferred = ChoicePresentation.TactileCard;
+            if (choices != null)
+            {
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    if (choices[i] != null && choices[i].presentation == ChoicePresentation.TornPaper)
+                    {
+                        inferred = ChoicePresentation.TornPaper;
+                        break;
+                    }
+                }
+            }
+            ShowSubtitleBeat(speakerAndLine, choices, sensoryHeat, inferred, silenceSeconds, onSilence);
+        }
+
+        public void ShowSubtitleBeat(
+            string speakerAndLine,
+            IList<ChoiceSpec> choices,
+            float sensoryHeat,
+            ChoicePresentation presentation,
+            float silenceSeconds = 0f,
+            Action onSilence = null)
+        {
+            CancelActiveChoiceTransition();
+
             _isTitleVisible = false;
             _isCalendarVisible = false;
             _isDossierVisible = false;
 
+            if (_subtitleGroup != null) _subtitleGroup.alpha = 1f;
             if (_subtitleText != null)
             {
                 _subtitleText.text = speakerAndLine ?? "";
@@ -1673,6 +2486,10 @@ namespace Outstander.UI
             {
                 _subtitleAccentBar.SetActive(hasText);
             }
+            if (_subtitleScrimImg != null)
+            {
+                _subtitleScrimImg.gameObject.SetActive(hasText);
+            }
 
             _currentSensoryHeat = sensoryHeat;
             ClearChoices();
@@ -1680,19 +2497,25 @@ namespace Outstander.UI
             bool hasChoices = choices != null && choices.Count > 0;
             if (_subtitleRect != null)
             {
-                // Keep subtitle cleanly on left-center when Detroit choice cluster occupies right-center
-                _subtitleRect.anchorMin = hasChoices ? new Vector2(0.055f, 0.045f) : new Vector2(0.14f, 0.045f);
-                _subtitleRect.anchorMax = hasChoices ? new Vector2(0.51f, 0.24f) : new Vector2(0.86f, 0.22f);
+                _subtitleRect.anchorMin = hasChoices ? new Vector2(0.055f, 0.042f) : new Vector2(0.12f, 0.042f);
+                _subtitleRect.anchorMax = hasChoices ? new Vector2(0.50f, 0.235f) : new Vector2(0.88f, 0.215f);
             }
 
-            if (_detroitClusterRoot != null)
+            if (_choiceClusterRoot != null)
             {
-                _detroitClusterRoot.gameObject.SetActive(hasChoices);
+                _choiceClusterRoot.gameObject.SetActive(hasChoices);
             }
 
             if (hasChoices)
             {
-                BuildDetroitRadiatingChoices(choices);
+                if (presentation == ChoicePresentation.TornPaper)
+                {
+                    BuildTornPaperChoices(choices);
+                }
+                else
+                {
+                    BuildTactileCardChoices(choices);
+                }
             }
 
             _silenceDuration = silenceSeconds;
@@ -1702,6 +2525,8 @@ namespace Outstander.UI
             if (_silenceBarRoot != null)
             {
                 _silenceBarRoot.SetActive(_silenceActive && hasChoices);
+                if (_silenceRingFill != null) _silenceRingFill.fillAmount = 1f;
+                if (_silenceHairlineFill != null) _silenceHairlineFill.rectTransform.anchorMax = new Vector2(1f, 1f);
             }
 
             RefreshLayerVisibility();
@@ -1709,15 +2534,14 @@ namespace Outstander.UI
 
         public void UpdateSubtitleTextOnly(string speakerAndLine)
         {
+            if (_transitionMode != ChoiceTransitionMode.None) return;
             if (_subtitleText != null)
             {
                 _subtitleText.text = speakerAndLine ?? "";
             }
             bool hasText = !string.IsNullOrWhiteSpace(speakerAndLine);
-            if (_subtitleAccentBar != null)
-            {
-                _subtitleAccentBar.SetActive(hasText);
-            }
+            if (_subtitleAccentBar != null) _subtitleAccentBar.SetActive(hasText);
+            if (_subtitleScrimImg != null) _subtitleScrimImg.gameObject.SetActive(hasText);
         }
 
         public void ShowCalendar(HiddenNarrativeEngine engine, IList<CalendarCardSpec> cards, bool collapsedPrisonMode, Action onClose = null)
@@ -1735,6 +2559,7 @@ namespace Outstander.UI
 
         public void ShowCalendar(string dayHeader, int tempC, int remainingSlots, IList<CalendarCardSpec> cards, bool isPrisonCollapse, Action onClose = null)
         {
+            CancelActiveChoiceTransition();
             _silenceActive = false;
             _isCalendarVisible = true;
             _calendarOnClose = onClose;
@@ -1748,7 +2573,7 @@ namespace Outstander.UI
 
             if (_mapBoardBg != null)
             {
-                _mapBoardBg.color = isPrisonCollapse ? PrisonBlueprintBg : WarmParchment;
+                _mapBoardBg.color = isPrisonCollapse ? PrisonBlueprintBg : PaperArchival;
             }
             if (_mapStreetArtRoot != null)
             {
@@ -1764,22 +2589,22 @@ namespace Outstander.UI
                 _calDayHeader.text = string.IsNullOrEmpty(dayHeader) ? "阿尔及尔盛夏" : dayHeader;
             }
 
-            Color heatCol = isPrisonCollapse ? Palette.ProsecutorScarlet : GetHeatColor(tempC);
-            if (_calTempBadgeBg != null) _calTempBadgeBg.color = heatCol;
+            Color heatCol = isPrisonCollapse ? CrimsonSeal : GetHeatColor(tempC);
+            if (_calTempSealBg != null) _calTempSealBg.color = heatCol;
             if (_calTempBadge != null)
             {
                 _calTempBadge.text = isPrisonCollapse ? "铁窗 · 自由已剥夺" : $"{tempC}°C · 地中海晴";
             }
             if (_calMercuryFill != null)
             {
-                float heatNorm = isPrisonCollapse ? 0.15f : Mathf.Clamp01(Mathf.InverseLerp(28f, 43f, tempC));
-                _calMercuryFill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.12f, heatNorm), 1f);
-                _calMercuryFill.color = isPrisonCollapse ? Palette.ActorCoolSlate : Color.Lerp(Palette.SunGold, OpenAirIvory, heatNorm * 0.45f);
+                float heatNorm = isPrisonCollapse ? 0.14f : Mathf.Clamp01(Mathf.InverseLerp(28f, 43f, tempC));
+                _calMercuryFill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.10f, heatNorm), 1f);
+                _calMercuryFill.color = heatCol;
             }
 
             if (_calSlotsText != null)
             {
-                _calSlotsText.text = isPrisonCollapse ? "铁窗无日程" : "今日行动：";
+                _calSlotsText.text = isPrisonCollapse ? "铁窗无日程" : "今日行动";
             }
             for (int i = 0; i < _calSlotPips.Count; i++)
             {
@@ -1789,7 +2614,7 @@ namespace Outstander.UI
                 {
                     bool filled = i < remainingSlots;
                     _calSlotPips[i].sprite = filled ? CJKFontProvider.GetCircleSprite() : CJKFontProvider.GetHollowCircleSprite();
-                    _calSlotPips[i].color = filled ? DeepUltramarineInk : new Color(0.08f, 0.14f, 0.29f, 0.35f);
+                    _calSlotPips[i].color = filled ? IndigoInk : new Color(0.094f, 0.137f, 0.235f, 0.34f);
                 }
             }
 
@@ -1811,6 +2636,7 @@ namespace Outstander.UI
 
         public void ShowJudicialDossier(EndingId ending, HiddenNarrativeEngine engine)
         {
+            CancelActiveChoiceTransition();
             _silenceActive = false;
             _isTitleVisible = false;
             _isCalendarVisible = false;
@@ -1862,12 +2688,12 @@ namespace Outstander.UI
                 if (_holdLabelText != null)
                 {
                     _holdLabelText.text = string.IsNullOrEmpty(label) ? "[长按 空格键]" : label;
-                    _holdLabelText.color = Color.Lerp(Palette.SunGold, Palette.NursePureRed, p);
+                    _holdLabelText.color = Color.Lerp(SubtitleIvory, TerracottaFoil, p * 0.7f);
                 }
                 if (_holdFillImg != null)
                 {
                     _holdFillImg.rectTransform.anchorMax = new Vector2(p, 1f);
-                    _holdFillImg.color = Color.Lerp(Palette.SunGold, Palette.NursePureRed, p);
+                    _holdFillImg.color = Color.Lerp(AntiqueGold, CrimsonSeal, p);
                 }
             }
             RefreshLayerVisibility();
@@ -1875,14 +2701,12 @@ namespace Outstander.UI
 
         public void ShowDayTransition(string dayHeader, int tempC, string subline)
         {
-            if (_hudDateText != null && !string.IsNullOrEmpty(dayHeader)) _hudDateText.text = dayHeader;
-            if (_hudTempText != null) _hudTempText.text = $"{tempC}°C";
-            if (_hudTempBadgeImg != null) _hudTempBadgeImg.color = GetHeatColor(tempC);
+            UpdateBookmarkHeader(dayHeader, tempC);
             if (_dayTransitionRoot == null) return;
 
             if (_dayTransHeaderText != null) _dayTransHeaderText.text = dayHeader ?? "";
             if (_dayTransTempText != null) _dayTransTempText.text = $"{tempC}°C";
-            if (_dayTransTempBadge != null) _dayTransTempBadge.color = GetHeatColor(tempC);
+            if (_dayTransTempSeal != null) _dayTransTempSeal.color = GetHeatColor(tempC);
             if (_dayTransSublineText != null) _dayTransSublineText.text = subline ?? "";
 
             _dayTransTimer = 0f;
@@ -1896,7 +2720,7 @@ namespace Outstander.UI
             IsPauseMenuOpen = visible;
             if (visible)
             {
-                var audio = FindAnyObjectByType<PhysiologicalAudioDirector>();
+                var audio = GetAudioDirector();
                 if (audio != null)
                 {
                     if (_ambienceSlider != null) _ambienceSlider.SetValueWithoutNotify(audio.AmbienceVolume);
@@ -1919,6 +2743,7 @@ namespace Outstander.UI
         public bool TriggerChoiceByIndex(int index)
         {
             if (_isTitleVisible || _isCalendarVisible || _isDossierVisible || IsPauseMenuOpen) return false;
+            if (_transitionMode != ChoiceTransitionMode.None) return false;
             if (index >= 0 && index < _choiceCallbacks.Count)
             {
                 _choiceCallbacks[index]?.Invoke();
@@ -1927,9 +2752,57 @@ namespace Outstander.UI
             return false;
         }
 
+        /// <summary>
+        /// Allows immediate Space/Click advance once a physical calling card has settled into Meursault's spoken subtitle.
+        /// </summary>
+        public bool SkipCardHoldIfReady()
+        {
+            if (_transitionMode == ChoiceTransitionMode.CardToSubtitleFlight &&
+                _cardSettledIntoSubtitle &&
+                _transitionTimer >= CardFlightDuration + 0.08f)
+            {
+                CompleteActiveChoiceTransition();
+                return true;
+            }
+            return false;
+        }
+
+        public void CancelActiveChoiceTransition()
+        {
+            _transitionMode = ChoiceTransitionMode.None;
+            _transitionTimer = 0f;
+            _pendingChoiceCallback = null;
+            _cardSettledIntoSubtitle = false;
+
+            if (_ripRootObj != null)
+            {
+                SafeDestroy(_ripRootObj);
+                _ripRootObj = null;
+            }
+            _ripLeftRt = null;
+            _ripRightRt = null;
+            _ripLeftGroup = null;
+            _ripRightGroup = null;
+            _ripShreds.Clear();
+
+            if (_flyingCardObj != null)
+            {
+                SafeDestroy(_flyingCardObj);
+                _flyingCardObj = null;
+            }
+            _flyingCardRt = null;
+            _flyingCardBackingGroup = null;
+            _flyingCardWholeGroup = null;
+            _flyingCardText = null;
+
+            _fadingUnselectedGroups.Clear();
+            _fadingUnselectedRts.Clear();
+            _fadingUnselectedStartPos.Clear();
+        }
+
         public void TriggerSilenceNow()
         {
-            if (_silenceActive)
+            if (_silenceActive && _transitionMode == ChoiceTransitionMode.None)
             {
                 _silenceActive = false;
                 if (_silenceBarRoot != null) _silenceBarRoot.SetActive(false);
@@ -1938,154 +2811,658 @@ namespace Outstander.UI
         }
 
         // =====================================================================
-        // DETROIT: BECOME HUMAN FLOATING GEOMETRIC CHOICE BUILDER
+        // MODE A — PIVOTAL CHOICES: TORN PAPER STRIPS + TEAR-APART TRANSITION
         // =====================================================================
 
-        private void BuildDetroitRadiatingChoices(IList<ChoiceSpec> choices)
+        private void BuildTornPaperChoices(IList<ChoiceSpec> choices)
         {
-            if (_detroitChoicesContainer == null || choices == null) return;
+            if (_choicesContainer == null || choices == null) return;
 
             int count = Mathf.Min(choices.Count, 4);
-            Vector2[] offsets = GetDetroitChoiceOffsets(count);
+            float stripW = 540f;
+            float stripH = count >= 4 ? 90f : 102f;
+            float spacingY = count >= 4 ? 104f : 122f;
+            float[] tilts = { -2.1f, 1.55f, -1.35f, 1.85f };
+            float[] xJitter = { -16f, 6f, -8f, 10f };
+
+            float totalH = (count - 1) * spacingY;
+            float topY = totalH * 0.5f - 14f;
 
             for (int i = 0; i < count; i++)
             {
                 var spec = choices[i];
-                Vector2 targetPos = offsets[i];
+                int variant = i % 4;
+                Vector2 basePos = new Vector2(-26f + xJitter[i], topY - i * spacingY);
+                float baseAngle = tilts[i];
 
-                // 1. Razor-thin hairline connector from central diamond hub (0,0) to choice diamond badge
-                float dist = targetPos.magnitude;
-                float angleDeg = Mathf.Atan2(targetPos.y, targetPos.x) * Mathf.Rad2Deg;
-                float trimStart = 22f;
-                float trimEnd = 22f;
-                float lineLen = Mathf.Max(12f, dist - trimStart - trimEnd);
-                Vector2 dir = dist > 0.01f ? targetPos / dist : Vector2.right;
+                var rootGo = new GameObject($"TornPaperChoice_{i}");
+                rootGo.transform.SetParent(_choicesContainer, false);
+                var rt = rootGo.AddComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+                rt.pivot = new Vector2(1f, 0.5f);
+                rt.anchoredPosition = basePos;
+                rt.sizeDelta = new Vector2(stripW, stripH);
+                rt.localEulerAngles = new Vector3(0f, 0f, baseAngle);
 
-                var lineImg = CJKFontProvider.CreatePanel(
-                    $"Connector_{i}",
-                    _detroitChoicesContainer,
-                    spec.isHypocriticalMask ? new Color(0.95f, 0.25f, 0.28f, 0.85f) : new Color(1f, 0.99f, 0.96f, 0.82f));
-                lineImg.raycastTarget = false;
-                lineImg.rectTransform.anchorMin = lineImg.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-                lineImg.rectTransform.pivot = new Vector2(0f, 0.5f);
-                lineImg.rectTransform.anchoredPosition = dir * trimStart;
-                lineImg.rectTransform.sizeDelta = new Vector2(lineLen, 1.8f);
-                lineImg.rectTransform.localEulerAngles = new Vector3(0f, 0f, angleDeg);
-                _activeChoiceObjects.Add(lineImg.gameObject);
+                var cg = rootGo.AddComponent<CanvasGroup>();
+                cg.alpha = 1f;
+                _activeChoiceObjects.Add(rootGo);
 
-                // 2. Open-Air Floating Choice Node (NO opaque black button box!)
-                var nodeGo = new GameObject($"DetroitChoice_{i}");
-                nodeGo.transform.SetParent(_detroitChoicesContainer, false);
-                var nodeRt = nodeGo.AddComponent<RectTransform>();
-                nodeRt.anchorMin = nodeRt.anchorMax = new Vector2(0f, 0.5f);
-                nodeRt.pivot = new Vector2(0f, 0.5f);
-                nodeRt.anchoredPosition = targetPos;
-                nodeRt.sizeDelta = new Vector2(540f, 64f);
-                _activeChoiceObjects.Add(nodeGo);
+                // Soft warm paper shadow behind torn silhouette
+                var shadowImg = CJKFontProvider.CreateShape("TornShadow", rt, CJKFontProvider.GetTornPaperFullSprite(variant), SoftShadowUmber);
+                shadowImg.rectTransform.anchorMin = Vector2.zero;
+                shadowImg.rectTransform.anchorMax = Vector2.one;
+                shadowImg.rectTransform.offsetMin = new Vector2(5f, -7f);
+                shadowImg.rectTransform.offsetMax = new Vector2(5f, -7f);
 
-                // Invisible hit target at rest (alpha 0); ultra-subtle luminous frost (alpha 0.16) on hover
-                var hitImg = nodeGo.AddComponent<Image>();
-                hitImg.sprite = CJKFontProvider.GetSolidSprite();
-                hitImg.color = Color.white;
+                // Hand-torn cotton paper slip body
+                Color paperTint = spec.isHypocriticalMask ? PaperAgedMask : PaperIvory;
+                var paperImg = CJKFontProvider.CreateShape("TornPaperBody", rt, CJKFontProvider.GetTornPaperFullSprite(variant), paperTint);
+                paperImg.raycastTarget = true;
+                StretchFull(paperImg.rectTransform);
 
-                var btn = nodeGo.AddComponent<Button>();
-                btn.targetGraphic = hitImg;
+                // Delicate center tear-seam highlight line (intensifies on hover to invite tearing!)
+                var seamRule = CJKFontProvider.CreatePanel("TearSeamHint", paperImg.transform, new Color(0.788f, 0.573f, 0.180f, 0.20f));
+                seamRule.raycastTarget = false;
+                seamRule.rectTransform.anchorMin = new Vector2(0.50f, 0.12f);
+                seamRule.rectTransform.anchorMax = new Vector2(0.50f, 0.88f);
+                seamRule.rectTransform.sizeDelta = new Vector2(1.2f, 0f);
+
+                // Stamped Roman wax-ink seal badge on left (I / II / III / IV)
+                Color sealCol = spec.isHypocriticalMask ? CrimsonSeal : TerracottaFoil;
+                var waxSeal = CJKFontProvider.CreateShape("RomanWaxSeal", paperImg.transform, CJKFontProvider.GetWaxSealSprite(), sealCol);
+                waxSeal.rectTransform.anchorMin = waxSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                waxSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                waxSeal.rectTransform.anchoredPosition = new Vector2(52f, 0f);
+                waxSeal.rectTransform.sizeDelta = new Vector2(36f, 36f);
+
+                var romanTxt = CJKFontProvider.CreateText("RomanNum", waxSeal.transform, RomanNumerals[i], 16f, PaperIvory, TextAlignmentOptions.Center);
+                romanTxt.fontStyle = FontStyles.Bold;
+                StretchFull(romanTxt.rectTransform);
+
+                // Tiny hairline rule next to wax seal
+                var vRule = CJKFontProvider.CreatePanel("TagRule", paperImg.transform, IndigoHairline);
+                vRule.raycastTarget = false;
+                vRule.rectTransform.anchorMin = new Vector2(0f, 0.22f);
+                vRule.rectTransform.anchorMax = new Vector2(0f, 0.78f);
+                vRule.rectTransform.anchoredPosition = new Vector2(82f, 0f);
+                vRule.rectTransform.sizeDelta = new Vector2(1f, 0f);
+
+                // Deep Indigo Ink (or Crimson Mask Ink) literary prose
+                Color inkCol = spec.isHypocriticalMask ? CrimsonSeal : IndigoInk;
+                var labelTxt = CJKFontProvider.CreateText("ChoiceLabel", paperImg.transform, spec.label, 20.5f, inkCol, TextAlignmentOptions.MidlineLeft);
+                labelTxt.lineSpacing = 4f;
+                labelTxt.characterSpacing = 0.6f;
+                labelTxt.rectTransform.anchorMin = Vector2.zero;
+                labelTxt.rectTransform.anchorMax = Vector2.one;
+                labelTxt.rectTransform.offsetMin = new Vector2(96f, 10f);
+                labelTxt.rectTransform.offsetMax = new Vector2(-34f, -10f);
+
+                // Button & tactile hover triggers
+                var btn = paperImg.gameObject.AddComponent<Button>();
+                btn.targetGraphic = paperImg;
                 var cb = btn.colors;
-                cb.normalColor = new Color(1f, 0.98f, 0.92f, 0.0f);
-                cb.highlightedColor = new Color(1f, 0.97f, 0.88f, 0.16f);
-                cb.pressedColor = new Color(1f, 0.72f, 0.22f, 0.24f);
-                cb.selectedColor = new Color(1f, 0.97f, 0.88f, 0.12f);
-                cb.colorMultiplier = 1f;
-                cb.fadeDuration = 0.1f;
+                cb.normalColor = paperTint;
+                cb.highlightedColor = Color.Lerp(paperTint, Color.white, 0.35f);
+                cb.pressedColor = PaperArchival;
+                cb.selectedColor = paperTint;
+                cb.fadeDuration = 0.08f;
                 btn.colors = cb;
 
-                // Angular rotated diamond key badge (1/2/3/4)
-                Color badgeColor = spec.isHypocriticalMask ? Palette.NursePureRed : Palette.SunGold;
-                var badgeFill = CJKFontProvider.CreateShape("KeyDiamond", nodeRt, spec.isHypocriticalMask ? CJKFontProvider.GetHollowDiamondSprite() : CJKFontProvider.GetDiamondSprite(), badgeColor);
-                badgeFill.rectTransform.anchorMin = badgeFill.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-                badgeFill.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                badgeFill.rectTransform.anchoredPosition = Vector2.zero;
-                badgeFill.rectTransform.sizeDelta = new Vector2(36f, 36f);
-
-                var badgeOuter = CJKFontProvider.CreateShape("KeyDiamondOutline", badgeFill.transform, CJKFontProvider.GetHollowDiamondSprite(), OpenAirIvory);
-                badgeOuter.rectTransform.anchorMin = badgeOuter.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                badgeOuter.rectTransform.sizeDelta = new Vector2(42f, 42f);
-
-                var numTxt = CJKFontProvider.CreateText("KeyNum", badgeFill.transform, (i + 1).ToString(), 19f, spec.isHypocriticalMask ? OpenAirIvory : DeepUltramarineInk, TextAlignmentOptions.Center, openAirOutline: spec.isHypocriticalMask);
-                numTxt.fontStyle = FontStyles.Bold;
-                StretchFull(numTxt.rectTransform);
-
-                // Crisp Open-Air Floating Label Text (NO black box!)
-                Color textCol = spec.isHypocriticalMask ? MaskRoseInk : OpenAirIvory;
-                var labelTxt = CJKFontProvider.CreateText("ChoiceLabel", nodeRt, spec.label, 23f, textCol, TextAlignmentOptions.MidlineLeft, openAirOutline: true);
-                labelTxt.fontStyle = FontStyles.Bold;
-                labelTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
-                labelTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
-                labelTxt.rectTransform.offsetMin = new Vector2(32f, 4f);
-                labelTxt.rectTransform.offsetMax = new Vector2(-8f, -4f);
-
-                // Angled SunGold/Cobalt hover underline (starts faint, flares bright on hover)
-                var underline = CJKFontProvider.CreatePanel("HoverUnderline", nodeRt, spec.isHypocriticalMask ? Palette.NursePureRed : Palette.SunGold);
-                underline.raycastTarget = false;
-                underline.rectTransform.anchorMin = new Vector2(0f, 0f);
-                underline.rectTransform.anchorMax = new Vector2(0.82f, 0f);
-                underline.rectTransform.offsetMin = new Vector2(32f, 4f);
-                underline.rectTransform.offsetMax = new Vector2(0f, 6.5f);
-                underline.color = new Color(underline.color.r, underline.color.g, underline.color.b, 0.22f);
-
-                // Hover visual polish via EventTrigger (no extra MonoBehaviour!)
-                var trig = nodeGo.AddComponent<EventTrigger>();
-                var enterEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
-                enterEntry.callback.AddListener(_ =>
+                var visual = new ActiveChoiceVisual
                 {
-                    underline.color = spec.isHypocriticalMask ? Palette.NursePureRed : Palette.SunGold;
-                    badgeFill.rectTransform.localScale = Vector3.one * 1.16f;
-                    labelTxt.color = spec.isHypocriticalMask ? Palette.CoralTerracotta : Palette.SunGold;
-                });
-                trig.triggers.Add(enterEntry);
+                    root = rootGo,
+                    rt = rt,
+                    group = cg,
+                    shadowImg = shadowImg,
+                    highlightRule = seamRule,
+                    labelText = labelTxt,
+                    spec = spec,
+                    mode = ChoicePresentation.TornPaper,
+                    variant = variant,
+                    index = i,
+                    basePos = basePos,
+                    baseAngle = baseAngle,
+                    phase = i * 1.45f,
+                    size = new Vector2(stripW, stripH),
+                    accentColor = sealCol
+                };
+                _activeChoiceVisuals.Add(visual);
 
-                var exitEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-                exitEntry.callback.AddListener(_ =>
-                {
-                    underline.color = new Color(badgeColor.r, badgeColor.g, badgeColor.b, 0.22f);
-                    badgeFill.rectTransform.localScale = Vector3.one;
-                    labelTxt.color = textCol;
-                });
-                trig.triggers.Add(exitEntry);
+                AttachChoiceHoverTriggers(paperImg.gameObject, visual);
 
                 if (spec.isHypocriticalMask)
                 {
                     _heatShimmerTexts.Add(labelTxt);
                 }
 
-                Action wrapped = () =>
-                {
-                    _silenceActive = false;
-                    if (_silenceBarRoot != null) _silenceBarRoot.SetActive(false);
-                    spec.onSelected?.Invoke();
-                };
+                ActiveChoiceVisual capturedVis = visual;
+                Action wrapped = () => BeginTornPaperRipTransition(capturedVis);
                 _choiceCallbacks.Add(wrapped);
                 btn.onClick.AddListener(() => wrapped());
             }
         }
 
-        private static Vector2[] GetDetroitChoiceOffsets(int count)
+        private void BeginTornPaperRipTransition(ActiveChoiceVisual chosen)
         {
-            switch (count)
+            if (chosen == null || _transitionMode != ChoiceTransitionMode.None) return;
+
+            _transitionMode = ChoiceTransitionMode.TornPaperRip;
+            _transitionTimer = 0f;
+            _pendingChoiceCallback = chosen.spec.onSelected;
+
+            _silenceActive = false;
+            if (_silenceBarRoot != null) _silenceBarRoot.SetActive(false);
+
+            // Immediately fire authentic fibrous paper-tear SFX!
+            GetAudioDirector()?.PlayPaperTear();
+
+            // Prepare unselected strips to drift gently away
+            PrepareUnselectedFade(chosen);
+
+            // Compute exact canvas-local center position of the chosen torn strip before hiding it
+            Vector2 canvasCenterPos = GetRectCenterInTargetSpace(chosen.rt, _choiceTransitionRoot);
+            float angle = chosen.rt.localEulerAngles.z;
+            if (angle > 180f) angle -= 360f;
+
+            // Hide intact chosen strip
+            chosen.root.SetActive(false);
+
+            // Create Rip Assembly at exact screen position
+            _ripRootObj = new GameObject("ActiveTornPaperRip");
+            _ripRootObj.transform.SetParent(_choiceTransitionRoot, false);
+            var ripRootRt = _ripRootObj.AddComponent<RectTransform>();
+            ripRootRt.anchorMin = ripRootRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ripRootRt.pivot = new Vector2(0.5f, 0.5f);
+            ripRootRt.anchoredPosition = canvasCenterPos;
+            ripRootRt.sizeDelta = chosen.size;
+            ripRootRt.localEulerAngles = new Vector3(0f, 0f, angle);
+
+            float h = chosen.size.y;
+            float halfWFrac = CJKFontProvider.TornHalfWidth / (float)CJKFontProvider.TornPaperWidth;
+            float rightStartFrac = CJKFontProvider.TornRightOffsetX / (float)CJKFontProvider.TornPaperWidth;
+
+            Color paperTint = chosen.spec.isHypocriticalMask ? PaperAgedMask : PaperIvory;
+            Color inkCol = chosen.spec.isHypocriticalMask ? CrimsonSeal : IndigoInk;
+            Color sealCol = chosen.spec.isHypocriticalMask ? CrimsonSeal : TerracottaFoil;
+
+            // --- LEFT TORN HALF (exact pixel-matched jagged right edge + clipped left half of ink text) ---
+            _ripLeftRt = BuildTornHalfPiece(
+                "TornHalf_Left",
+                ripRootRt,
+                isLeft: true,
+                variant: chosen.variant,
+                anchorMinX: 0f,
+                anchorMaxX: halfWFrac,
+                fullSize: chosen.size,
+                paperTint: paperTint,
+                sealColor: sealCol,
+                inkColor: inkCol,
+                romanIndex: chosen.index,
+                label: chosen.spec.label,
+                out _ripLeftGroup);
+            _ripLeftStartPos = _ripLeftRt.anchoredPosition;
+
+            // --- RIGHT TORN HALF (exact interlocking jagged left edge + clipped right half of ink text) ---
+            _ripRightRt = BuildTornHalfPiece(
+                "TornHalf_Right",
+                ripRootRt,
+                isLeft: false,
+                variant: chosen.variant,
+                anchorMinX: rightStartFrac,
+                anchorMaxX: 1f,
+                fullSize: chosen.size,
+                paperTint: paperTint,
+                sealColor: sealCol,
+                inkColor: inkCol,
+                romanIndex: chosen.index,
+                label: chosen.spec.label,
+                out _ripRightGroup);
+            _ripRightStartPos = _ripRightRt.anchoredPosition;
+
+            // --- 15 PROCEDURAL JAGGED COTTON-FIBER SHREDS BURSTING ALONG THE CENTER SEAM ---
+            _ripShreds.Clear();
+            var rng = new System.Random(1942 + chosen.index * 37 + Mathf.RoundToInt(Time.unscaledTime * 100f));
+            const int shredCount = 15;
+            for (int s = 0; s < shredCount; s++)
             {
-                case 1:
-                    return new[] { new Vector2(126f, 0f) };
-                case 2:
-                    return new[] { new Vector2(118f, 68f), new Vector2(138f, -68f) };
-                case 3:
-                    return new[] { new Vector2(110f, 118f), new Vector2(150f, 0f), new Vector2(110f, -118f) };
-                default:
-                    return new[] { new Vector2(100f, 152f), new Vector2(146f, 52f), new Vector2(146f, -52f), new Vector2(100f, -152f) };
+                float fracY = (s + 0.5f) / shredCount - 0.5f;
+                var shImg = CJKFontProvider.CreateShape($"PaperShred_{s}", ripRootRt, CJKFontProvider.GetPaperShredSprite(s % 3), Color.Lerp(paperTint, Color.white, 0.25f));
+                var shRt = shImg.rectTransform;
+                shRt.anchorMin = shRt.anchorMax = new Vector2(0.5f, 0.5f);
+                shRt.pivot = new Vector2(0.5f, 0.5f);
+
+                float sz = Mathf.Lerp(9f, 20f, (float)rng.NextDouble());
+                shRt.sizeDelta = new Vector2(sz, sz * Mathf.Lerp(0.65f, 1.35f, (float)rng.NextDouble()));
+
+                Vector2 startPos = new Vector2(((float)rng.NextDouble() - 0.5f) * 16f, fracY * (h * 0.88f));
+                shRt.anchoredPosition = startPos;
+
+                float dirX = (s % 2 == 0 ? 1f : -1f) * Mathf.Lerp(65f, 225f, (float)rng.NextDouble());
+                float dirY = Mathf.Lerp(30f, 145f, (float)rng.NextDouble()) + fracY * 70f;
+
+                _ripShreds.Add(new PaperShredState
+                {
+                    rt = shRt,
+                    img = shImg,
+                    pos = startPos,
+                    vel = new Vector2(dirX, dirY),
+                    rot = (float)rng.NextDouble() * 360f,
+                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(160f, 520f, (float)rng.NextDouble()),
+                    flutterPhase = (float)rng.NextDouble() * 6.28f,
+                    flutterAmp = Mathf.Lerp(18f, 48f, (float)rng.NextDouble()),
+                    life = 0f,
+                    maxLife = Mathf.Lerp(0.42f, 0.58f, (float)rng.NextDouble())
+                });
             }
         }
 
+        private RectTransform BuildTornHalfPiece(
+            string name,
+            RectTransform parent,
+            bool isLeft,
+            int variant,
+            float anchorMinX,
+            float anchorMaxX,
+            Vector2 fullSize,
+            Color paperTint,
+            Color sealColor,
+            Color inkColor,
+            int romanIndex,
+            string label,
+            out CanvasGroup group)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.pivot = new Vector2(isLeft ? 0.72f : 0.28f, 0.5f);
+            rt.anchorMin = new Vector2(anchorMinX, 0f);
+            rt.anchorMax = new Vector2(anchorMaxX, 1f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+
+            group = go.AddComponent<CanvasGroup>();
+            group.alpha = 1f;
+
+            // Shadow behind torn half
+            var shadow = CJKFontProvider.CreateShape("HalfShadow", rt, CJKFontProvider.GetTornPaperHalfSprite(variant, isLeft), SoftShadowUmber);
+            shadow.rectTransform.anchorMin = Vector2.zero;
+            shadow.rectTransform.anchorMax = Vector2.one;
+            shadow.rectTransform.offsetMin = new Vector2(5f, -7f);
+            shadow.rectTransform.offsetMax = new Vector2(5f, -7f);
+
+            // Jagged cotton half sprite
+            var halfBg = CJKFontProvider.CreateShape("HalfPaper", rt, CJKFontProvider.GetTornPaperHalfSprite(variant, isLeft), paperTint);
+            StretchFull(halfBg.rectTransform);
+
+            // Clipped interior container using RectMask2D so the ink text literally rips across the center seam!
+            var maskGo = new GameObject("TextSplitMask");
+            maskGo.transform.SetParent(rt, false);
+            var maskRt = maskGo.AddComponent<RectTransform>();
+            float splitFracInHalf = isLeft
+                ? (0.5f / (anchorMaxX - anchorMinX))
+                : ((0.5f - anchorMinX) / (anchorMaxX - anchorMinX));
+            maskRt.anchorMin = new Vector2(isLeft ? 0f : splitFracInHalf, 0f);
+            maskRt.anchorMax = new Vector2(isLeft ? splitFracInHalf : 1f, 1f);
+            maskRt.offsetMin = maskRt.offsetMax = Vector2.zero;
+            maskGo.AddComponent<RectMask2D>();
+
+            // Reconstruct the full strip's content frame aligned identically to the original full strip!
+            var contentGo = new GameObject("FullContentMirror");
+            contentGo.transform.SetParent(maskRt, false);
+            var contentRt = contentGo.AddComponent<RectTransform>();
+            contentRt.anchorMin = contentRt.anchorMax = new Vector2(isLeft ? 0f : 1f, 0.5f);
+            contentRt.pivot = new Vector2(isLeft ? 0f : 1f, 0.5f);
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = fullSize;
+
+            if (isLeft)
+            {
+                var waxSeal = CJKFontProvider.CreateShape("RomanWaxSeal", contentRt, CJKFontProvider.GetWaxSealSprite(), sealColor);
+                waxSeal.rectTransform.anchorMin = waxSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                waxSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                waxSeal.rectTransform.anchoredPosition = new Vector2(52f, 0f);
+                waxSeal.rectTransform.sizeDelta = new Vector2(36f, 36f);
+
+                var romanTxt = CJKFontProvider.CreateText("RomanNum", waxSeal.transform, RomanNumerals[Mathf.Clamp(romanIndex, 0, 3)], 16f, PaperIvory, TextAlignmentOptions.Center);
+                romanTxt.fontStyle = FontStyles.Bold;
+                StretchFull(romanTxt.rectTransform);
+
+                var vRule = CJKFontProvider.CreatePanel("TagRule", contentRt, IndigoHairline);
+                vRule.raycastTarget = false;
+                vRule.rectTransform.anchorMin = new Vector2(0f, 0.22f);
+                vRule.rectTransform.anchorMax = new Vector2(0f, 0.78f);
+                vRule.rectTransform.anchoredPosition = new Vector2(82f, 0f);
+                vRule.rectTransform.sizeDelta = new Vector2(1f, 0f);
+            }
+
+            var txt = CJKFontProvider.CreateText("SplitChoiceLabel", contentRt, label, 20.5f, inkColor, TextAlignmentOptions.MidlineLeft);
+            txt.lineSpacing = 4f;
+            txt.characterSpacing = 0.6f;
+            txt.rectTransform.anchorMin = Vector2.zero;
+            txt.rectTransform.anchorMax = Vector2.one;
+            txt.rectTransform.offsetMin = new Vector2(96f, 10f);
+            txt.rectTransform.offsetMax = new Vector2(-34f, -10f);
+
+            return rt;
+        }
+
         // =====================================================================
-        // PERSONA 5 ALGIERS DISTRICT EVENT MAP PIN BUILDER
+        // MODE B — STANDARD CHOICES: PHYSICAL TACTILE CARDS + SUBTITLE FLIGHT
+        // =====================================================================
+
+        private void BuildTactileCardChoices(IList<ChoiceSpec> choices)
+        {
+            if (_choicesContainer == null || choices == null) return;
+
+            int count = Mathf.Min(choices.Count, 4);
+            float cardW = 475f;
+            float cardH = count >= 4 ? 80f : 88f;
+            float spacingY = count >= 4 ? 94f : 106f;
+
+            // Elegant fanned calling-card hand on the right-lower editorial quadrant
+            float[] fanAngles = count == 1
+                ? new[] { 0.4f }
+                : (count == 2 ? new[] { 1.1f, -0.9f }
+                : (count == 3 ? new[] { 1.5f, 0.1f, -1.3f }
+                : new[] { 1.8f, 0.6f, -0.6f, -1.7f }));
+
+            float[] fanOffsetX = count == 1
+                ? new[] { -22f }
+                : (count == 2 ? new[] { -34f, -16f }
+                : (count == 3 ? new[] { -40f, -24f, -12f }
+                : new[] { -44f, -30f, -18f, -10f }));
+
+            float totalH = (count - 1) * spacingY;
+            float topY = totalH * 0.5f - 28f;
+
+            Color[] honestFoils = { TerracottaFoil, MediterraneanCobalt, AntiqueGold, TerracottaFoil };
+
+            for (int i = 0; i < count; i++)
+            {
+                var spec = choices[i];
+                Vector2 basePos = new Vector2(fanOffsetX[i], topY - i * spacingY);
+                float baseAngle = fanAngles[i];
+                Color foilColor = spec.isHypocriticalMask ? CrimsonSeal : honestFoils[i % honestFoils.Length];
+                Color cardTint = spec.isHypocriticalMask ? PaperAgedMask : PaperIvory;
+
+                var rootGo = new GameObject($"TactileCardChoice_{i}");
+                rootGo.transform.SetParent(_choicesContainer, false);
+                var rt = rootGo.AddComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+                rt.pivot = new Vector2(1f, 0.5f);
+                rt.anchoredPosition = basePos;
+                rt.sizeDelta = new Vector2(cardW, cardH);
+                rt.localEulerAngles = new Vector3(0f, 0f, baseAngle);
+
+                var cg = rootGo.AddComponent<CanvasGroup>();
+                cg.alpha = 1f;
+                _activeChoiceObjects.Add(rootGo);
+
+                // Multi-layer soft floating paper drop shadow
+                var shadowImg = CJKFontProvider.CreateSoftShadow("CardShadow", rt, SoftShadowUmber, new Vector2(14f, 14f), new Vector2(5f, -8f));
+
+                // Physical cotton-stock calling card body
+                var cardBg = CJKFontProvider.CreatePaperPanel("CardStock", rt, cardTint);
+                cardBg.raycastTarget = true;
+                StretchFull(cardBg.rectTransform);
+
+                // Delicate 1px inset hairline frame
+                var insetFrameHolder = new GameObject("InsetHairline");
+                insetFrameHolder.transform.SetParent(cardBg.transform, false);
+                var ifRt = insetFrameHolder.AddComponent<RectTransform>();
+                StretchFull(ifRt);
+                AddInsetHairlineFrame(ifRt, IndigoHairline, 5f, 1f);
+
+                // Subtle 4px left editorial foil bar
+                var leftFoil = CJKFontProvider.CreatePanel("CardFoilBar", cardBg.transform, foilColor);
+                leftFoil.raycastTarget = false;
+                leftFoil.rectTransform.anchorMin = new Vector2(0f, 0f);
+                leftFoil.rectTransform.anchorMax = new Vector2(0f, 1f);
+                leftFoil.rectTransform.pivot = new Vector2(0f, 0.5f);
+                leftFoil.rectTransform.sizeDelta = new Vector2(4.5f, 0f);
+
+                // Tiny refined top-left index number ("01" / "02") + micro-rule
+                var idxTxt = CJKFontProvider.CreateText("CardIndex", cardBg.transform, $"0{i + 1}", 12.5f, foilColor, TextAlignmentOptions.TopLeft);
+                idxTxt.fontStyle = FontStyles.Bold;
+                idxTxt.characterSpacing = 2.0f;
+                idxTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
+                idxTxt.rectTransform.anchorMax = new Vector2(0f, 1f);
+                idxTxt.rectTransform.pivot = new Vector2(0f, 1f);
+                idxTxt.rectTransform.anchoredPosition = new Vector2(18f, -9f);
+                idxTxt.rectTransform.sizeDelta = new Vector2(32f, 18f);
+
+                var microRule = CJKFontProvider.CreatePanel("CardMicroRule", cardBg.transform, new Color(foilColor.r, foilColor.g, foilColor.b, 0.45f));
+                microRule.raycastTarget = false;
+                microRule.rectTransform.anchorMin = new Vector2(0f, 1f);
+                microRule.rectTransform.anchorMax = new Vector2(0f, 1f);
+                microRule.rectTransform.pivot = new Vector2(0f, 0.5f);
+                microRule.rectTransform.anchoredPosition = new Vector2(44f, -17f);
+                microRule.rectTransform.sizeDelta = new Vector2(22f, 1f);
+
+                // Crisp dark Mediterranean indigo ink prose
+                Color inkCol = spec.isHypocriticalMask ? CrimsonSeal : IndigoInk;
+                var labelTxt = CJKFontProvider.CreateText("ChoiceLabel", cardBg.transform, spec.label, 19.5f, inkCol, TextAlignmentOptions.MidlineLeft);
+                labelTxt.lineSpacing = 3.5f;
+                labelTxt.characterSpacing = 0.5f;
+                labelTxt.rectTransform.anchorMin = Vector2.zero;
+                labelTxt.rectTransform.anchorMax = Vector2.one;
+                labelTxt.rectTransform.offsetMin = new Vector2(20f, 8f);
+                labelTxt.rectTransform.offsetMax = new Vector2(-18f, -22f);
+
+                var btn = cardBg.gameObject.AddComponent<Button>();
+                btn.targetGraphic = cardBg;
+                var cb = btn.colors;
+                cb.normalColor = cardTint;
+                cb.highlightedColor = Color.Lerp(cardTint, Color.white, 0.45f);
+                cb.pressedColor = PaperArchival;
+                cb.selectedColor = cardTint;
+                cb.fadeDuration = 0.08f;
+                btn.colors = cb;
+
+                var visual = new ActiveChoiceVisual
+                {
+                    root = rootGo,
+                    rt = rt,
+                    group = cg,
+                    shadowImg = shadowImg,
+                    highlightRule = microRule,
+                    labelText = labelTxt,
+                    spec = spec,
+                    mode = ChoicePresentation.TactileCard,
+                    variant = i % 4,
+                    index = i,
+                    basePos = basePos,
+                    baseAngle = baseAngle,
+                    phase = i * 1.15f,
+                    size = new Vector2(cardW, cardH),
+                    accentColor = foilColor
+                };
+                _activeChoiceVisuals.Add(visual);
+
+                AttachChoiceHoverTriggers(cardBg.gameObject, visual);
+
+                if (spec.isHypocriticalMask)
+                {
+                    _heatShimmerTexts.Add(labelTxt);
+                }
+
+                ActiveChoiceVisual capturedVis = visual;
+                Action wrapped = () => BeginCardToSubtitleTransition(capturedVis);
+                _choiceCallbacks.Add(wrapped);
+                btn.onClick.AddListener(() => wrapped());
+            }
+        }
+
+        private void BeginCardToSubtitleTransition(ActiveChoiceVisual chosen)
+        {
+            if (chosen == null || _transitionMode != ChoiceTransitionMode.None) return;
+
+            _transitionMode = ChoiceTransitionMode.CardToSubtitleFlight;
+            _transitionTimer = 0f;
+            _cardSettledIntoSubtitle = false;
+            _pendingChoiceCallback = chosen.spec.onSelected;
+            _cardSpokenFormatted = FormatMeursaultSpokenLine(chosen.spec.label);
+
+            _silenceActive = false;
+            if (_silenceBarRoot != null) _silenceBarRoot.SetActive(false);
+
+            // Immediately play tactile thick cardstock snap & velvet slide SFX!
+            GetAudioDirector()?.PlayCardSelect();
+
+            // Fade out unselected cards gently
+            PrepareUnselectedFade(chosen);
+
+            // Capture starting center in transition overlay space
+            _cardStartPos = GetRectCenterInTargetSpace(chosen.rt, _choiceTransitionRoot);
+            _cardStartAngle = chosen.rt.localEulerAngles.z;
+            if (_cardStartAngle > 180f) _cardStartAngle -= 360f;
+
+            // Compute exact target landing spot aligned with the settled bottom subtitle slot!
+            if (_canvasRect != null)
+            {
+                float cw = _canvasRect.rect.width;
+                float ch = _canvasRect.rect.height;
+                _cardTargetPos = new Vector2(-cw * 0.38f + chosen.size.x * 0.5f, -ch * 0.395f);
+            }
+            else
+            {
+                _cardTargetPos = new Vector2(-460f, -415f);
+            }
+
+            // Hide original card
+            chosen.root.SetActive(false);
+
+            // Spawn graceful gliding physical card inside full-canvas transition overlay
+            _flyingCardObj = new GameObject("FlyingTactileCard");
+            _flyingCardObj.transform.SetParent(_choiceTransitionRoot, false);
+            _flyingCardRt = _flyingCardObj.AddComponent<RectTransform>();
+            _flyingCardRt.anchorMin = _flyingCardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _flyingCardRt.pivot = new Vector2(0.5f, 0.5f);
+            _flyingCardRt.anchoredPosition = _cardStartPos;
+            _flyingCardRt.sizeDelta = chosen.size;
+            _flyingCardRt.localEulerAngles = new Vector3(0f, 0f, _cardStartAngle);
+
+            _flyingCardWholeGroup = _flyingCardObj.AddComponent<CanvasGroup>();
+            _flyingCardWholeGroup.alpha = 1f;
+
+            // Separate CanvasGroup for the physical paper backing so it dissolves smoothly as prose lands into subtitle!
+            var backingGo = new GameObject("CardBackingGroup");
+            backingGo.transform.SetParent(_flyingCardRt, false);
+            var backingRt = backingGo.AddComponent<RectTransform>();
+            StretchFull(backingRt);
+            _flyingCardBackingGroup = backingGo.AddComponent<CanvasGroup>();
+            _flyingCardBackingGroup.alpha = 1f;
+
+            CJKFontProvider.CreateSoftShadow("FlyingCardShadow", backingRt, SoftShadowDeep, new Vector2(18f, 18f), new Vector2(6f, -12f));
+            Color cardTint = chosen.spec.isHypocriticalMask ? PaperAgedMask : PaperIvory;
+            var bgImg = CJKFontProvider.CreatePaperPanel("FlyingCardPaper", backingRt, cardTint);
+            bgImg.raycastTarget = false;
+            StretchFull(bgImg.rectTransform);
+            AddInsetHairlineFrame(bgImg.rectTransform, IndigoHairline, 5f, 1f);
+
+            var foil = CJKFontProvider.CreatePanel("FlyingCardFoil", backingRt, chosen.accentColor);
+            foil.raycastTarget = false;
+            foil.rectTransform.anchorMin = new Vector2(0f, 0f);
+            foil.rectTransform.anchorMax = new Vector2(0f, 1f);
+            foil.rectTransform.pivot = new Vector2(0f, 0.5f);
+            foil.rectTransform.sizeDelta = new Vector2(4.5f, 0f);
+
+            // Flying card prose text (morphs smoothly from indigo/crimson ink to luminous ivory subtitle!)
+            _cardStartInkColor = chosen.spec.isHypocriticalMask ? CrimsonSeal : IndigoInk;
+            _flyingCardText = CJKFontProvider.CreateText("FlyingCardText", _flyingCardRt, chosen.spec.label, 20.5f, _cardStartInkColor, TextAlignmentOptions.MidlineLeft, openAirOutline: false);
+            _flyingCardText.lineSpacing = 4f;
+            _flyingCardText.rectTransform.anchorMin = Vector2.zero;
+            _flyingCardText.rectTransform.anchorMax = Vector2.one;
+            _flyingCardText.rectTransform.offsetMin = new Vector2(20f, 8f);
+            _flyingCardText.rectTransform.offsetMax = new Vector2(-18f, -12f);
+        }
+
+        private void PrepareUnselectedFade(ActiveChoiceVisual chosen)
+        {
+            _fadingUnselectedGroups.Clear();
+            _fadingUnselectedRts.Clear();
+            _fadingUnselectedStartPos.Clear();
+
+            for (int i = 0; i < _activeChoiceVisuals.Count; i++)
+            {
+                var vis = _activeChoiceVisuals[i];
+                if (vis == null || vis == chosen || vis.root == null) continue;
+                if (vis.group != null)
+                {
+                    vis.group.interactable = false;
+                    vis.group.blocksRaycasts = false;
+                    _fadingUnselectedGroups.Add(vis.group);
+                    _fadingUnselectedRts.Add(vis.rt);
+                    _fadingUnselectedStartPos.Add(vis.rt.anchoredPosition);
+                }
+            }
+        }
+
+        private void AttachChoiceHoverTriggers(GameObject target, ActiveChoiceVisual visual)
+        {
+            var trig = target.AddComponent<EventTrigger>();
+
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(_ =>
+            {
+                if (_transitionMode != ChoiceTransitionMode.None) return;
+                visual.hoverTarget = 1f;
+                PlayUiTickSafe();
+            });
+            trig.triggers.Add(enter);
+
+            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exit.callback.AddListener(_ =>
+            {
+                visual.hoverTarget = 0f;
+            });
+            trig.triggers.Add(exit);
+        }
+
+        private static string FormatMeursaultSpokenLine(string rawLabel)
+        {
+            if (string.IsNullOrWhiteSpace(rawLabel)) return "";
+            string s = rawLabel.Trim();
+
+            // If label already contains a direct quotation 『...』, elevate that direct speech cleanly!
+            int openQ = s.IndexOf('『');
+            int closeQ = s.LastIndexOf('』');
+            if (openQ >= 0 && closeQ > openQ + 1)
+            {
+                string spoken = s.Substring(openQ + 1, closeQ - openQ - 1).Trim();
+                return $"<color=#E6C17A><b>默尔索</b></color>　「{spoken}」";
+            }
+
+            // Strip optional leading 【...】 tactical tag if present
+            if (s.StartsWith("【"))
+            {
+                int endTag = s.IndexOf('】');
+                if (endTag > 0 && endTag + 1 < s.Length)
+                {
+                    s = s.Substring(endTag + 1).Trim();
+                }
+            }
+
+            return $"<color=#E6C17A><b>默尔索</b></color>　「{s}」";
+        }
+
+        private Vector2 GetRectCenterInTargetSpace(RectTransform source, RectTransform targetSpace)
+        {
+            if (source == null || targetSpace == null) return Vector2.zero;
+            Vector3 worldCenter = source.TransformPoint(source.rect.center);
+            Vector3 localInTarget = targetSpace.InverseTransformPoint(worldCenter);
+            return new Vector2(localInTarget.x, localInTarget.y);
+        }
+
+        private void CompleteActiveChoiceTransition()
+        {
+            var cb = _pendingChoiceCallback;
+            CancelActiveChoiceTransition();
+            cb?.Invoke();
+        }
+
+        // =====================================================================
+        // 1942 ARCHIVAL FOLDING STREET MAP PIN BUILDER
         // =====================================================================
 
         private void RebuildDistrictMapPins(IList<CalendarCardSpec> cards, bool isPrisonCollapse)
@@ -2103,7 +3480,6 @@ namespace Outstander.UI
                 return;
             }
 
-            // Default preview to first unlocked card (or first card)
             CalendarCardSpec defaultPreview = cards[0];
             for (int i = 0; i < cards.Count; i++)
             {
@@ -2129,7 +3505,7 @@ namespace Outstander.UI
             {
                 var c = cards[i];
                 Vector2 normPos = isPrisonCollapse && cards.Count == 1
-                    ? new Vector2(0.45f, 0.52f)
+                    ? new Vector2(0.44f, 0.52f)
                     : ResolveDistrictPinPosition(c.id, i, fallbackSlots);
 
                 var pinRoot = new GameObject($"MapPin_{c.id}");
@@ -2138,79 +3514,79 @@ namespace Outstander.UI
                 pRt.anchorMin = pRt.anchorMax = normPos;
                 pRt.pivot = new Vector2(0.5f, 0.5f);
                 pRt.anchoredPosition = Vector2.zero;
-                pRt.sizeDelta = new Vector2(56f, 56f);
+                pRt.sizeDelta = new Vector2(50f, 50f);
 
                 Color pinCol = c.locked ? Palette.ActorCoolSlate : c.accentColor;
 
-                // Subtle pulsing radial beacon for active unlocked pins
+                // Subtle brass-warm pulsing halo for active unlocked pins
                 if (!c.locked)
                 {
-                    var pulseRing = CJKFontProvider.CreateShape("PulseGlow", pRt, CJKFontProvider.GetSoftRadialGlowSprite(), new Color(pinCol.r, pinCol.g, pinCol.b, 0.65f));
+                    var pulseRing = CJKFontProvider.CreateShape("PulseGlow", pRt, CJKFontProvider.GetSoftRadialGlowSprite(), new Color(pinCol.r, pinCol.g, pinCol.b, 0.48f));
                     pulseRing.rectTransform.anchorMin = pulseRing.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                    pulseRing.rectTransform.sizeDelta = new Vector2(88f, 88f);
+                    pulseRing.rectTransform.sizeDelta = new Vector2(78f, 78f);
                     _pulsingPinRings.Add(pulseRing.rectTransform);
                 }
 
-                // Crisp white outer diamond frame + vivid signature diamond core
-                var outerDia = CJKFontProvider.CreateShape("PinOuter", pRt, CJKFontProvider.GetDiamondSprite(), OpenAirIvory);
-                outerDia.rectTransform.anchorMin = outerDia.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                outerDia.rectTransform.sizeDelta = new Vector2(46f, 46f);
+                // Brass outer ring + wax/enamel seal pin core
+                var brassRing = CJKFontProvider.CreateShape("PinOuter", pRt, CJKFontProvider.GetCircleSprite(), AntiqueGold);
+                brassRing.rectTransform.anchorMin = brassRing.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                brassRing.rectTransform.sizeDelta = new Vector2(40f, 40f);
 
-                var coreDia = CJKFontProvider.CreateShape("PinCore", pRt, CJKFontProvider.GetDiamondSprite(), pinCol);
-                coreDia.rectTransform.anchorMin = coreDia.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                coreDia.rectTransform.sizeDelta = new Vector2(36f, 36f);
+                var sealCore = CJKFontProvider.CreateShape("PinCore", pRt, CJKFontProvider.GetWaxSealSprite(), pinCol);
+                sealCore.rectTransform.anchorMin = sealCore.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                sealCore.rectTransform.sizeDelta = new Vector2(33f, 33f);
 
-                bool isMilestone = !string.IsNullOrEmpty(c.locationTitle) && c.locationTitle.Contains("突破");
-                string markerGlyph = c.locked ? "×" : (isMilestone ? "!" : "◆");
-                var glyphTxt = CJKFontProvider.CreateText("PinGlyph", coreDia.transform, markerGlyph, 21f, OpenAirIvory, TextAlignmentOptions.Center, openAirOutline: true);
+                bool isMilestone = !string.IsNullOrEmpty(c.locationTitle) && (c.locationTitle.Contains("突破") || c.locationTitle.Contains("转折"));
+                string markerGlyph = c.locked ? "×" : (isMilestone ? "!" : "●");
+                var glyphTxt = CJKFontProvider.CreateText("PinGlyph", sealCore.transform, markerGlyph, isMilestone ? 18f : 12f, PaperIvory, TextAlignmentOptions.Center);
                 glyphTxt.fontStyle = FontStyles.Bold;
                 StretchFull(glyphTxt.rectTransform);
 
-                // Angled Persona 5 floating graphic callout tag beside the pin
-                var tagShadow = CJKFontProvider.CreatePanel("TagShadow", pRt, Palette.CobaltSky);
-                tagShadow.raycastTarget = false;
-                tagShadow.rectTransform.anchorMin = tagShadow.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                tagShadow.rectTransform.pivot = new Vector2(0f, 0.5f);
-                tagShadow.rectTransform.anchoredPosition = new Vector2(28f, -4f);
-                tagShadow.rectTransform.sizeDelta = new Vector2(252f, 66f);
-                tagShadow.rectTransform.localEulerAngles = new Vector3(0f, 0f, -2.0f);
+                // Clean Cotton-Stock Archival Callout Tag beside the pin
+                var tagHolder = new GameObject("TagHolder");
+                tagHolder.transform.SetParent(pRt, false);
+                var thRt = tagHolder.AddComponent<RectTransform>();
+                thRt.anchorMin = thRt.anchorMax = new Vector2(0.5f, 0.5f);
+                thRt.pivot = new Vector2(0f, 0.5f);
+                thRt.anchoredPosition = new Vector2(22f, 0f);
+                thRt.sizeDelta = new Vector2(246f, 62f);
+
+                CJKFontProvider.CreateSoftShadow("TagShadow", thRt, SoftShadowUmber, new Vector2(10f, 10f), new Vector2(3f, -5f));
 
                 string tagObjName = isPrisonCollapse ? "PrisonCollapseCardBtn" : "PinCalloutTag";
-                var tagBg = CJKFontProvider.CreatePanel(tagObjName, pRt, c.locked ? new Color(0.84f, 0.86f, 0.90f, 0.92f) : ParchmentCard);
-                tagBg.rectTransform.anchorMin = tagBg.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                tagBg.rectTransform.pivot = new Vector2(0f, 0.5f);
-                tagBg.rectTransform.anchoredPosition = new Vector2(24f, 0f);
-                tagBg.rectTransform.sizeDelta = new Vector2(252f, 66f);
-                tagBg.rectTransform.localEulerAngles = new Vector3(0f, 0f, -2.0f);
+                Color tagTint = c.locked ? new Color(0.86f, 0.85f, 0.82f, 0.90f) : PaperIvory;
+                var tagBg = CJKFontProvider.CreatePaperPanel(tagObjName, thRt, tagTint);
+                StretchFull(tagBg.rectTransform);
+                AddInsetHairlineFrame(tagBg.rectTransform, IndigoHairline, 3.5f, 1f);
 
-                // Vivid 6px NPC signature accent stripe
+                // Subtle 4px NPC signature foil stripe
                 var stripe = CJKFontProvider.CreatePanel("NpcStripe", tagBg.transform, pinCol);
                 stripe.raycastTarget = false;
                 stripe.rectTransform.anchorMin = new Vector2(0f, 0f);
                 stripe.rectTransform.anchorMax = new Vector2(0f, 1f);
                 stripe.rectTransform.pivot = new Vector2(0f, 0.5f);
-                stripe.rectTransform.sizeDelta = new Vector2(7f, 0f);
+                stripe.rectTransform.sizeDelta = new Vector2(4.5f, 0f);
 
-                string statusBadge = c.locked ? "<color=#6E7A8E>[闭锁]</color>" : (isMilestone ? "<color=#D92626>[突破]</color>" : "<color=#1565C0>[可前往]</color>");
+                string statusBadge = c.locked ? "<color=#6E7A8E>闭锁</color>" : (isMilestone ? "<color=#A81B22>转折</color>" : "<color=#1E4E8C>前往</color>");
                 string shortNpc = c.npcTag != null && c.npcTag.Length > 10 ? c.npcTag.Substring(0, 10) : (c.npcTag ?? "");
                 string shortLoc = c.locationTitle != null && c.locationTitle.Length > 13 ? c.locationTitle.Substring(0, 13) + "…" : (c.locationTitle ?? "");
-                string tagBody = $"<b>{shortNpc}</b> {statusBadge}\n<size=14>{shortLoc}</size>";
+                string tagBody = $"<b>{shortNpc}</b>  <size=13>[{statusBadge}]</size>\n<size=13.5><color=#4B5770>{shortLoc}</color></size>";
 
-                var tagTxt = CJKFontProvider.CreateText("TagText", tagBg.transform, tagBody, 16.5f, c.locked ? Palette.ActorCoolSlate : DeepUltramarineInk, TextAlignmentOptions.MidlineLeft);
+                var tagTxt = CJKFontProvider.CreateText("TagText", tagBg.transform, tagBody, 15.5f, c.locked ? Palette.ActorCoolSlate : IndigoInk, TextAlignmentOptions.MidlineLeft);
                 tagTxt.overflowMode = TextOverflowModes.Ellipsis;
-                tagTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.06f);
-                tagTxt.rectTransform.anchorMax = new Vector2(0.97f, 0.94f);
+                tagTxt.lineSpacing = 3f;
+                tagTxt.rectTransform.anchorMin = new Vector2(0.06f, 0.08f);
+                tagTxt.rectTransform.anchorMax = new Vector2(0.96f, 0.92f);
                 tagTxt.rectTransform.offsetMin = tagTxt.rectTransform.offsetMax = Vector2.zero;
 
-                // Button covers both the pin and its callout tag via tagBg + pin hit button
                 var hitBtn = tagBg.gameObject.AddComponent<Button>();
                 hitBtn.interactable = !c.locked;
                 hitBtn.targetGraphic = tagBg;
                 var cb = hitBtn.colors;
-                cb.normalColor = Color.white;
-                cb.highlightedColor = new Color(1f, 0.96f, 0.84f, 1f);
-                cb.pressedColor = Palette.SunGold;
-                cb.disabledColor = new Color(0.85f, 0.86f, 0.88f, 0.85f);
+                cb.normalColor = tagTint;
+                cb.highlightedColor = Color.Lerp(tagTint, Color.white, 0.45f);
+                cb.pressedColor = PaperArchival;
+                cb.disabledColor = new Color(0.84f, 0.83f, 0.80f, 0.86f);
                 hitBtn.colors = cb;
 
                 CalendarCardSpec captured = c;
@@ -2220,20 +3596,18 @@ namespace Outstander.UI
                     captured.onSelect?.Invoke();
                 });
 
-                // Also allow clicking directly on the diamond icon itself
-                var iconHit = outerDia.gameObject.AddComponent<Button>();
-                outerDia.raycastTarget = true;
+                var iconHit = brassRing.gameObject.AddComponent<Button>();
+                brassRing.raycastTarget = true;
                 iconHit.interactable = !c.locked;
-                iconHit.targetGraphic = outerDia;
+                iconHit.targetGraphic = brassRing;
                 iconHit.onClick.AddListener(() =>
                 {
                     PlayUiTickSafe();
                     captured.onSelect?.Invoke();
                 });
 
-                // Hover updates the Bottom-Right P5 Event Preview Card immediately
                 AttachPinHoverPreview(tagBg.gameObject, captured, isPrisonCollapse, pRt);
-                AttachPinHoverPreview(outerDia.gameObject, captured, isPrisonCollapse, pRt);
+                AttachPinHoverPreview(brassRing.gameObject, captured, isPrisonCollapse, pRt);
             }
         }
 
@@ -2244,7 +3618,7 @@ namespace Outstander.UI
             enter.callback.AddListener(_ =>
             {
                 UpdateMapPreviewCard(spec, isPrisonCollapse);
-                if (!spec.locked && scaleTarget != null) scaleTarget.localScale = Vector3.one * 1.07f;
+                if (!spec.locked && scaleTarget != null) scaleTarget.localScale = Vector3.one * 1.06f;
             });
             trig.triggers.Add(enter);
 
@@ -2285,10 +3659,10 @@ namespace Outstander.UI
         private static Vector2 ResolveDistrictPinPosition(string cardId, int fallbackIndex, Vector2[] fallbackSlots)
         {
             string id = (cardId ?? "").Trim().ToLowerInvariant();
-            if (id.Contains("marie") || id.Contains("beach") || id.Contains("cinema")) return new Vector2(0.11f, 0.72f);
+            if (id.Contains("marie") || id.Contains("beach") || id.Contains("cinema")) return new Vector2(0.11f, 0.71f);
             if (id.Contains("robot")) return new Vector2(0.55f, 0.56f);
-            if (id.Contains("celeste") || id.Contains("cafe")) return new Vector2(0.33f, 0.66f);
-            if (id.Contains("boss") || id.Contains("office") || id.Contains("shipping")) return new Vector2(0.73f, 0.70f);
+            if (id.Contains("celeste") || id.Contains("cafe")) return new Vector2(0.33f, 0.65f);
+            if (id.Contains("boss") || id.Contains("office") || id.Contains("shipping")) return new Vector2(0.73f, 0.69f);
             if (id.Contains("salamano") || id.Contains("oldtown") || id.Contains("musa")) return new Vector2(0.11f, 0.27f);
             if (id.Contains("balcony") || id.Contains("home") || id.Contains("sleep") || id.Contains("apartment")) return new Vector2(0.37f, 0.36f);
             if (id.Contains("raymond") || id.Contains("billiard")) return new Vector2(0.69f, 0.38f);
@@ -2297,7 +3671,7 @@ namespace Outstander.UI
         }
 
         // =====================================================================
-        // JUDICIAL DOSSIER DATA FORMATTING
+        // JUDICIAL DOSSIER DATA FORMATTING (HIDDEN STATS REVEALED ONLY HERE!)
         // =====================================================================
 
         private void PopulateDossierHiddenStatsBars(HiddenNarrativeEngine engine)
@@ -2310,9 +3684,9 @@ namespace Outstander.UI
 
             (string label, int value, int maxRef, Color col)[] metrics =
             {
-                ("清醒度 (Lucidity)", engine.Lucidity, 8, Palette.CobaltSky),
-                ("他者羁绊 (Tether)", engine.Tether, 8, Palette.TurquoiseSea),
-                ("世俗假面 (Mask)", engine.Mask, 6, Palette.ProsecutorScarlet),
+                ("清醒度 (Lucidity)", engine.Lucidity, 8, MediterraneanCobalt),
+                ("他者羁绊 (Tether)", engine.Tether, 8, Palette.Hex("#2C7A7B")),
+                ("世俗假面 (Mask)", engine.Mask, 6, CrimsonSeal),
                 ("逃避惯性 (Avoidance)", engine.RoutineAvoidance, 6, Palette.ActorCoolSlate)
             };
 
@@ -2327,15 +3701,15 @@ namespace Outstander.UI
                 rRt.anchorMax = new Vector2(1f, yTop);
                 rRt.offsetMin = rRt.offsetMax = Vector2.zero;
 
-                var lbl = CJKFontProvider.CreateText("Lbl", rRt, $"{metrics[i].label}  <b>{metrics[i].value}</b>", 18f, DeepUltramarineInk, TextAlignmentOptions.MidlineLeft);
+                var lbl = CJKFontProvider.CreateText("Lbl", rRt, $"{metrics[i].label}  <b>{metrics[i].value}</b>", 17.5f, IndigoInk, TextAlignmentOptions.MidlineLeft);
                 lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-                lbl.rectTransform.anchorMax = new Vector2(0.52f, 1f);
+                lbl.rectTransform.anchorMax = new Vector2(0.54f, 1f);
                 lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
 
-                var track = CJKFontProvider.CreatePanel("Track", rRt, new Color(0.08f, 0.16f, 0.35f, 0.14f));
+                var track = CJKFontProvider.CreatePanel("Track", rRt, new Color(0.094f, 0.137f, 0.235f, 0.12f));
                 track.raycastTarget = false;
-                track.rectTransform.anchorMin = new Vector2(0.54f, 0.26f);
-                track.rectTransform.anchorMax = new Vector2(1f, 0.74f);
+                track.rectTransform.anchorMin = new Vector2(0.56f, 0.34f);
+                track.rectTransform.anchorMax = new Vector2(1f, 0.66f);
                 track.rectTransform.offsetMin = track.rectTransform.offsetMax = Vector2.zero;
 
                 float norm = Mathf.Clamp01(metrics[i].value / (float)Mathf.Max(1, metrics[i].maxRef));
@@ -2352,21 +3726,21 @@ namespace Outstander.UI
             if (_dossierLeftText != null)
             {
                 var left = new StringBuilder();
-                left.AppendLine("<b><color=#1565C0>【六位人物最终关系走向】</color></b>");
+                left.AppendLine("<b><color=#1E4E8C>【六位人物最终关系走向】</color></b>");
                 foreach (var kv in engine.Bonds)
                 {
                     var b = kv.Value;
                     string phaseCn = TranslateRelationshipPhase(b.phase);
                     string phaseColor = b.phase == RelationshipPhase.AuthenticBond
-                        ? "#0E7A5F"
-                        : (b.phase >= RelationshipPhase.FalseEngagement ? "#9E0B0F" : "#4A5975");
+                        ? "#1E6F5C"
+                        : (b.phase >= RelationshipPhase.FalseEngagement ? "#A81B22" : "#4A5975");
                     left.AppendLine($"• <b>{b.displayName}</b>：<color={phaseColor}>{phaseCn}</color>（共处 {b.casualHangouts} 次）");
                 }
 
                 if (engine.IsAuthenticMarieLockedByMask() || engine.IsMusaRouteLockedByRaymond())
                 {
                     left.AppendLine();
-                    left.AppendLine("<b><color=#9E0B0F>【交叉理念锁死记录】</color></b>");
+                    left.AppendLine("<b><color=#A81B22>【交叉理念锁死记录】</color></b>");
                     if (engine.IsAuthenticMarieLockedByMask())
                         left.AppendLine("• 世俗假面过深，玛丽的真实共情分支被悄然锁死。");
                     if (engine.IsMusaRouteLockedByRaymond())
@@ -2378,12 +3752,12 @@ namespace Outstander.UI
             if (_dossierRightText != null)
             {
                 var right = new StringBuilder();
-                right.AppendLine("<b><color=#1565C0>【静默身体与凝视观测】</color></b>");
+                right.AppendLine("<b><color=#1E4E8C>【静默身体与凝视观测】</color></b>");
                 right.AppendLine($"• 正红绷带护士凝视：{engine.GetGazeTime("NurseRedBandage"):F1}s  |  棺木螺丝：{engine.GetGazeTime("CoffinScrews"):F1}s  |  黄色咖啡杯：{engine.GetGazeTime("YellowCoffeeCup"):F1}s");
                 right.AppendLine($"• 保持沉默：{engine.SilenceCount} 次  |  对话移开视线：{engine.LookAwayCount} 次");
                 right.AppendLine($"• 关键事实：{(engine.RefusedCoffinView ? "拒绝开棺" : "曾看棺木")} · {(engine.DrankCoffeeAtVigil ? "灵前喝过咖啡" : "未喝咖啡")} · {(engine.MetMusaInOldTown ? "老城见过穆萨" : "未识穆萨")} · {(engine.BurstAtChaplain ? "向神父爆发清醒" : "未向神父爆发")}");
                 right.AppendLine();
-                right.AppendLine("<b><color=#9E0B0F>【庭审对照：你的真实行为 → 社会的荒诞定性】</color></b>");
+                right.AppendLine("<b><color=#A81B22>【庭审对照：你的真实行为 → 社会的荒诞定性】</color></b>");
 
                 if (engine.Evidence.Count == 0)
                 {
@@ -2395,7 +3769,7 @@ namespace Outstander.UI
                     {
                         var e = engine.Evidence[i];
                         right.AppendLine($"<b>[{e.dayLabel}]</b> 真实行为：{e.objectiveAction}");
-                        right.AppendLine($"   <color=#9E0B0F>→ {e.witnessName}定性：{e.prosecutorSpin}</color>\n");
+                        right.AppendLine($"   <color=#A81B22>→ {e.witnessName}定性：{e.prosecutorSpin}</color>\n");
                     }
                 }
                 _dossierRightText.text = right.ToString();
@@ -2446,6 +3820,7 @@ namespace Outstander.UI
                 SafeDestroy(_activeChoiceObjects[i]);
             }
             _activeChoiceObjects.Clear();
+            _activeChoiceVisuals.Clear();
             _heatShimmerTexts.Clear();
             _choiceCallbacks.Clear();
         }
@@ -2460,33 +3835,48 @@ namespace Outstander.UI
             }
             else
             {
-                FindAnyObjectByType<PhysiologicalAudioDirector>()?.SetVolumes(amb, sfx);
+                GetAudioDirector()?.SetVolumes(amb, sfx);
             }
+        }
+
+        private PhysiologicalAudioDirector GetAudioDirector()
+        {
+            if (_cachedAudio == null)
+            {
+                _cachedAudio = FindAnyObjectByType<PhysiologicalAudioDirector>();
+            }
+            return _cachedAudio;
         }
 
         private void PlayUiTickSafe()
         {
-            FindAnyObjectByType<PhysiologicalAudioDirector>()?.PlayUiTick();
+            GetAudioDirector()?.PlayUiTick();
         }
 
         // =====================================================================
-        // FRAME UPDATE: SILENCE BAR, DAY TRANSITION, PIN PULSE & HEAT SHIMMER
+        // FRAME UPDATE: TORN RIP, CARD FLIGHT, PAPER BREATH, TIMEPIECE & SHIMMER
         // =====================================================================
 
         private void Update()
         {
             float dt = Time.deltaTime;
-            float udt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
+            float udt = Mathf.Min(0.06f, Time.unscaledDeltaTime);
 
-            // 1. Silence breathing bar (only ticks during active unpaused gameplay)
-            if (_silenceActive && !IsPauseMenuOpen && !_isCalendarVisible && !_isTitleVisible && !_isDossierVisible)
+            // 1. Active Choice Signature Transition Animations (Torn Paper Rip OR Card-to-Subtitle Flight)
+            if (_transitionMode != ChoiceTransitionMode.None && !IsPauseMenuOpen)
+            {
+                UpdateActiveChoiceTransition(udt);
+            }
+
+            // 2. Minimalist Silence Timepiece countdown (pauses cleanly when modal or transition active)
+            if (_silenceActive && _transitionMode == ChoiceTransitionMode.None &&
+                !IsPauseMenuOpen && !_isCalendarVisible && !_isTitleVisible && !_isDossierVisible)
             {
                 _silenceElapsed += dt;
                 float remain01 = 1f - Mathf.Clamp01(_silenceElapsed / Mathf.Max(0.1f, _silenceDuration));
-                if (_silenceFill != null)
-                {
-                    _silenceFill.rectTransform.anchorMax = new Vector2(remain01, 1f);
-                }
+                if (_silenceRingFill != null) _silenceRingFill.fillAmount = remain01;
+                if (_silenceHairlineFill != null) _silenceHairlineFill.rectTransform.anchorMax = new Vector2(remain01, 1f);
+
                 if (_silenceElapsed >= _silenceDuration)
                 {
                     _silenceActive = false;
@@ -2495,24 +3885,77 @@ namespace Outstander.UI
                 }
             }
 
-            // 2. Subtle geometric breathing on Detroit hub diamond & [E] diamond & Title prompt
-            if (_detroitHubDiamond != null && _detroitClusterRoot != null && _detroitClusterRoot.gameObject.activeInHierarchy)
+            // 3. Organic ambient paper breath sway & spring hover elevation on active choices
+            if (_transitionMode == ChoiceTransitionMode.None && _activeChoiceVisuals.Count > 0 &&
+                _choiceClusterRoot != null && _choiceClusterRoot.gameObject.activeInHierarchy)
             {
-                float s = 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 3.0f);
-                _detroitHubDiamond.localScale = new Vector3(s, s, 1f);
+                float t = Time.unscaledTime;
+                for (int i = 0; i < _activeChoiceVisuals.Count; i++)
+                {
+                    var vis = _activeChoiceVisuals[i];
+                    if (vis == null || vis.rt == null || !vis.root.activeSelf) continue;
+
+                    vis.hoverCurrent = Mathf.Lerp(vis.hoverCurrent, vis.hoverTarget, 1f - Mathf.Exp(-14f * udt));
+                    float h = vis.hoverCurrent;
+
+                    if (vis.mode == ChoicePresentation.TornPaper)
+                    {
+                        float swayY = Mathf.Sin(t * 1.85f + vis.phase) * 2.4f;
+                        float swayAng = Mathf.Cos(t * 1.45f + vis.phase) * 0.42f;
+                        vis.rt.anchoredPosition = vis.basePos + new Vector2(-14f * h, swayY + 4f * h);
+                        vis.rt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(vis.baseAngle + swayAng, vis.baseAngle * 0.35f, h));
+                        float sc = 1f + 0.032f * h;
+                        vis.rt.localScale = new Vector3(sc, sc, 1f);
+
+                        if (vis.shadowImg != null)
+                        {
+                            float ox = Mathf.Lerp(5f, 10f, h);
+                            float oy = Mathf.Lerp(-7f, -13f, h);
+                            vis.shadowImg.rectTransform.offsetMin = new Vector2(ox, oy);
+                            vis.shadowImg.rectTransform.offsetMax = new Vector2(ox, oy);
+                        }
+                        if (vis.highlightRule != null)
+                        {
+                            vis.highlightRule.color = new Color(vis.accentColor.r, vis.accentColor.g, vis.accentColor.b, Mathf.Lerp(0.18f, 0.72f, h));
+                        }
+                    }
+                    else
+                    {
+                        float floatY = Mathf.Sin(t * 1.55f + vis.phase) * 1.4f;
+                        vis.rt.anchoredPosition = vis.basePos + new Vector2(-16f * h, floatY + 8f * h);
+                        vis.rt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(vis.baseAngle, 0f, h * 0.85f));
+                        float sc = 1f + 0.034f * h;
+                        vis.rt.localScale = new Vector3(sc, sc, 1f);
+
+                        if (vis.shadowImg != null)
+                        {
+                            float ox = Mathf.Lerp(5f, 9f, h);
+                            float oy = Mathf.Lerp(-8f, -15f, h);
+                            vis.shadowImg.rectTransform.offsetMin = new Vector2(-14f + ox, -14f + oy);
+                            vis.shadowImg.rectTransform.offsetMax = new Vector2(14f + ox, 14f + oy);
+                            vis.shadowImg.color = Color.Lerp(SoftShadowUmber, SoftShadowDeep, h);
+                        }
+                        if (vis.highlightRule != null)
+                        {
+                            vis.highlightRule.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(22f, 52f, h), 1.2f);
+                        }
+                    }
+                }
             }
-            if (_interactDiamond != null && _interactPromptRoot != null && _interactPromptRoot.activeInHierarchy)
+
+            // 4. Subtle ambient breathing on [E] badge & Title prompt
+            if (_interactBadgeRt != null && _interactPromptRoot != null && _interactPromptRoot.activeInHierarchy)
             {
-                float s = 1f + 0.05f * Mathf.Sin(Time.unscaledTime * 4.2f);
-                _interactDiamond.localScale = new Vector3(s, s, 1f);
+                float s = 1f + 0.04f * Mathf.Sin(Time.unscaledTime * 3.8f);
+                _interactBadgeRt.localScale = new Vector3(s, s, 1f);
             }
             if (_titlePromptText != null && _isTitleVisible)
             {
-                float a = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 2.4f);
-                _titlePromptText.color = new Color(Palette.SunGold.r, Palette.SunGold.g, Palette.SunGold.b, a);
+                float a = 0.62f + 0.38f * Mathf.Sin(Time.unscaledTime * 2.1f);
+                _titlePromptText.color = new Color(PaperIvory.r, PaperIvory.g, PaperIvory.b, a);
             }
 
-            // 3. Pulsing P5 Algiers Map Pins
+            // 5. Pulsing Archival Map Pins
             if (_isCalendarVisible && _pulsingPinRings.Count > 0)
             {
                 float t = Time.unscaledTime;
@@ -2520,13 +3963,13 @@ namespace Outstander.UI
                 {
                     var ring = _pulsingPinRings[i];
                     if (ring == null) continue;
-                    float wave = 0.5f + 0.5f * Mathf.Sin(t * 3.4f + i * 0.9f);
-                    float scale = Mathf.Lerp(0.86f, 1.24f, wave);
+                    float wave = 0.5f + 0.5f * Mathf.Sin(t * 3.0f + i * 0.9f);
+                    float scale = Mathf.Lerp(0.88f, 1.22f, wave);
                     ring.localScale = new Vector3(scale, scale, 1f);
                 }
             }
 
-            // 4. Persona 5 Animated Diagonal Day/Temperature Transition Banner (2.1s non-blocking)
+            // 6. Literary Chapter Slip Day Transition (2.15s non-blocking)
             if (_dayTransActive && _dayTransitionRoot != null)
             {
                 _dayTransTimer += udt;
@@ -2536,30 +3979,31 @@ namespace Outstander.UI
                     _dayTransActive = false;
                     _dayTransitionRoot.SetActive(false);
                 }
-                else if (_dayTransGroup != null && _dayTransRibbon != null)
+                else if (_dayTransGroup != null && _dayTransSlip != null)
                 {
-                    if (t < 0.30f)
+                    if (t < 0.34f)
                     {
-                        float u = Mathf.SmoothStep(0f, 1f, t / 0.30f);
+                        float u = EaseOutCubic(t / 0.34f);
                         _dayTransGroup.alpha = u;
-                        _dayTransRibbon.anchoredPosition = new Vector2(Mathf.Lerp(-360f, 0f, u), 0f);
+                        _dayTransSlip.anchoredPosition = new Vector2(0f, Mathf.Lerp(26f, 0f, u));
                     }
                     else if (t < 1.65f)
                     {
                         _dayTransGroup.alpha = 1f;
-                        _dayTransRibbon.anchoredPosition = Vector2.zero;
+                        _dayTransSlip.anchoredPosition = Vector2.zero;
                     }
                     else
                     {
                         float u = Mathf.SmoothStep(0f, 1f, (t - 1.65f) / (DayTransDuration - 1.65f));
                         _dayTransGroup.alpha = 1f - u;
-                        _dayTransRibbon.anchoredPosition = new Vector2(Mathf.Lerp(0f, 340f, u), 0f);
+                        _dayTransSlip.anchoredPosition = new Vector2(0f, Mathf.Lerp(0f, -18f, u));
                     }
                 }
             }
 
-            // 5. TMP per-character heat-shimmer & alpha erosion on hypocritical Mask options
-            if (_currentSensoryHeat > 0.35f && _heatShimmerTexts.Count > 0 && _letterboxGroup != null && _letterboxGroup.activeInHierarchy)
+            // 7. TMP per-character heat-shimmer & erosion on hypocritical Mask options
+            if (_transitionMode == ChoiceTransitionMode.None && _currentSensoryHeat > 0.35f &&
+                _heatShimmerTexts.Count > 0 && _letterboxGroup != null && _letterboxGroup.activeInHierarchy)
             {
                 float heatStrength = Mathf.InverseLerp(0.35f, 1.0f, _currentSensoryHeat);
                 for (int tIdx = 0; tIdx < _heatShimmerTexts.Count; tIdx++)
@@ -2578,10 +4022,10 @@ namespace Outstander.UI
                         Vector3[] verts = textInfo.meshInfo[matIdx].vertices;
                         Color32[] cols = textInfo.meshInfo[matIdx].colors32;
 
-                        float jitterX = Mathf.Sin(Time.time * 18f + i * 1.4f) * (2.6f * heatStrength);
-                        float jitterY = Mathf.Cos(Time.time * 22f + i * 0.9f) * (3.2f * heatStrength);
+                        float jitterX = Mathf.Sin(Time.time * 16f + i * 1.3f) * (2.0f * heatStrength);
+                        float jitterY = Mathf.Cos(Time.time * 20f + i * 0.9f) * (2.5f * heatStrength);
                         Vector3 offset = new Vector3(jitterX, jitterY, 0f);
-                        byte alpha = (byte)Mathf.RoundToInt(Mathf.Lerp(235f, 92f, heatStrength));
+                        byte alpha = (byte)Mathf.RoundToInt(Mathf.Lerp(235f, 118f, heatStrength));
 
                         for (int k = 0; k < 4; k++)
                         {
@@ -2594,15 +4038,167 @@ namespace Outstander.UI
             }
         }
 
+        private void UpdateActiveChoiceTransition(float udt)
+        {
+            _transitionTimer += udt;
+
+            // Fade & drift unselected choices out over first 0.22s
+            float unFade = Mathf.Clamp01(_transitionTimer / 0.22f);
+            for (int i = 0; i < _fadingUnselectedGroups.Count; i++)
+            {
+                var grp = _fadingUnselectedGroups[i];
+                if (grp != null) grp.alpha = 1f - unFade;
+                if (i < _fadingUnselectedRts.Count && _fadingUnselectedRts[i] != null)
+                {
+                    _fadingUnselectedRts[i].anchoredPosition = _fadingUnselectedStartPos[i] + new Vector2(18f * unFade, -24f * unFade);
+                }
+            }
+
+            if (_transitionMode == ChoiceTransitionMode.TornPaperRip)
+            {
+                float u = Mathf.Clamp01(_transitionTimer / TornRipDuration);
+
+                // Phase 1 (0.00 - 0.14): taut cotton tension tremble + initial separation
+                // Phase 2 (0.14 - 1.00): forceful tear apart, opposite rotation, graceful downward drift & fade
+                float pullU = u < 0.14f
+                    ? (u / 0.14f) * 0.12f
+                    : 0.12f + 0.88f * EaseOutCubic((u - 0.14f) / 0.86f);
+                float tremble = u < 0.16f ? Mathf.Sin(_transitionTimer * 120f) * 2.6f * (1f - u / 0.16f) : 0f;
+                float fadeOut = u > 0.52f ? 1f - Mathf.SmoothStep(0f, 1f, (u - 0.52f) / 0.48f) : 1f;
+
+                if (_ripLeftRt != null)
+                {
+                    _ripLeftRt.anchoredPosition = _ripLeftStartPos + new Vector2(-128f * pullU + tremble, -44f * pullU * pullU);
+                    _ripLeftRt.localEulerAngles = new Vector3(0f, 0f, 14.5f * pullU);
+                    if (_ripLeftGroup != null) _ripLeftGroup.alpha = fadeOut;
+                }
+                if (_ripRightRt != null)
+                {
+                    _ripRightRt.anchoredPosition = _ripRightStartPos + new Vector2(138f * pullU - tremble, -56f * pullU * pullU);
+                    _ripRightRt.localEulerAngles = new Vector3(0f, 0f, -16.5f * pullU);
+                    if (_ripRightGroup != null) _ripRightGroup.alpha = fadeOut;
+                }
+
+                // Animate fluttering jagged paper-fiber shreds along the seam
+                for (int i = 0; i < _ripShreds.Count; i++)
+                {
+                    var sh = _ripShreds[i];
+                    if (sh == null || sh.rt == null) continue;
+                    sh.life += udt;
+                    float su = Mathf.Clamp01(sh.life / sh.maxLife);
+
+                    // Air drag + gentle gravity + paper flutter oscillation
+                    sh.vel.x *= Mathf.Exp(-2.4f * udt);
+                    sh.vel.y -= 390f * udt;
+                    float flutterX = Mathf.Sin(_transitionTimer * 14f + sh.flutterPhase) * sh.flutterAmp * udt;
+                    sh.pos += sh.vel * udt + new Vector2(flutterX, 0f);
+                    sh.rot += sh.rotSpeed * udt;
+
+                    sh.rt.anchoredPosition = sh.pos;
+                    sh.rt.localEulerAngles = new Vector3(0f, 0f, sh.rot);
+                    if (sh.img != null)
+                    {
+                        var c = sh.img.color;
+                        c.a = su > 0.45f ? 1f - Mathf.SmoothStep(0f, 1f, (su - 0.45f) / 0.55f) : 1f;
+                        sh.img.color = c;
+                    }
+                }
+
+                if (_transitionTimer >= TornRipDuration)
+                {
+                    CompleteActiveChoiceTransition();
+                }
+                return;
+            }
+
+            if (_transitionMode == ChoiceTransitionMode.CardToSubtitleFlight)
+            {
+                if (_transitionTimer < CardFlightDuration)
+                {
+                    float u = Mathf.Clamp01(_transitionTimer / CardFlightDuration);
+                    float ease = EaseOutCubic(u);
+
+                    // Gently fade out previous NPC subtitle while card glides downward
+                    if (_subtitleGroup != null)
+                    {
+                        _subtitleGroup.alpha = Mathf.Clamp01(1f - u * 2.4f);
+                    }
+
+                    // Graceful upward-lift arc gliding smoothly down into bottom subtitle slot
+                    Vector2 pos = Vector2.Lerp(_cardStartPos, _cardTargetPos, ease);
+                    pos.y += Mathf.Sin(u * Mathf.PI) * 38f;
+
+                    if (_flyingCardRt != null)
+                    {
+                        _flyingCardRt.anchoredPosition = pos;
+                        _flyingCardRt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(_cardStartAngle, 0f, ease));
+                        float sc = Mathf.Lerp(1.04f, 1.0f, ease);
+                        _flyingCardRt.localScale = new Vector3(sc, sc, 1f);
+                    }
+
+                    // Dissolve cotton paper backing in second half of glide as text morphs into spoken ivory subtitle
+                    if (_flyingCardBackingGroup != null)
+                    {
+                        float backAlpha = u < 0.35f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (u - 0.35f) / 0.60f);
+                        _flyingCardBackingGroup.alpha = backAlpha;
+                    }
+                    if (_flyingCardText != null)
+                    {
+                        float colorBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.92f, u));
+                        _flyingCardText.color = Color.Lerp(_cardStartInkColor, SubtitleIvory, colorBlend);
+                        _flyingCardText.fontSize = Mathf.Lerp(20.5f, 26f, ease);
+                    }
+                }
+                else
+                {
+                    // Settle cleanly into bottom subtitle as Meursault's spoken line!
+                    if (!_cardSettledIntoSubtitle)
+                    {
+                        _cardSettledIntoSubtitle = true;
+                        if (_flyingCardObj != null)
+                        {
+                            SafeDestroy(_flyingCardObj);
+                            _flyingCardObj = null;
+                        }
+                        if (_subtitleRect != null)
+                        {
+                            _subtitleRect.anchorMin = new Vector2(0.12f, 0.042f);
+                            _subtitleRect.anchorMax = new Vector2(0.88f, 0.215f);
+                        }
+                        if (_subtitleText != null) _subtitleText.text = _cardSpokenFormatted;
+                        if (_subtitleAccentBar != null) _subtitleAccentBar.SetActive(true);
+                        if (_subtitleScrimImg != null) _subtitleScrimImg.gameObject.SetActive(true);
+                    }
+
+                    float holdT = _transitionTimer - CardFlightDuration;
+                    if (_subtitleGroup != null)
+                    {
+                        _subtitleGroup.alpha = Mathf.Clamp01(holdT / 0.12f);
+                    }
+
+                    if (holdT >= CardHoldDuration)
+                    {
+                        CompleteActiveChoiceTransition();
+                    }
+                }
+            }
+        }
+
+        private static float EaseOutCubic(float t)
+        {
+            float inv = 1f - Mathf.Clamp01(t);
+            return 1f - inv * inv * inv;
+        }
+
         // =====================================================================
-        // UI CONSTRUCTION HELPERS
+        // EDITORIAL UI CONSTRUCTION HELPERS
         // =====================================================================
 
         private static Color GetHeatColor(int tempC)
         {
-            if (tempC >= 40) return Palette.NursePureRed;
-            if (tempC >= 36) return Palette.CoralTerracotta;
-            return Color.Lerp(Palette.SunGold, Palette.CoralTerracotta, Mathf.InverseLerp(30f, 36f, tempC));
+            if (tempC >= 40) return CrimsonSeal;
+            if (tempC >= 36) return TerracottaFoil;
+            return Color.Lerp(AntiqueGold, TerracottaFoil, Mathf.InverseLerp(30f, 36f, tempC));
         }
 
         private static Button CreateEditorialButton(
@@ -2616,29 +4212,30 @@ namespace Outstander.UI
             Action onClick,
             Color? borderColor = null)
         {
-            var img = CJKFontProvider.CreatePanel(name, parent, Color.white);
+            var img = CJKFontProvider.CreatePaperPanel(name, parent, bgColor);
             img.rectTransform.anchorMin = anchorMin;
             img.rectTransform.anchorMax = anchorMax;
             img.rectTransform.offsetMin = img.rectTransform.offsetMax = Vector2.zero;
 
             if (borderColor.HasValue)
             {
-                AddBorderFrame(img.rectTransform, borderColor.Value, 2.5f);
+                AddBorderFrame(img.rectTransform, borderColor.Value, 1.2f);
             }
 
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             var cb = btn.colors;
             cb.normalColor = bgColor;
-            cb.highlightedColor = Color.Lerp(bgColor, Palette.SunGold, 0.26f);
-            cb.pressedColor = Palette.SunGold;
+            cb.highlightedColor = Color.Lerp(bgColor, AntiqueGold, 0.22f);
+            cb.pressedColor = Color.Lerp(bgColor, IndigoInk, 0.16f);
             cb.selectedColor = bgColor;
             cb.colorMultiplier = 1f;
             btn.colors = cb;
             btn.onClick.AddListener(() => onClick?.Invoke());
 
-            var txt = CJKFontProvider.CreateText("Label", img.transform, label, 21f, textColor, TextAlignmentOptions.Center);
+            var txt = CJKFontProvider.CreateText("Label", img.transform, label, 19.5f, textColor, TextAlignmentOptions.Center);
             txt.fontStyle = FontStyles.Bold;
+            txt.characterSpacing = 1.4f;
             StretchFull(txt.rectTransform);
             return btn;
         }
@@ -2655,17 +4252,18 @@ namespace Outstander.UI
             var rowGo = new GameObject(name);
             rowGo.transform.SetParent(parent, false);
             var rowRt = rowGo.AddComponent<RectTransform>();
-            rowRt.anchorMin = new Vector2(0.08f, yAnchor);
-            rowRt.anchorMax = new Vector2(0.92f, yAnchor + 0.085f);
+            rowRt.anchorMin = new Vector2(0.075f, yAnchor);
+            rowRt.anchorMax = new Vector2(0.925f, yAnchor + 0.082f);
             rowRt.offsetMin = rowRt.offsetMax = Vector2.zero;
 
-            var lbl = CJKFontProvider.CreateText("SliderLabel", rowRt, label, 21f, DeepUltramarineInk, TextAlignmentOptions.MidlineLeft);
+            var lbl = CJKFontProvider.CreateText("SliderLabel", rowRt, label, 19.5f, IndigoInk, TextAlignmentOptions.MidlineLeft);
             lbl.fontStyle = FontStyles.Bold;
+            lbl.characterSpacing = 1.0f;
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-            lbl.rectTransform.anchorMax = new Vector2(0.32f, 1f);
+            lbl.rectTransform.anchorMax = new Vector2(0.34f, 1f);
             lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
 
-            pctText = CJKFontProvider.CreateText("SliderPct", rowRt, $"{Mathf.RoundToInt(initialValue * 100f)}%", 20f, Palette.CobaltSky, TextAlignmentOptions.MidlineRight);
+            pctText = CJKFontProvider.CreateText("SliderPct", rowRt, $"{Mathf.RoundToInt(initialValue * 100f)}%", 18.5f, TerracottaFoil, TextAlignmentOptions.MidlineRight);
             pctText.fontStyle = FontStyles.Bold;
             pctText.rectTransform.anchorMin = new Vector2(0.86f, 0f);
             pctText.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -2674,23 +4272,23 @@ namespace Outstander.UI
             var sliderGo = new GameObject("SliderControl");
             sliderGo.transform.SetParent(rowRt, false);
             var sRt = sliderGo.AddComponent<RectTransform>();
-            sRt.anchorMin = new Vector2(0.34f, 0.22f);
-            sRt.anchorMax = new Vector2(0.84f, 0.78f);
+            sRt.anchorMin = new Vector2(0.36f, 0.24f);
+            sRt.anchorMax = new Vector2(0.84f, 0.76f);
             sRt.offsetMin = sRt.offsetMax = Vector2.zero;
 
-            var bgTrack = CJKFontProvider.CreatePanel("TrackBg", sRt, new Color(0.08f, 0.20f, 0.44f, 0.22f));
-            bgTrack.rectTransform.anchorMin = new Vector2(0f, 0.32f);
-            bgTrack.rectTransform.anchorMax = new Vector2(1f, 0.68f);
+            var bgTrack = CJKFontProvider.CreatePanel("TrackBg", sRt, new Color(0.094f, 0.137f, 0.235f, 0.18f));
+            bgTrack.rectTransform.anchorMin = new Vector2(0f, 0.42f);
+            bgTrack.rectTransform.anchorMax = new Vector2(1f, 0.58f);
             bgTrack.rectTransform.offsetMin = bgTrack.rectTransform.offsetMax = Vector2.zero;
 
             var fillArea = new GameObject("FillArea");
             fillArea.transform.SetParent(sRt, false);
             var faRt = fillArea.AddComponent<RectTransform>();
-            faRt.anchorMin = new Vector2(0f, 0.32f);
-            faRt.anchorMax = new Vector2(1f, 0.68f);
+            faRt.anchorMin = new Vector2(0f, 0.42f);
+            faRt.anchorMax = new Vector2(1f, 0.58f);
             faRt.offsetMin = faRt.offsetMax = Vector2.zero;
 
-            var fillImg = CJKFontProvider.CreatePanel("Fill", faRt, Palette.CobaltSky);
+            var fillImg = CJKFontProvider.CreatePanel("Fill", faRt, IndigoInk);
             fillImg.raycastTarget = false;
             StretchFull(fillImg.rectTransform);
 
@@ -2699,9 +4297,9 @@ namespace Outstander.UI
             var haRt = handleArea.AddComponent<RectTransform>();
             StretchFull(haRt);
 
-            var handleImg = CJKFontProvider.CreateShape("Handle", haRt, CJKFontProvider.GetDiamondSprite(), Palette.SunGold);
+            var handleImg = CJKFontProvider.CreateShape("Handle", haRt, CJKFontProvider.GetWaxSealSprite(), TerracottaFoil);
             handleImg.raycastTarget = true;
-            handleImg.rectTransform.sizeDelta = new Vector2(26f, 26f);
+            handleImg.rectTransform.sizeDelta = new Vector2(22f, 22f);
 
             var slider = sliderGo.AddComponent<Slider>();
             slider.direction = Slider.Direction.LeftToRight;
@@ -2714,6 +4312,18 @@ namespace Outstander.UI
             slider.onValueChanged.AddListener(v => onChanged?.Invoke(v));
 
             return slider;
+        }
+
+        private static void AddInsetHairlineFrame(RectTransform target, Color color, float insetPx, float thickness)
+        {
+            var holder = new GameObject("InsetBorder");
+            holder.transform.SetParent(target, false);
+            var rt = holder.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(insetPx, insetPx);
+            rt.offsetMax = new Vector2(-insetPx, -insetPx);
+            AddBorderFrame(rt, color, thickness);
         }
 
         private static void AddBorderFrame(RectTransform target, Color color, float thickness)

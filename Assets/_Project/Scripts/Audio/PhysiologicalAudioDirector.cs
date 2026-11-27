@@ -49,6 +49,8 @@ namespace Outstander.Audio
         private AudioClip _gunshotClip;
         private AudioClip _interactChimeClip;
         private AudioClip _catharsisChordClip;
+        private AudioClip _paperTearClip;
+        private AudioClip _cardSelectClip;
 
         private bool _initialized;
         private bool _hasZoneStarted;
@@ -300,6 +302,16 @@ namespace Outstander.Audio
             PlayOneShotVaried(_interactChimeClip, 0.72f, 0.97f, 1.03f);
         }
 
+        public void PlayPaperTear()
+        {
+            PlayOneShotVaried(_paperTearClip, 0.90f, 0.96f, 1.04f);
+        }
+
+        public void PlayCardSelect()
+        {
+            PlayOneShotVaried(_cardSelectClip, 0.82f, 0.97f, 1.04f);
+        }
+
         public void TriggerCatharsisChord()
         {
             EnsureInitialized();
@@ -359,6 +371,8 @@ namespace Outstander.Audio
             _gunshotClip = ProceduralSfxSynthesizer.CreateGunshotEcho();
             _interactChimeClip = ProceduralSfxSynthesizer.CreateInteractChime();
             _catharsisChordClip = ProceduralSfxSynthesizer.CreateCatharsisChord();
+            _paperTearClip = ProceduralSfxSynthesizer.CreatePaperTear();
+            _cardSelectClip = ProceduralSfxSynthesizer.CreateCardSelect();
 
             _footstepClips["wood"] = ProceduralSfxSynthesizer.CreateFootstep("wood");
             _footstepClips["sand"] = ProceduralSfxSynthesizer.CreateFootstep("sand");
@@ -469,6 +483,8 @@ namespace Outstander.Audio
             DestroyClip(_gunshotClip, destroyed);
             DestroyClip(_interactChimeClip, destroyed);
             DestroyClip(_catharsisChordClip, destroyed);
+            DestroyClip(_paperTearClip, destroyed);
+            DestroyClip(_cardSelectClip, destroyed);
         }
 
         private static void DestroyClip(AudioClip clip, HashSet<AudioClip> destroyed)

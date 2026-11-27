@@ -842,6 +842,154 @@ namespace Outstander.Audio
             return BuildClip("Sfx_CatharsisChord", data, channels);
         }
 
+        /// <summary>
+        /// Authentic multi-stage handmade cotton-paper rip (~0.44s stereo):
+        /// brief tension pinch -> sweeping jagged fibrous tear with micro-fiber crackles -> crisp final snap & flutter tail.
+        /// </summary>
+        public static AudioClip CreatePaperTear()
+        {
+            const float duration = 0.44f;
+            const int channels = 2;
+            int frames = Mathf.RoundToInt(duration * SampleRate);
+            float[] data = new float[frames * channels];
+
+            var rng = new System.Random(611);
+            var tearBandL = new BiquadFilter();
+            var tearBandR = new BiquadFilter();
+            var fiberHighL = new BiquadFilter();
+            var fiberHighR = new BiquadFilter();
+            var bodyBand = new BiquadFilter();
+            bodyBand.SetBandPass(540f, 1.3f);
+
+            // Deterministic jagged fiber snap pulses along the rip seam
+            float[] snapTimes = { 0.018f, 0.052f, 0.088f, 0.125f, 0.168f, 0.206f, 0.244f, 0.285f, 0.322f, 0.358f };
+            float[] snapGains = { 0.58f, 0.72f, 0.88f, 0.76f, 0.94f, 0.82f, 1.00f, 0.86f, 0.92f, 0.65f };
+
+            for (int i = 0; i < frames; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = Mathf.Clamp01(t / duration);
+                float nL = NextWhite(rng);
+                float nR = NextWhite(rng);
+
+                // Sweep bandpass filters upward as the tear accelerates through the cotton grain
+                if ((i & 31) == 0)
+                {
+                    float ripProg = Mathf.Clamp01((t - 0.03f) / 0.34f);
+                    float fMid = Mathf.Lerp(1350f, 3850f, ripProg);
+                    float fHi = Mathf.Lerp(2600f, 5600f, ripProg);
+                    tearBandL.SetBandPass(fMid, 1.55f);
+                    tearBandR.SetBandPass(fMid * 1.06f, 1.55f);
+                    fiberHighL.SetBandPass(fHi, 1.9f);
+                    fiberHighR.SetBandPass(fHi * 0.95f, 1.9f);
+                }
+
+                // Stage 1: initial crisp tension pinch & start notch (0.00s - 0.05s)
+                float pinchEnv = Mathf.Exp(-Mathf.Pow((t - 0.016f) / 0.014f, 2f));
+
+                // Stage 2: sustained ragged tearing envelope (0.03s - 0.37s) with organic saw-tooth flutter
+                float ripWindow = Mathf.Clamp01((t - 0.024f) / 0.032f) * Mathf.Clamp01((0.39f - t) / 0.055f);
+                float raggedMod = 0.62f
+                    + 0.24f * Mathf.Sin(TwoPi * 31f * t)
+                    + 0.14f * Mathf.Sin(TwoPi * 67f * t + 1.1f);
+
+                // Micro-fiber snaps bursting along the seam
+                float snapBurst = 0f;
+                for (int s = 0; s < snapTimes.Length; s++)
+                {
+                    float dt = t - snapTimes[s];
+                    if (dt >= 0f && dt < 0.026f)
+                    {
+                        snapBurst += Mathf.Exp(-dt * 145f) * snapGains[s];
+                    }
+                }
+
+                // Stage 3: quick final release flick & air flutter tail (0.34s - 0.44s)
+                float tailEnv = Mathf.Exp(-Mathf.Pow((t - 0.365f) / 0.042f, 2f));
+
+                float midL = tearBandL.Process(nL);
+                float midR = tearBandR.Process(nR);
+                float hiL = fiberHighL.Process(nL);
+                float hiR = fiberHighR.Process(nR);
+                float body = bodyBand.Process((nL + nR) * 0.5f);
+
+                // Stereo widening as the two paper halves pull apart left & right
+                float spread = Mathf.Lerp(0.15f, 0.82f, u);
+                float envTotal = ripWindow * raggedMod + pinchEnv * 0.48f + snapBurst * 0.52f;
+
+                float sigL = (midL * 0.64f + hiL * 0.46f) * envTotal + body * (pinchEnv * 0.34f + ripWindow * 0.22f) + midL * tailEnv * 0.28f;
+                float sigR = (midR * 0.64f + hiR * 0.46f) * envTotal + body * (pinchEnv * 0.34f + ripWindow * 0.22f) + midR * tailEnv * 0.28f;
+
+                float mono = (sigL + sigR) * 0.5f;
+                data[i * 2] = Mathf.Lerp(mono, sigL, spread);
+                data[i * 2 + 1] = Mathf.Lerp(mono, sigR, spread);
+            }
+
+            ApplyEdgeFade(data, channels, 0.002f, 0.028f);
+            SoftLimitAndNormalize(data, 0.78f);
+            return BuildClip("Sfx_PaperTear", data, channels);
+        }
+
+        /// <summary>
+        /// Tactile thick cotton cardstock snap & soft velvet slide (~0.17s stereo)
+        /// for physical calling-card selection before gliding into bottom subtitles.
+        /// </summary>
+        public static AudioClip CreateCardSelect()
+        {
+            const float duration = 0.17f;
+            const int channels = 2;
+            int frames = Mathf.RoundToInt(duration * SampleRate);
+            float[] data = new float[frames * channels];
+
+            var rng = new System.Random(612);
+            var snapBp = new BiquadFilter();
+            snapBp.SetBandPass(2250f, 1.85f);
+            var slideBpL = new BiquadFilter();
+            var slideBpR = new BiquadFilter();
+            var bodyLp = new OnePoleFilter();
+
+            for (int i = 0; i < frames; i++)
+            {
+                float t = (float)i / SampleRate;
+                float nL = NextWhite(rng);
+                float nR = NextWhite(rng);
+
+                if ((i & 31) == 0)
+                {
+                    float u = Mathf.Clamp01((t - 0.02f) / 0.14f);
+                    float f = Mathf.Lerp(1080f, 2480f, u);
+                    slideBpL.SetBandPass(f, 1.35f);
+                    slideBpR.SetBandPass(f * 1.07f, 1.35f);
+                }
+
+                // Crisp thick cardstock edge flick (0.00s - 0.042s)
+                float snapEnv = Mathf.Clamp01(t / 0.0018f) * Mathf.Exp(-t * 68f);
+                float cardBody = bodyLp.LowPass(
+                    Mathf.Sin(TwoPi * 310f * t) * 0.52f + Mathf.Sin(TwoPi * 590f * t) * 0.24f,
+                    720f) * snapEnv;
+                float crispEdge = snapBp.Process((nL + nR) * 0.5f) * Mathf.Exp(-t * 95f) * 0.62f;
+
+                // Soft silky paper glide off the stack (0.022s - 0.165s)
+                float ts = t - 0.022f;
+                float glideL = 0f;
+                float glideR = 0f;
+                if (ts >= 0f && ts < 0.142f)
+                {
+                    float su = ts / 0.142f;
+                    float glideEnv = Mathf.Sin(su * Mathf.PI) * Mathf.Exp(-ts * 9.5f);
+                    glideL = slideBpL.Process(nL) * glideEnv * 0.44f;
+                    glideR = slideBpR.Process(nR) * glideEnv * 0.44f;
+                }
+
+                data[i * 2] = cardBody * 0.72f + crispEdge + glideL;
+                data[i * 2 + 1] = cardBody * 0.70f + crispEdge * 0.96f + glideR;
+            }
+
+            ApplyEdgeFade(data, channels, 0.0015f, 0.018f);
+            SoftLimitAndNormalize(data, 0.68f);
+            return BuildClip("Sfx_CardSelect", data, channels);
+        }
+
         // =====================================================================
         // DSP UTILITIES
         // =====================================================================

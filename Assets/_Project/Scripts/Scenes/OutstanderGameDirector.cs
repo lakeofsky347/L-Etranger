@@ -204,6 +204,19 @@ namespace Outstander.Scenes
             UpdateTopGazeAndObjectiveBar();
             UpdateWorldInteractPrompt();
             UpdateBeachProximityTension();
+
+            // While a torn-paper rip or physical card-to-subtitle flight is playing,
+            // allow Space / Left Click to fast-advance the card-hold phase and block competing inputs.
+            if (ui != null && ui.IsChoiceTransitioning)
+            {
+                if ((kb != null && kb.spaceKey.wasPressedThisFrame) ||
+                    (mouse != null && mouse.leftButton.wasPressedThisFrame))
+                {
+                    ui.SkipCardHoldIfReady();
+                }
+                return;
+            }
+
             UpdateHoldActionInput(kb);
             UpdateTrackedMarkerPulse();
 
@@ -462,6 +475,7 @@ namespace Outstander.Scenes
             audioDirector?.SetZoneAmbience(AudioZone.Title);
             audioDirector?.SetPhysiologicalState(0.12f, 0f, false);
 
+            ui?.CancelActiveChoiceTransition();
             ui?.SetPauseMenuVisible(false);
             ui?.HideInteractPrompt();
             ui?.ShowTitle(true);
@@ -506,6 +520,7 @@ namespace Outstander.Scenes
             _catharsisActive = false;
             DisarmHoldAction();
             playerController?.SetHandsVisible(true);
+            ui?.CancelActiveChoiceTransition();
             ui?.SetPauseMenuVisible(false);
             ui?.HideCalendar();
             ui?.HideInteractPrompt();
@@ -623,7 +638,8 @@ namespace Outstander.Scenes
                         Engine.RecordSilence("第1日 守灵夜", "面对是否开棺的询问保持了长久沉默", "对生母后事毫无波动的冷漠缄默", "养老院看门人");
                         _vigilStep = 1;
                         AdvanceVigilBeat();
-                    });
+                    },
+                    presentation: ChoicePresentation.TornPaper);
                 return;
             }
 
@@ -713,7 +729,8 @@ namespace Outstander.Scenes
                     {
                         Engine.RecordSilence("第2日 出殡", "在眩晕的酷暑里一语未发走完葬礼", "冷漠沉默地走完母丧全程", "托马·佩雷斯");
                         EnterAlgiersAfterPrologue();
-                    });
+                    },
+                    presentation: ChoicePresentation.TornPaper);
             }
         }
 
@@ -1276,7 +1293,8 @@ namespace Outstander.Scenes
                     Engine.RecordSilence(Engine.GetDayWeekdayLabel(), "面对玛丽关于爱与婚姻的追问久久沉默", "连最亲近的女伴都冷漠以待", "玛丽");
                     Engine.SetRelationshipPhase(NpcId.Marie, RelationshipPhase.HeartbrokenDistance, ideologicalFriction: true);
                     CompleteAlgiersEvent("marie");
-                });
+                },
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void HandleCelesteActivity()
@@ -1363,7 +1381,8 @@ namespace Outstander.Scenes
                             CompleteAlgiersEvent("robot");
                         })
                 },
-                Engine.SensoryHeat);
+                Engine.SensoryHeat,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void HandleSalamanoActivity()
@@ -1415,7 +1434,8 @@ namespace Outstander.Scenes
                             CompleteAlgiersEvent("salamano");
                         })
                 },
-                Engine.SensoryHeat);
+                Engine.SensoryHeat,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void HandleRaymondActivity()
@@ -1457,7 +1477,8 @@ namespace Outstander.Scenes
                             CompleteAlgiersEvent("raymond");
                         })
                 },
-                Engine.SensoryHeat);
+                Engine.SensoryHeat,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void HandleBossActivity()
@@ -1500,7 +1521,8 @@ namespace Outstander.Scenes
                             CompleteAlgiersEvent("boss");
                         })
                 },
-                Engine.SensoryHeat);
+                Engine.SensoryHeat,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void HandleBalconySleep()
@@ -1588,7 +1610,8 @@ namespace Outstander.Scenes
                         {
                             MakeChoice("走向静默的夜潮（进入终幕卷宗）", false, () => FinishWithEnding(EndingId.DarkSea_2))
                         },
-                        0.90f);
+                        0.90f,
+                        presentation: ChoicePresentation.TornPaper);
                 }
                 else if (earlyRoute == EndingId.GreyParis_1B)
                 {
@@ -1600,7 +1623,8 @@ namespace Outstander.Scenes
                         {
                             MakeChoice("收好船票（进入终幕卷宗）", false, () => FinishWithEnding(EndingId.GreyParis_1B))
                         },
-                        0.20f);
+                        0.20f,
+                        presentation: ChoicePresentation.TornPaper);
                 }
                 else
                 {
@@ -1612,7 +1636,8 @@ namespace Outstander.Scenes
                         {
                             MakeChoice("翻到下一个周日（进入终幕卷宗）", false, () => FinishWithEnding(EndingId.EternalSunday_1A))
                         },
-                        0.15f);
+                        0.15f,
+                        presentation: ChoicePresentation.TornPaper);
                 }
                 return;
             }
@@ -1700,7 +1725,7 @@ namespace Outstander.Scenes
                 lead += "\n<color=#00B4D8>（因你在老城见过穆萨且守住了本心，白光深处浮现出一张具体的面孔。）</color>";
             }
 
-            ShowDialogueBeat(lead, choices, 0.98f);
+            ShowDialogueBeat(lead, choices, 0.98f, presentation: ChoicePresentation.TornPaper);
         }
 
         private void TriggerBeachTrueEnding()
@@ -1727,7 +1752,8 @@ namespace Outstander.Scenes
                 {
                     MakeChoice("步回盛夏海风之中（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.InvincibleSummer_4))
                 },
-                0.05f);
+                0.05f,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void TriggerBeachGunshotAndArrest()
@@ -1757,7 +1783,8 @@ namespace Outstander.Scenes
                 {
                     MakeChoice("步入十一个月的铁窗与重罪法庭", false, StartPrisonCollapseAndTrial)
                 },
-                0.92f);
+                0.92f,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         // =========================================================================
@@ -1882,7 +1909,8 @@ namespace Outstander.Scenes
                         audioDirector?.PlayGavelStrike();
                         _trialStep = 2;
                         AdvanceTrialBeat();
-                    });
+                    },
+                    presentation: ChoicePresentation.TornPaper);
                 return;
             }
 
@@ -1902,7 +1930,8 @@ namespace Outstander.Scenes
                     {
                         MakeChoice("步入夜色笼罩的死囚牢房", false, StartPrisonCellChaplainStage)
                     },
-                    0.65f);
+                    0.65f,
+                    presentation: ChoicePresentation.TornPaper);
             }
         }
 
@@ -1983,7 +2012,8 @@ namespace Outstander.Scenes
             ShowDialogueBeat(
                 "【死囚牢房 · 黎明前的神父】\n神父未经允许推门进来，声音温软却步步紧逼，要你在石头缝里看见神明的面孔、祈求并不存在的来生。压抑了整整一夏的滞重在胸口绷到极限……（可先按 [E] 仰望星空铁窗，或长按 [空格键] 爆发）",
                 choices,
-                0.55f);
+                0.55f,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void TriggerChaplainCatharsisBurst()
@@ -2018,7 +2048,8 @@ namespace Outstander.Scenes
                 {
                     MakeChoice("合上这一夏的呼吸（开启司法卷宗）", false, () => FinishWithEnding(resolved))
                 },
-                0.05f);
+                0.05f,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         // =========================================================================
@@ -2112,16 +2143,22 @@ namespace Outstander.Scenes
             playerController?.SetControlMode(false, false);
             worldInteractor?.SetEnabled(false);
             ordealController?.SetOrdealState(false);
+            ui?.CancelActiveChoiceTransition();
             ui?.HideInteractPrompt();
             ui?.ShowJudicialDossier(ending, Engine);
         }
 
-        private ChoiceSpec MakeChoice(string label, bool isMask, Action onSelected)
+        private ChoiceSpec MakeChoice(
+            string label,
+            bool isMask,
+            Action onSelected,
+            ChoicePresentation presentation = ChoicePresentation.TactileCard)
         {
             return new ChoiceSpec
             {
                 label = label,
                 isHypocriticalMask = isMask,
+                presentation = presentation,
                 onSelected = () =>
                 {
                     audioDirector?.PlayChoiceConfirm(isMask);
@@ -2130,12 +2167,28 @@ namespace Outstander.Scenes
             };
         }
 
-        private void ShowDialogueBeat(string line, List<ChoiceSpec> choices, float sensoryHeat, float silenceSeconds = 0f, Action onSilence = null)
+        private void ShowDialogueBeat(
+            string line,
+            List<ChoiceSpec> choices,
+            float sensoryHeat,
+            float silenceSeconds = 0f,
+            Action onSilence = null,
+            ChoicePresentation presentation = ChoicePresentation.TactileCard)
         {
+            if (choices != null)
+            {
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    if (choices[i] != null)
+                    {
+                        choices[i].presentation = presentation;
+                    }
+                }
+            }
             _activeChoices = choices;
             _activeSilenceDuration = silenceSeconds;
             _activeOnSilence = onSilence;
-            ui?.ShowSubtitleBeat(line, choices, sensoryHeat, silenceSeconds, onSilence);
+            ui?.ShowSubtitleBeat(line, choices, sensoryHeat, presentation, silenceSeconds, onSilence);
         }
 
         private void CheckLookAwayPenalty(string dayLabel, string speaker)

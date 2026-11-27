@@ -21,7 +21,9 @@ namespace Outstander.Visuals
         public static readonly Color DeepOceanBlue = Hex("#0A4F8F");
         public static readonly Color CobaltSky = Hex("#1565C0");
         public static readonly Color CobaltShutter = Hex("#1B4FD8");
+        public static readonly Color TurquoiseShutter = Hex("#00BFA5");
         public static readonly Color PalmEmerald = Hex("#2ECC40");
+        public static readonly Color PalmTrunkBrown = Hex("#8B4D20");
         public static readonly Color UltramarineShadow = Hex("#182B68");
         public static readonly Color OutlineUltramarine = Hex("#142048");
         public static readonly Color ScorchedTar = Hex("#1C1B1A");
@@ -188,6 +190,262 @@ namespace Outstander.Visuals
             if (mat.HasProperty("_StarDensity"))
                 mat.SetFloat("_StarDensity", starDensity);
             return mat;
+        }
+
+        /// <summary>
+        /// Creates a fresh URP FacetedLowPolyLit or SignatureAccentHDR material matching one of the 37 frozen Blender slot names.
+        /// Used by OutstanderModelImporter and runtime fallbacks.
+        /// </summary>
+        public static Material CreateCanonicalMaterial(string slotName)
+        {
+            switch (slotName)
+            {
+                // World Faceted Lit (24)
+                case "Mat_SaffronWall":
+                    return BuildFreshFacetedWorldMaterial(slotName, SaffronWall, UltramarineShadow, 1f, 0f, 0.006f);
+                case "Mat_CoralTerracotta":
+                    return BuildFreshFacetedWorldMaterial(slotName, CoralTerracotta, UltramarineShadow, 1f, 0f, 0.006f);
+                case "Mat_TerracottaDark":
+                    return BuildFreshFacetedWorldMaterial(slotName, TerracottaDark, UltramarineShadow, 1f, 0f, 0.006f);
+                case "Mat_WarmPlaster":
+                    return BuildFreshFacetedWorldMaterial(slotName, WarmPlaster, UltramarineShadow, 1f, 0f, 0.005f);
+                case "Mat_WarmOchre":
+                    return BuildFreshFacetedWorldMaterial(slotName, WarmOchre, UltramarineShadow, 1f, 0f, 0.005f);
+                case "Mat_CreamStone":
+                    return BuildFreshFacetedWorldMaterial(slotName, CreamTile, UltramarineShadow, 1f, 0f, 0.0045f);
+                case "Mat_TurquoiseTile":
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, UltramarineShadow, 1f, 0f, 0.004f);
+                case "Mat_TurquoiseSea":
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, DeepOceanBlue, 1f, 0f, 0.0025f);
+                case "Mat_DeepOcean":
+                    return BuildFreshFacetedWorldMaterial(slotName, DeepOceanBlue, UltramarineShadow, 1f, 0f, 0f);
+                case "Mat_CobaltShutter":
+                    return BuildFreshFacetedWorldMaterial(slotName, CobaltShutter, UltramarineShadow, 1f, 0f, 0.005f);
+                case "Mat_TurquoiseShutter":
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseShutter, DeepOceanBlue, 1f, 0f, 0.005f);
+                case "Mat_MahoganyWood":
+                    return BuildFreshFacetedWorldMaterial(slotName, MahoganyWood, UltramarineShadow, 1f, 0f, 0.0055f);
+                case "Mat_AmberCoffin":
+                    return BuildFreshFacetedWorldMaterial(slotName, AmberCoffin, UltramarineShadow, 1f, 0f, 0.006f);
+                case "Mat_BrassGold":
+                    return BuildFreshFacetedWorldMaterial(slotName, BrassGold, UltramarineShadow, 0.85f, 0.1f, 0.004f);
+                case "Mat_WroughtIron":
+                    return BuildFreshFacetedWorldMaterial(slotName, ScorchedTar, UltramarineShadow, 0.35f, 0.2f, 0.003f);
+                case "Mat_PalmEmerald":
+                    return BuildFreshFacetedWorldMaterial(slotName, PalmEmerald, UltramarineShadow, 0.9f, 0f, 0.004f);
+                case "Mat_PalmTrunk":
+                    return BuildFreshFacetedWorldMaterial(slotName, PalmTrunkBrown, UltramarineShadow, 0.9f, 0f, 0.005f);
+                case "Mat_SunGoldSand":
+                    return BuildFreshFacetedWorldMaterial(slotName, SunGold, UltramarineShadow, 1f, 0f, 0.003f);
+                case "Mat_PrisonStone":
+                    return BuildFreshFacetedWorldMaterial(slotName, PrisonStone, CellNightBlue, 1f, 0f, 0.005f);
+                case "Mat_PrisonFloor":
+                    return BuildFreshFacetedWorldMaterial(slotName, UltramarineShadow, CellNightBlue, 1f, 0f, 0.003f);
+                case "Mat_Gunmetal":
+                    return BuildFreshFacetedWorldMaterial(slotName, GunmetalDark, UltramarineShadow, 0.25f, 0.45f, 0.003f);
+                case "Mat_RevolverGrip":
+                    return BuildFreshFacetedWorldMaterial(slotName, RevolverGripWood, UltramarineShadow, 0.25f, 0.45f, 0.003f);
+                case "Mat_ActorCoolWhite":
+                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolWhite, ActorCoolSlate, 0.42f, 0.70f, 0.0055f);
+                case "Mat_ActorCoolSlate":
+                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolSlate, UltramarineShadow, 0.42f, 0.70f, 0.005f);
+
+                // Vivid HDR Signature Accents (13)
+                case "Accent_BladeWhite":
+                    return BuildFreshSignatureAccentMaterial(slotName, BladeFlareWhite, 1.55f);
+                case "Accent_SunGold":
+                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.48f);
+                case "Accent_TramRed":
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.18f);
+                case "Accent_TramGold":
+                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.18f);
+                case "Accent_Canary":
+                    return BuildFreshSignatureAccentMaterial(slotName, AccentCanary, 1.38f);
+                case "Accent_NurseRed":
+                    return BuildFreshSignatureAccentMaterial(slotName, NursePureRed, 1.42f);
+                case "Accent_ProsecutorScarlet":
+                    return BuildFreshSignatureAccentMaterial(slotName, ProsecutorScarlet, 1.42f);
+                case "Accent_MarieOrange":
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeOrange, 1.24f);
+                case "Accent_MarieCrimson":
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.26f);
+                case "Accent_RaymondCobalt":
+                    return BuildFreshSignatureAccentMaterial(slotName, RaymondTieCobalt, 1.32f);
+                case "Accent_RaymondMagenta":
+                    return BuildFreshSignatureAccentMaterial(slotName, RaymondWrapMagenta, 1.38f);
+                case "Accent_SunShaftGold":
+                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.28f);
+                case "Accent_WindowGlow":
+                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.45f);
+                default:
+                    return null;
+            }
+        }
+
+        private static Material BuildFreshFacetedWorldMaterial(
+            string matName,
+            Color baseColor,
+            Color shadowTint,
+            float skewFactor,
+            float desatResistance,
+            float outlineWidth)
+        {
+            Shader shader = Shader.Find("Outstander/FacetedLowPolyLit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+
+            var mat = new Material(shader) { name = matName };
+            mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", shadowTint);
+            if (mat.HasProperty("_SkewFactor")) mat.SetFloat("_SkewFactor", skewFactor);
+            if (mat.HasProperty("_DesatResistance")) mat.SetFloat("_DesatResistance", desatResistance);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", outlineWidth);
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", OutlineUltramarine);
+            return mat;
+        }
+
+        private static Material BuildFreshSignatureAccentMaterial(string matName, Color vividColor, float hdrBoost)
+        {
+            Shader shader = Shader.Find("Outstander/SignatureAccentHDR");
+            if (shader == null)
+            {
+                shader = Shader.Find("Outstander/FacetedLowPolyLit");
+            }
+
+            var mat = new Material(shader) { name = matName };
+            mat.SetColor("_BaseColor", vividColor);
+            if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", vividColor * 0.58f);
+            if (mat.HasProperty("_HDRBoost")) mat.SetFloat("_HDRBoost", hdrBoost);
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", OutlineUltramarine);
+            return mat;
+        }
+
+        /// <summary>
+        /// Creates a translucent URP Unlit volumetric sunbeam material for golden courtroom shafts & vigil window rays.
+        /// </summary>
+        public static Material CreateVolumetricSunbeamMaterial(string key, Color beamColor)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+
+            var mat = new Material(shader) { name = $"Mat_Sunbeam_{key}" };
+            mat.SetColor("_BaseColor", beamColor);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f); // Transparent
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);     // Additive
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);       // Double-sided
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return mat;
+        }
+
+        /// <summary>
+        /// Procedurally synthesizes a seamless 2x2 tile Mediterranean turquoise, seafoam, ochre, and terracotta
+        /// geometric mosaic floor texture matching concept_vigil_room_v2.
+        /// </summary>
+        public static Texture2D CreateVigilMosaicFloorTexture(int size = 512)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = "VigilMosaicFloor",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            Color grout = Hex("#1C5B73");
+            Color turqBase = Hex("#19A7BE");
+            Color turqLight = Hex("#48CAE4");
+            Color turqDeep = Hex("#0E7C98");
+            Color ochreTile = Hex("#E8A444");
+            Color coralInlay = Hex("#D96B43");
+            Color creamDiamond = Hex("#F5E6C4");
+
+            var pixels = new Color[size * size];
+            int tilesPerSide = 2;
+            float tileSize = size / (float)tilesPerSide;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int tx = Mathf.FloorToInt(x / tileSize);
+                    int ty = Mathf.FloorToInt(y / tileSize);
+                    float u = (x % tileSize) / tileSize; // 0..1
+                    float v = (y % tileSize) / tileSize; // 0..1
+                    float cx = Mathf.Abs(u - 0.5f) * 2f; // 0 at center, 1 at edge
+                    float cy = Mathf.Abs(v - 0.5f) * 2f;
+                    float manhattan = cx + cy;           // diamond metric (0..2)
+                    float maxAxis = Mathf.Max(cx, cy);   // square metric (0..1)
+                    bool alt = ((tx + ty) & 1) == 0;
+
+                    Color col = alt ? turqBase : turqLight;
+
+                    // Outer tile grout border
+                    if (maxAxis > 0.945f)
+                    {
+                        col = grout;
+                    }
+                    // Outer warm ochre frame band
+                    else if (maxAxis > 0.855f)
+                    {
+                        col = alt ? ochreTile : coralInlay;
+                    }
+                    // Subtle inner grout ring
+                    else if (maxAxis > 0.825f)
+                    {
+                        col = grout;
+                    }
+                    // Corner terracotta/ochre triangles
+                    else if (manhattan > 1.24f)
+                    {
+                        col = alt ? coralInlay : ochreTile;
+                    }
+                    // Inner diamond border line
+                    else if (Mathf.Abs(manhattan - 0.72f) < 0.045f)
+                    {
+                        col = grout;
+                    }
+                    // Central 8-point Mediterranean star / diamond medallion
+                    else if (manhattan < 0.72f)
+                    {
+                        float starMetric = Mathf.Max(cx * 0.72f + cy * 0.72f, maxAxis * 0.92f);
+                        if (starMetric < 0.24f)
+                        {
+                            col = alt ? coralInlay : ochreTile;
+                        }
+                        else if (starMetric < 0.44f)
+                        {
+                            col = creamDiamond;
+                        }
+                        else
+                        {
+                            col = turqDeep;
+                        }
+                    }
+                    // Geometric cross spokes linking corners
+                    else if (cx < 0.08f || cy < 0.08f)
+                    {
+                        col = creamDiamond;
+                    }
+
+                    // Gentle artisanal ceramic grain
+                    float grain = (Mathf.Sin(x * 0.31f + y * 0.17f) * Mathf.Cos(y * 0.29f - x * 0.13f)) * 0.025f;
+                    col.r = Mathf.Clamp01(col.r + grain);
+                    col.g = Mathf.Clamp01(col.g + grain);
+                    col.b = Mathf.Clamp01(col.b + grain);
+                    col.a = 1f;
+
+                    pixels[y * size + x] = col;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(true, false);
+            return tex;
         }
     }
 }

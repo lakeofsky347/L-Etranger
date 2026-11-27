@@ -1,5 +1,8 @@
 using UnityEngine;
 using Outstander.Visuals;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace Outstander.Gameplay
 {
@@ -22,12 +25,14 @@ namespace Outstander.Gameplay
     }
 
     /// <summary>
-    /// Procedurally constructs 7.5-to-8-head slender, angular, chiseled art-school mannequin characters
-    /// strictly inside a replaceable VisualRoot child GameObject (Concept Lookbook V3).
-    /// Base bodies stay cool grey-white (#CFD6DE / #8E99AA) and each role carries ONLY ONE vivid HDR signature accent.
+    /// Instantiates medium-high precision Blender planar-faceted mannequin FBX characters
+    /// inside a replaceable VisualRoot child GameObject (with procedural fallback if an FBX is missing).
+    /// Automatically wires ActorIdleBreathing, CapsuleCollider, and MarionetteBindings (HeadGroup, RightArmGroup, WristAnchors).
     /// </summary>
     public static class SculptedActorBuilder
     {
+        private const string CharacterModelsDir = "Assets/_Project/Models/Characters";
+
         public static GameObject CreateActor(ActorArchetype archetype, string name, Transform parent, Vector3 localPos, float yawDegrees, bool seated = false)
         {
             var root = new GameObject(name);
@@ -36,14 +41,160 @@ namespace Outstander.Gameplay
             root.transform.localRotation = Quaternion.Euler(0f, yawDegrees, 0f);
 
             var collider = root.AddComponent<CapsuleCollider>();
-            collider.center = new Vector3(0f, seated ? 0.74f : 0.96f, seated ? 0.10f : 0f);
-            collider.height = seated ? 1.48f : 1.94f;
+            collider.center = new Vector3(0f, seated ? 0.72f : 0.94f, seated ? 0.14f : 0f);
+            collider.height = seated ? 1.44f : 1.90f;
             collider.radius = 0.34f;
 
             var visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(root.transform, false);
 
             var bindings = root.AddComponent<MarionetteBindings>();
+
+#if UNITY_EDITOR
+            if (TryBuildFromBlenderFbx(archetype, visualRoot.transform, bindings, seated))
+            {
+                return root;
+            }
+#endif
+
+            BuildProceduralFallback(archetype, visualRoot.transform, bindings, seated);
+            return root;
+        }
+
+#if UNITY_EDITOR
+        private static string GetFbxFilename(ActorArchetype archetype, bool seated)
+        {
+            switch (archetype)
+            {
+                case ActorArchetype.Nurse:
+                    return seated ? "Char_Nurse_Seated.fbx" : "Char_Nurse.fbx";
+                case ActorArchetype.Marie:
+                    return seated ? "Char_Marie_Seated.fbx" : "Char_Marie.fbx";
+                case ActorArchetype.RobotWoman:
+                    return seated ? "Char_RobotWoman_Seated.fbx" : "Char_RobotWoman.fbx";
+                case ActorArchetype.Caretaker:
+                    return "Char_Caretaker_Seated.fbx";
+                case ActorArchetype.Perez:
+                    return "Char_Perez_Seated.fbx";
+                case ActorArchetype.Judge:
+                    return "Char_Judge_Seated.fbx";
+                case ActorArchetype.Juror:
+                    return "Char_Juror_Seated.fbx";
+                case ActorArchetype.Raymond:
+                    return "Char_Raymond.fbx";
+                case ActorArchetype.Salamano:
+                    return "Char_Salamano.fbx";
+                case ActorArchetype.Prosecutor:
+                    return "Char_Prosecutor.fbx";
+                case ActorArchetype.Celeste:
+                    return "Char_Celeste.fbx";
+                case ActorArchetype.Boss:
+                    return "Char_Boss.fbx";
+                case ActorArchetype.Chaplain:
+                    return "Char_Chaplain.fbx";
+                case ActorArchetype.MusaArab:
+                    return "Char_Musa.fbx";
+                default:
+                    return "Char_Juror_Seated.fbx";
+            }
+        }
+
+        private static bool TryBuildFromBlenderFbx(ActorArchetype archetype, Transform visualRoot, MarionetteBindings bindings, bool seated)
+        {
+            string fbxName = GetFbxFilename(archetype, seated);
+            string fbxPath = $"{CharacterModelsDir}/{fbxName}";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            GameObject instance = Object.Instantiate(prefab, visualRoot, false);
+            instance.name = fbxName.Replace(".fbx", "");
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localScale = Vector3.one;
+
+            // Attach Salamano's companion dog + arched canary leash cleanly at local offset (-0.46, 0, 0.14)
+            if (archetype == ActorArchetype.Salamano)
+            {
+                GameObject dogPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharacterModelsDir}/Char_SalamanoDog.fbx");
+                if (dogPrefab != null)
+                {
+                    GameObject dogInst = Object.Instantiate(dogPrefab, visualRoot, false);
+                    dogInst.name = "Char_SalamanoDog";
+                    dogInst.transform.localPosition = new Vector3(-0.46f, 0f, 0.14f);
+                    dogInst.transform.localRotation = Quaternion.identity;
+                    dogInst.transform.localScale = Vector3.one;
+                }
+            }
+
+            // Subtle breathing / mechanical tick on VisualRoot (keep RobotWoman mechanical tick crisp)
+            var breather = visualRoot.gameObject.AddComponent<ActorIdleBreathing>();
+            breather.Configure(archetype == ActorArchetype.RobotWoman);
+
+            // Wire MarionetteBindings to mandatory Blender hierarchy children
+            Transform headGroup = FindChildRecursive(instance.transform, "HeadGroup");
+            Transform headAnchor = FindChildRecursive(instance.transform, "HeadAnchor");
+            Transform rightArmGroup = FindChildRecursive(instance.transform, "RightArmGroup");
+            Transform leftWristAnchor = FindChildRecursive(instance.transform, "LeftWristAnchor");
+            Transform rightWristAnchor = FindChildRecursive(instance.transform, "RightWristAnchor");
+
+            // HeadGroup is pivoted at the neck base so stop-motion marionette head jerks rotate the entire head + hat/bandage
+            bindings.headAnchor = headGroup != null ? headGroup : (headAnchor != null ? headAnchor : instance.transform);
+            bindings.leftWristAnchor = leftWristAnchor;
+            bindings.rightWristAnchor = rightWristAnchor;
+
+            if (rightArmGroup != null)
+            {
+                // Prosecutor & Judge FBX arms are sculpted in their iconic raised poses at localRotation (0,0,0).
+                // Wrap with a zero-visual-offset compensation pivot so MarionetteCourtStage's jab/gavel angles
+                // animate naturally AROUND the sculpted pose without flipping the arm!
+                if (archetype == ActorArchetype.Prosecutor || archetype == ActorArchetype.Judge)
+                {
+                    Vector3 baseStageEuler = archetype == ActorArchetype.Prosecutor
+                        ? new Vector3(-110f, -14f, -8f)
+                        : new Vector3(-38f, 0f, -6f);
+
+                    var armPivot = new GameObject("MarionetteRightArmPivot");
+                    armPivot.transform.SetParent(rightArmGroup.parent, false);
+                    armPivot.transform.localPosition = rightArmGroup.localPosition;
+                    armPivot.transform.localRotation = Quaternion.Euler(baseStageEuler);
+                    armPivot.transform.localScale = Vector3.one;
+
+                    rightArmGroup.SetParent(armPivot.transform, false);
+                    rightArmGroup.localPosition = Vector3.zero;
+                    rightArmGroup.localRotation = Quaternion.Inverse(Quaternion.Euler(baseStageEuler));
+
+                    bindings.rightArmPivot = armPivot.transform;
+                    bindings.rightShoulderAnchor = armPivot.transform;
+                }
+                else
+                {
+                    bindings.rightArmPivot = rightArmGroup;
+                    bindings.rightShoulderAnchor = rightArmGroup;
+                }
+            }
+
+            return true;
+        }
+
+        private static Transform FindChildRecursive(Transform parent, string targetName)
+        {
+            if (parent == null) return null;
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                Transform child = parent.GetChild(i);
+                if (child.name == targetName) return child;
+                Transform found = FindChildRecursive(child, targetName);
+                if (found != null) return found;
+            }
+            return null;
+        }
+#endif
+
+        private static void BuildProceduralFallback(ActorArchetype archetype, Transform visualRoot, MarionetteBindings bindings, bool seated)
+        {
             var bodyMat = Palette.GetActorBodyMaterial();
             var slateMat = Palette.GetActorSlateAccentMaterial();
 
@@ -197,7 +348,7 @@ namespace Outstander.Gameplay
             // Apply strictly ONE vivid HDR signature accent per archetype
             ApplySignatureAccent(
                 archetype,
-                visualRoot.transform,
+                visualRoot,
                 torsoPivot.transform,
                 head.transform,
                 armLPivot.transform,
@@ -208,8 +359,6 @@ namespace Outstander.Gameplay
                 bodyMat,
                 slateMat,
                 seated);
-
-            return root;
         }
 
         private static void ApplySignatureAccent(

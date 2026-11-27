@@ -25,13 +25,14 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _AmbientStrength: 0.42
-    - _CelSoftness: 0.04
+    - _AmbientStrength: 0.32
+    - _CelSoftness: 0.032
     - _CelThreshold: 0.04
     - _DesatResistance: 0
-    - _OutlineWidth: 0.004
-    - _RimPower: 3.2
-    - _RimStrength: 0.3
+    - _FacetContrast: 0.18
+    - _OutlineWidth: 0.0036
+    - _RimPower: 3.4
+    - _RimStrength: 0.26
     - _SkewFactor: 0.9
     m_Colors:
     - _BaseColor: {r: 0.18039216, g: 0.8, b: 0.2509804, a: 1}

@@ -1,14 +1,14 @@
-"""Shared Blender 5.x-safe faceted bmesh utilities, canonical materials, and Unity FBX export."""
+"""Shared Blender 5.x-safe high-precision faceted bmesh utilities, canonical materials, and Unity FBX export."""
 
 import math
 import os
 import bpy
 import bmesh
-from mathutils import Matrix, Vector, Euler
+from mathutils import Matrix, Vector
 
-# Exact frozen canonical material palette (Unity maps by exact slot name)
+# Exact frozen canonical material palette (37 slots — Unity maps by exact slot name via OutstanderModelImporter.cs)
 CANONICAL_MATERIALS = {
-    # World Faceted Lit
+    # World Faceted Lit (24)
     "Mat_SaffronWall":       (0.976, 0.780, 0.310, 1.0, 0.75, 0.0),
     "Mat_CoralTerracotta":   (0.933, 0.365, 0.212, 1.0, 0.78, 0.0),
     "Mat_TerracottaDark":    (0.580, 0.210, 0.140, 1.0, 0.82, 0.0),
@@ -33,7 +33,7 @@ CANONICAL_MATERIALS = {
     "Mat_RevolverGrip":      (0.320, 0.165, 0.095, 1.0, 0.65, 0.0),
     "Mat_ActorCoolWhite":    (0.812, 0.839, 0.871, 1.0, 0.65, 0.0),
     "Mat_ActorCoolSlate":    (0.557, 0.600, 0.667, 1.0, 0.68, 0.0),
-    # Vivid HDR Accents
+    # Vivid HDR Signature Accents (13)
     "Accent_BladeWhite":        (1.000, 0.990, 0.960, 1.0, 0.20, 0.0),
     "Accent_SunGold":           (1.000, 0.780, 0.250, 1.0, 0.25, 0.0),
     "Accent_TramRed":           (0.851, 0.149, 0.149, 1.0, 0.38, 0.0),
@@ -41,6 +41,10 @@ CANONICAL_MATERIALS = {
     "Accent_Canary":            (0.961, 0.827, 0.086, 1.0, 0.35, 0.0),
     "Accent_NurseRed":          (0.902, 0.000, 0.071, 1.0, 0.30, 0.0),
     "Accent_ProsecutorScarlet": (0.620, 0.043, 0.059, 1.0, 0.45, 0.0),
+    "Accent_MarieOrange":       (0.960, 0.470, 0.120, 1.0, 0.35, 0.0),
+    "Accent_MarieCrimson":      (0.860, 0.110, 0.180, 1.0, 0.35, 0.0),
+    "Accent_RaymondCobalt":     (0.120, 0.320, 0.880, 1.0, 0.40, 0.0),
+    "Accent_RaymondMagenta":    (0.850, 0.160, 0.560, 1.0, 0.35, 0.0),
     "Accent_SunShaftGold":      (1.000, 0.850, 0.350, 1.0, 0.20, 0.0),
     "Accent_WindowGlow":        (1.000, 0.900, 0.520, 1.0, 0.18, 0.0),
 }
@@ -99,17 +103,10 @@ class FacetedBuilder:
             self.mat_names.append(mat_name)
         return self._mat_to_idx[mat_name]
 
-    def _assign_mat(self, faces, mat_name: str):
-        idx = self.mat_idx(mat_name)
-        for f in faces:
-            f.material_index = idx
-            f.smooth = False
-
     def _transform_u_to_b_matrix(self, center=(0, 0, 0), rot_deg=(0, 0, 0), scale=(1, 1, 1)) -> Matrix:
         """Build a 4x4 matrix that transforms a local Unity-space point directly into Blender space.
         Unity rotation order: ZXY (matching Unity Quaternion.Euler(rx, ry, rz)).
         """
-        # Reflection matrix M_u2b: (ux, uy, uz) -> (-ux, -uz, uy)
         m_u2b = Matrix((
             (-1.0,  0.0,  0.0, 0.0),
             ( 0.0,  0.0, -1.0, 0.0),
@@ -117,30 +114,21 @@ class FacetedBuilder:
             ( 0.0,  0.0,  0.0, 1.0),
         ))
         rx, ry, rz = [math.radians(a) for a in rot_deg]
-        # Unity Euler applies Z, then X, then Y (in LH coordinates).
-        # Wait: in LH coordinates, positive rotation around axis is clockwise looking down +axis.
-        # In RH mathutils, Matrix.Rotation(angle, 4, axis) is counter-clockwise looking down +axis.
-        # Because u2b has det=-1, transforming a LH rotation by m_u2b flips handedness cleanly:
-        # Let's build rotation explicitly in Unity LH coordinates:
         cx, sx = math.cos(rx), math.sin(rx)
         cy, sy = math.cos(ry), math.sin(ry)
         cz, sz = math.cos(rz), math.sin(rz)
-        # Unity LH rotation matrices:
-        # Rx(a): y' = y*c - z*s, z' = y*s + z*c
         mx = Matrix((
             (1,  0,   0, 0),
             (0, cx, -sx, 0),
             (0, sx,  cx, 0),
             (0,  0,   0, 1),
         ))
-        # Ry(a): x' = x*c + z*s, z' = -x*s + z*c
         my = Matrix((
             ( cy, 0, sy, 0),
             (  0, 1,  0, 0),
             (-sy, 0, cy, 0),
             (  0, 0,  0, 1),
         ))
-        # Rz(a): x' = x*c - y*s, y' = x*s + y*c
         mz = Matrix((
             (cz, -sz, 0, 0),
             (sz,  cz, 0, 0),
@@ -156,7 +144,6 @@ class FacetedBuilder:
         """Add an optionally beveled box defined in Unity space (sx, sy, sz) around center."""
         sx, sy, sz = size
         hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
-        # Create in a temporary bmesh so bevel only affects this piece!
         tmp = bmesh.new()
         bmesh.ops.create_cube(tmp, size=1.0)
         for v in tmp.verts:
@@ -164,14 +151,15 @@ class FacetedBuilder:
         if bevel > 0.0:
             max_b = min(hx, hy, hz) * 0.45
             b_amt = min(bevel, max_b)
-            bmesh.ops.bevel(
-                tmp,
-                geom=list(tmp.edges),
-                offset=b_amt,
-                segments=segments,
-                affect='EDGES',
-                clamp_overlap=True,
-            )
+            if b_amt > 1e-5:
+                bmesh.ops.bevel(
+                    tmp,
+                    geom=list(tmp.edges),
+                    offset=b_amt,
+                    segments=segments,
+                    affect='EDGES',
+                    clamp_overlap=True,
+                )
         xform = self._transform_u_to_b_matrix(center=center, rot_deg=rot_deg)
         self._merge_tmp(tmp, xform, mat)
         tmp.free()
@@ -189,9 +177,7 @@ class FacetedBuilder:
     def add_prism(self, sides, r_bot, r_top, height, center=(0, 0, 0), rot_deg=(0, 0, 0),
                   mat="Mat_WarmPlaster", bevel=0.0, scale_xz=(1.0, 1.0), base_at_center=False,
                   cap_ends=True, twist_deg=0.0, angle_offset_deg=0.0):
-        """Add a tapered polygonal prism along local Unity +Y.
-        If base_at_center=True, spans y=[0..height]; else spans y=[-height/2..+height/2].
-        """
+        """Add a tapered polygonal prism along local Unity +Y."""
         tmp = bmesh.new()
         y0 = 0.0 if base_at_center else -height * 0.5
         y1 = height if base_at_center else height * 0.5
@@ -310,19 +296,142 @@ class FacetedBuilder:
         self._merge_tmp(tmp, xform, mat)
         tmp.free()
 
-    def add_revolved(self, profile_ry, sides=10, center=(0, 0, 0), rot_deg=(0, 0, 0),
-                     mat="Mat_BrassGold", cap_bottom=True, cap_top=True, scale_xz=(1.0, 1.0)):
+    def add_revolved(self, profile_ry, sides=12, center=(0, 0, 0), rot_deg=(0, 0, 0),
+                     mat="Mat_BrassGold", cap_bottom=True, cap_top=True, scale_xz=(1.0, 1.0),
+                     angle_offset_deg=0.0):
         """Revolve a list of (radius, y) profile points around Unity +Y axis."""
         rings = []
         sx, sz = scale_xz
+        ao = math.radians(angle_offset_deg)
         for r, y in profile_ry:
             r_eff = max(r, 1e-4)
             ring = []
             for i in range(sides):
-                a = 2.0 * math.pi * i / sides
+                a = ao + 2.0 * math.pi * i / sides
                 ring.append((math.cos(a) * r_eff * sx, y, math.sin(a) * r_eff * sz))
             rings.append(ring)
         self.add_loft(rings, mat=mat, cap_start=cap_bottom, cap_end=cap_top, center=center, rot_deg=rot_deg)
+
+    def add_fluted_column(self, r_bot, r_top, height, flutes=12, flute_depth=0.008,
+                          center=(0, 0, 0), rot_deg=(0, 0, 0), mat="Mat_WroughtIron",
+                          base_at_center=True, y_steps=2):
+        """Build a faceted classical fluted column shaft along Unity +Y."""
+        y0 = 0.0 if base_at_center else -height * 0.5
+        y1 = height if base_at_center else height * 0.5
+        n_pts = flutes * 2
+        rings = []
+        # Smooth end collars + fluted middle shaft
+        fracs = [0.0, 0.04] + [0.04 + 0.92 * (k / max(1, y_steps)) for k in range(1, y_steps)] + [0.96, 1.0]
+        for f in fracs:
+            y = y0 + (y1 - y0) * f
+            r_base = r_bot + (r_top - r_bot) * f
+            fd = flute_depth if (0.03 < f < 0.97) else 0.0
+            ring = []
+            for i in range(n_pts):
+                a = 2.0 * math.pi * i / n_pts
+                r = r_base - (fd if (i % 2 == 1) else 0.0)
+                ring.append((math.cos(a) * r, y, math.sin(a) * r))
+            rings.append(ring)
+        self.add_loft(rings, mat=mat, cap_start=True, cap_end=True, center=center, rot_deg=rot_deg)
+
+    def add_fluted_pilaster(self, width, height, depth, flutes=5, center=(0, 0, 0),
+                            mat_shaft="Mat_SaffronWall", mat_trim="Mat_WarmOchre",
+                            mat_accent="Mat_BrassGold"):
+        """Build a complete classical fluted pilaster centered at (cx, bottom=cy, back=cz), projecting +Z."""
+        cx, cy, cz = center
+        plinth_h = min(0.42, height * 0.085)
+        cap_h = min(0.36, height * 0.075)
+        shaft_y0 = cy + plinth_h
+        shaft_y1 = cy + height - cap_h
+        shaft_h = shaft_y1 - shaft_y0
+
+        # Stepped Attic plinth base
+        self.add_box((width + 0.12, plinth_h * 0.48, depth + 0.08),
+                     center=(cx, cy + plinth_h * 0.24, cz + (depth + 0.08) * 0.5),
+                     mat=mat_trim, bevel=0.012)
+        self.add_box((width + 0.06, plinth_h * 0.34, depth + 0.04),
+                     center=(cx, cy + plinth_h * 0.65, cz + (depth + 0.04) * 0.5),
+                     mat=mat_shaft, bevel=0.010)
+        self.add_box((width + 0.09, plinth_h * 0.18, depth + 0.06),
+                     center=(cx, cy + plinth_h * 0.91, cz + (depth + 0.06) * 0.5),
+                     mat=mat_trim, bevel=0.008)
+
+        # Core shaft backing
+        self.add_box((width, shaft_h, depth * 0.72),
+                     center=(cx, (shaft_y0 + shaft_y1) * 0.5, cz + depth * 0.36),
+                     mat=mat_shaft, bevel=0.008)
+
+        # Crisp vertical flutes (raised fillets between recessed fluted channels on +Z face)
+        n_ribs = flutes + 1
+        inner_w = width - 0.08
+        rib_w = inner_w / (flutes * 2.15 + 1.0)
+        step = (inner_w - rib_w) / max(1, flutes)
+        for i in range(n_ribs):
+            rx = cx - (inner_w - rib_w) * 0.5 + i * step
+            self.add_box((rib_w, shaft_h - 0.06, depth * 0.32),
+                         center=(rx, (shaft_y0 + shaft_y1) * 0.5, cz + depth * 0.84),
+                         mat=mat_shaft, bevel=0.005)
+        # Side frame borders of shaft
+        for sx in (-1.0, 1.0):
+            self.add_box((0.045, shaft_h, depth * 0.32),
+                         center=(cx + sx * (width * 0.5 - 0.022), (shaft_y0 + shaft_y1) * 0.5, cz + depth * 0.84),
+                         mat=mat_shaft, bevel=0.005)
+
+        # Classical capital (necking astragal + echinus flare + abacus slab)
+        self.add_box((width + 0.06, cap_h * 0.16, depth + 0.05),
+                     center=(cx, shaft_y1 + cap_h * 0.08, cz + (depth + 0.05) * 0.5),
+                     mat=mat_accent, bevel=0.006)
+        self.add_box((width + 0.11, cap_h * 0.34, depth + 0.08),
+                     center=(cx, shaft_y1 + cap_h * 0.33, cz + (depth + 0.08) * 0.5),
+                     mat=mat_shaft, bevel=0.012)
+        self.add_box((width + 0.18, cap_h * 0.30, depth + 0.13),
+                     center=(cx, shaft_y1 + cap_h * 0.65, cz + (depth + 0.13) * 0.5),
+                     mat=mat_trim, bevel=0.014)
+        self.add_box((width + 0.22, cap_h * 0.22, depth + 0.16),
+                     center=(cx, shaft_y1 + cap_h * 0.89, cz + (depth + 0.16) * 0.5),
+                     mat=mat_trim, bevel=0.012)
+
+    def add_molded_panel_frame(self, width, height, frame_w, depth, center=(0, 0, 0),
+                               rot_deg=(0, 0, 0), mat_frame="Mat_WarmOchre",
+                               mat_field="Mat_SaffronWall", mat_inner="Mat_BrassGold",
+                               recess_field=True):
+        """Add a classical mitered rectangular boiserie/wainscoting wall panel facing +Z."""
+        cx, cy, cz = center
+        hw = width * 0.5
+        hh = height * 0.5
+        # Outer 4 mitered molding rails
+        self.add_box((width, frame_w, depth), center=(cx, cy + hh - frame_w * 0.5, cz + depth * 0.5),
+                     rot_deg=rot_deg, mat=mat_frame, bevel=0.010)
+        self.add_box((width, frame_w, depth), center=(cx, cy - hh + frame_w * 0.5, cz + depth * 0.5),
+                     rot_deg=rot_deg, mat=mat_frame, bevel=0.010)
+        inner_h = max(0.05, height - 2.0 * frame_w)
+        self.add_box((frame_w, inner_h, depth), center=(cx - hw + frame_w * 0.5, cy, cz + depth * 0.5),
+                     rot_deg=rot_deg, mat=mat_frame, bevel=0.010)
+        self.add_box((frame_w, inner_h, depth), center=(cx + hw - frame_w * 0.5, cy, cz + depth * 0.5),
+                     rot_deg=rot_deg, mat=mat_frame, bevel=0.010)
+        # Inner stepped gilt/bevel bead
+        iw = max(0.06, width - 2.0 * frame_w)
+        ih = max(0.06, height - 2.0 * frame_w)
+        bead = min(0.032, frame_w * 0.35)
+        if mat_inner:
+            self.add_box((iw, bead, depth * 0.65), center=(cx, cy + ih * 0.5 - bead * 0.5, cz + depth * 0.32),
+                         rot_deg=rot_deg, mat=mat_inner, bevel=0.004)
+            self.add_box((iw, bead, depth * 0.65), center=(cx, cy - ih * 0.5 + bead * 0.5, cz + depth * 0.32),
+                         rot_deg=rot_deg, mat=mat_inner, bevel=0.004)
+            self.add_box((bead, max(0.02, ih - 2.0 * bead), depth * 0.65),
+                         center=(cx - iw * 0.5 + bead * 0.5, cy, cz + depth * 0.32),
+                         rot_deg=rot_deg, mat=mat_inner, bevel=0.004)
+            self.add_box((bead, max(0.02, ih - 2.0 * bead), depth * 0.65),
+                         center=(cx + iw * 0.5 - bead * 0.5, cy, cz + depth * 0.32),
+                         rot_deg=rot_deg, mat=mat_inner, bevel=0.004)
+        # Inner field panel (recessed or raised beveled plaque)
+        if mat_field:
+            if recess_field:
+                self.add_box((iw - bead, ih - bead, depth * 0.32),
+                             center=(cx, cy, cz + depth * 0.16), rot_deg=rot_deg, mat=mat_field, bevel=0.005)
+            else:
+                self.add_box((iw - bead * 2.2, ih - bead * 2.2, depth * 0.78),
+                             center=(cx, cy, cz + depth * 0.42), rot_deg=rot_deg, mat=mat_field, bevel=0.012)
 
     def add_strut(self, p0, p1, radius, sides=6, mat="Mat_WroughtIron", r1=None):
         """Add a faceted cylindrical/polygonal strut connecting Unity points p0 -> p1."""
@@ -347,13 +456,17 @@ class FacetedBuilder:
             ring1.append(tuple(v1 + off * r_end))
         self.add_loft([ring0, ring1], mat=mat, cap_start=True, cap_end=True)
 
-    def add_tube_path(self, points, radii, sides=6, mat="Mat_WroughtIron", cap_start=True, cap_end=True):
+    def add_tube_path(self, points, radii, sides=6, mat="Mat_WroughtIron", cap_start=True, cap_end=True,
+                      scale_xy=(1.0, 1.0)):
         """Sweep a polygonal cross-section along a polyline of Unity points."""
         pts = [Vector(p) for p in points]
+        if len(pts) < 2:
+            return
         if isinstance(radii, (int, float)):
             rads = [float(radii)] * len(pts)
         else:
             rads = list(radii)
+        s1, s2 = scale_xy
         rings = []
         prev_t1 = None
         for idx, p in enumerate(pts):
@@ -379,40 +492,45 @@ class FacetedBuilder:
             ring = []
             for s in range(sides):
                 a = 2.0 * math.pi * s / sides
-                off = (t1 * math.cos(a) + t2 * math.sin(a)) * r
+                off = (t1 * math.cos(a) * s1 + t2 * math.sin(a) * s2) * r
                 ring.append(tuple(p + off))
             rings.append(ring)
         self.add_loft(rings, mat=mat, cap_start=cap_start, cap_end=cap_end)
 
     def add_arch_opening_surround(self, width, spring_h, arch_r, frame_w, depth,
                                   center=(0, 0, 0), rot_deg=(0, 0, 0),
-                                  mat="Mat_CreamStone", segments=10):
-        """Build a semicircular stone arch frame (jambs + voussoir arch) centered at x=0, bottom y=0, z in [-depth/2..depth/2]."""
+                                  mat="Mat_CreamStone", segments=12, keystone_mat=None):
+        """Build a semicircular stone arch frame (jambs + impost capitals + voussoirs + projecting keystone)."""
         half_in = width * 0.5
-        half_out = half_in + frame_w
-        # Left & right jambs
-        self.add_box((frame_w, spring_h, depth), center=(center[0] - (half_in + frame_w * 0.5), center[1] + spring_h * 0.5, center[2]), rot_deg=rot_deg, mat=mat, bevel=0.012)
-        self.add_box((frame_w, spring_h, depth), center=(center[0] + (half_in + frame_w * 0.5), center[1] + spring_h * 0.5, center[2]), rot_deg=rot_deg, mat=mat, bevel=0.012)
-        # Impost capitals
-        self.add_box((frame_w * 1.35, 0.11, depth * 1.18), center=(center[0] - (half_in + frame_w * 0.5), center[1] + spring_h, center[2]), rot_deg=rot_deg, mat=mat, bevel=0.015)
-        self.add_box((frame_w * 1.35, 0.11, depth * 1.18), center=(center[0] + (half_in + frame_w * 0.5), center[1] + spring_h, center[2]), rot_deg=rot_deg, mat=mat, bevel=0.015)
-        # Semicircular arch ring of trapezoidal voussoirs
+        # Left & right jambs + base plinths
+        for side in (-1.0, 1.0):
+            jx = center[0] + side * (half_in + frame_w * 0.5)
+            self.add_box((frame_w, spring_h, depth), center=(jx, center[1] + spring_h * 0.5, center[2]),
+                         rot_deg=rot_deg, mat=mat, bevel=0.012)
+            # Molded impost capital (2 stepped slabs)
+            self.add_box((frame_w * 1.25, 0.06, depth * 1.12), center=(jx, center[1] + spring_h - 0.06, center[2]),
+                         rot_deg=rot_deg, mat=mat, bevel=0.008)
+            self.add_box((frame_w * 1.42, 0.09, depth * 1.22), center=(jx, center[1] + spring_h + 0.01, center[2]),
+                         rot_deg=rot_deg, mat=mat, bevel=0.012)
+
+        # Semicircular arch ring of sculpted trapezoidal voussoirs
         r_in = arch_r
         r_out = arch_r + frame_w
+        k_mat = keystone_mat if keystone_mat else mat
         for i in range(segments):
             a0 = math.pi * i / segments
             a1 = math.pi * (i + 1) / segments
-            # Keystone slightly proud
             is_key = (i == segments // 2 or (segments % 2 == 0 and i == segments // 2 - 1))
-            extra_r = 0.04 if is_key else 0.0
-            extra_z = 0.025 if is_key else 0.0
+            extra_r = 0.055 if is_key else 0.0
+            extra_z = 0.032 if is_key else 0.0
             pts = [
                 (math.cos(a0) * r_in, spring_h + math.sin(a0) * r_in),
                 (math.cos(a0) * (r_out + extra_r), spring_h + math.sin(a0) * (r_out + extra_r)),
                 (math.cos(a1) * (r_out + extra_r), spring_h + math.sin(a1) * (r_out + extra_r)),
                 (math.cos(a1) * r_in, spring_h + math.sin(a1) * r_in),
             ]
-            self.add_extruded_poly_xy(pts, -depth * 0.5 - extra_z, depth * 0.5 + extra_z, center=center, rot_deg=rot_deg, mat=mat, bevel=0.008)
+            self.add_extruded_poly_xy(pts, -depth * 0.5 - extra_z, depth * 0.5 + extra_z,
+                                      center=center, rot_deg=rot_deg, mat=(k_mat if is_key else mat), bevel=0.008)
 
     def add_raw_bmesh_unity(self, tmp: bmesh.types.BMesh, mat: str, center=(0, 0, 0), rot_deg=(0, 0, 0),
                             recalc_normals=True):

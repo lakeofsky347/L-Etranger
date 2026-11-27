@@ -37,9 +37,11 @@ namespace Outstander.Visuals
         public static readonly Color GunmetalDark = Hex("#2C3545");
         public static readonly Color RevolverGripWood = Hex("#6E3A18");
 
-        // Faceted cool grey-white characters (strictly desaturated alabaster-slate)
-        public static readonly Color ActorCoolWhite = Hex("#CFD6DE");
-        public static readonly Color ActorCoolSlate = Hex("#8E99AA");
+        // Faceted cool grey-white characters (strictly desaturated alabaster-slate with crisp planar shadow contrast)
+        public static readonly Color ActorCoolWhite = Hex("#D4DCE6");
+        public static readonly Color ActorCoolSlate = Hex("#7989A3");
+        public static readonly Color ActorCoolSlateBase = Hex("#8C9BB4");
+        public static readonly Color ActorCoolSlateShadow = Hex("#4B5B7D");
 
         // Strictly distinct character signature accents (HDR-isolated)
         public static readonly Color NursePureRed = Hex("#E60012");       // Pure true red horizontal facial bandage
@@ -134,19 +136,19 @@ namespace Outstander.Visuals
                 ActorCoolWhite,
                 ActorCoolSlate,
                 skewFactor: 0.42f,
-                desatResistance: 0.70f,
-                outlineWidth: 0.0065f);
+                desatResistance: 0.72f,
+                outlineWidth: 0.0046f);
         }
 
         public static Material GetActorSlateAccentMaterial()
         {
             return GetFacetedWorldMaterial(
                 "ActorCoolSlate",
-                ActorCoolSlate,
-                UltramarineShadow,
+                ActorCoolSlateBase,
+                ActorCoolSlateShadow,
                 skewFactor: 0.42f,
-                desatResistance: 0.70f,
-                outlineWidth: 0.0055f);
+                desatResistance: 0.72f,
+                outlineWidth: 0.0044f);
         }
 
         public static Material GetSignatureAccentMaterial(string key, Color vividColor, float hdrBoost = 1.28f)
@@ -181,7 +183,7 @@ namespace Outstander.Visuals
             Shader shader = Shader.Find("Outstander/VibrantGradientSky");
             if (shader == null) return null;
 
-            Material mat = new Material(shader) { name = starDensity > 0.01f ? "Mat_StarryNightSky" : "Mat_VibrantSky" };
+            Material mat = new Material(shader) { name = starDensity > 0.01f ? "StarryNightSky" : "VibrantDaySky" };
             mat.SetColor("_TopColor", top);
             mat.SetColor("_HorizonColor", horizon);
             mat.SetColor("_BottomColor", bottom);
@@ -202,81 +204,81 @@ namespace Outstander.Visuals
             {
                 // World Faceted Lit (24)
                 case "Mat_SaffronWall":
-                    return BuildFreshFacetedWorldMaterial(slotName, SaffronWall, UltramarineShadow, 1f, 0f, 0.006f);
+                    return BuildFreshFacetedWorldMaterial(slotName, SaffronWall, UltramarineShadow, 1f, 0f, 0.0032f, ambientStrength: 0.38f, facetContrast: 0.14f);
                 case "Mat_CoralTerracotta":
-                    return BuildFreshFacetedWorldMaterial(slotName, CoralTerracotta, UltramarineShadow, 1f, 0f, 0.006f);
+                    return BuildFreshFacetedWorldMaterial(slotName, CoralTerracotta, UltramarineShadow, 1f, 0f, 0.0034f, ambientStrength: 0.36f, facetContrast: 0.15f);
                 case "Mat_TerracottaDark":
-                    return BuildFreshFacetedWorldMaterial(slotName, TerracottaDark, UltramarineShadow, 1f, 0f, 0.006f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TerracottaDark, UltramarineShadow, 1f, 0f, 0.0036f, ambientStrength: 0.34f, facetContrast: 0.15f);
                 case "Mat_WarmPlaster":
-                    return BuildFreshFacetedWorldMaterial(slotName, WarmPlaster, UltramarineShadow, 1f, 0f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, WarmPlaster, UltramarineShadow, 1f, 0f, 0.0034f, ambientStrength: 0.38f, facetContrast: 0.14f);
                 case "Mat_WarmOchre":
-                    return BuildFreshFacetedWorldMaterial(slotName, WarmOchre, UltramarineShadow, 1f, 0f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, WarmOchre, UltramarineShadow, 1f, 0f, 0.0032f, ambientStrength: 0.36f, facetContrast: 0.15f);
                 case "Mat_CreamStone":
-                    return BuildFreshFacetedWorldMaterial(slotName, CreamTile, UltramarineShadow, 1f, 0f, 0.0045f);
+                    return BuildFreshFacetedWorldMaterial(slotName, CreamTile, UltramarineShadow, 1f, 0f, 0.0036f, ambientStrength: 0.34f, facetContrast: 0.15f);
                 case "Mat_TurquoiseTile":
-                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, UltramarineShadow, 1f, 0f, 0.004f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, UltramarineShadow, 1f, 0f, 0.0032f, ambientStrength: 0.36f, facetContrast: 0.14f);
                 case "Mat_TurquoiseSea":
-                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, DeepOceanBlue, 1f, 0f, 0.0025f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, DeepOceanBlue, 1f, 0f, 0.0020f, ambientStrength: 0.36f, facetContrast: 0.16f);
                 case "Mat_DeepOcean":
-                    return BuildFreshFacetedWorldMaterial(slotName, DeepOceanBlue, UltramarineShadow, 1f, 0f, 0f);
+                    return BuildFreshFacetedWorldMaterial(slotName, DeepOceanBlue, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.34f, facetContrast: 0.12f);
                 case "Mat_CobaltShutter":
-                    return BuildFreshFacetedWorldMaterial(slotName, CobaltShutter, UltramarineShadow, 1f, 0f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, CobaltShutter, UltramarineShadow, 1f, 0f, 0.0038f, ambientStrength: 0.30f, facetContrast: 0.18f);
                 case "Mat_TurquoiseShutter":
-                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseShutter, DeepOceanBlue, 1f, 0f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseShutter, DeepOceanBlue, 1f, 0f, 0.0038f, ambientStrength: 0.30f, facetContrast: 0.18f);
                 case "Mat_MahoganyWood":
-                    return BuildFreshFacetedWorldMaterial(slotName, MahoganyWood, UltramarineShadow, 1f, 0f, 0.0055f);
+                    return BuildFreshFacetedWorldMaterial(slotName, MahoganyWood, UltramarineShadow, 1f, 0f, 0.0040f, ambientStrength: 0.30f, facetContrast: 0.18f);
                 case "Mat_AmberCoffin":
-                    return BuildFreshFacetedWorldMaterial(slotName, AmberCoffin, UltramarineShadow, 1f, 0f, 0.006f);
+                    return BuildFreshFacetedWorldMaterial(slotName, AmberCoffin, UltramarineShadow, 1f, 0f, 0.0044f, ambientStrength: 0.28f, facetContrast: 0.20f);
                 case "Mat_BrassGold":
-                    return BuildFreshFacetedWorldMaterial(slotName, BrassGold, UltramarineShadow, 0.85f, 0.1f, 0.004f);
+                    return BuildFreshFacetedWorldMaterial(slotName, BrassGold, UltramarineShadow, 0.85f, 0.1f, 0.0020f, ambientStrength: 0.32f, facetContrast: 0.18f);
                 case "Mat_WroughtIron":
-                    return BuildFreshFacetedWorldMaterial(slotName, ScorchedTar, UltramarineShadow, 0.35f, 0.2f, 0.003f);
+                    return BuildFreshFacetedWorldMaterial(slotName, ScorchedTar, UltramarineShadow, 0.35f, 0.2f, 0.0024f, ambientStrength: 0.28f, facetContrast: 0.14f);
                 case "Mat_PalmEmerald":
-                    return BuildFreshFacetedWorldMaterial(slotName, PalmEmerald, UltramarineShadow, 0.9f, 0f, 0.004f);
+                    return BuildFreshFacetedWorldMaterial(slotName, PalmEmerald, UltramarineShadow, 0.9f, 0f, 0.0036f, ambientStrength: 0.32f, facetContrast: 0.18f);
                 case "Mat_PalmTrunk":
-                    return BuildFreshFacetedWorldMaterial(slotName, PalmTrunkBrown, UltramarineShadow, 0.9f, 0f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, PalmTrunkBrown, UltramarineShadow, 0.9f, 0f, 0.0040f, ambientStrength: 0.30f, facetContrast: 0.18f);
                 case "Mat_SunGoldSand":
-                    return BuildFreshFacetedWorldMaterial(slotName, SunGold, UltramarineShadow, 1f, 0f, 0.003f);
+                    return BuildFreshFacetedWorldMaterial(slotName, SunGold, UltramarineShadow, 1f, 0f, 0.0024f, ambientStrength: 0.36f, facetContrast: 0.15f);
                 case "Mat_PrisonStone":
-                    return BuildFreshFacetedWorldMaterial(slotName, PrisonStone, CellNightBlue, 1f, 0f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, PrisonStone, CellNightBlue, 1f, 0f, 0.0038f, ambientStrength: 0.36f, facetContrast: 0.18f);
                 case "Mat_PrisonFloor":
-                    return BuildFreshFacetedWorldMaterial(slotName, UltramarineShadow, CellNightBlue, 1f, 0f, 0.003f);
+                    return BuildFreshFacetedWorldMaterial(slotName, UltramarineShadow, CellNightBlue, 1f, 0f, 0.0026f, ambientStrength: 0.34f, facetContrast: 0.14f);
                 case "Mat_Gunmetal":
-                    return BuildFreshFacetedWorldMaterial(slotName, GunmetalDark, UltramarineShadow, 0.25f, 0.45f, 0.003f);
+                    return BuildFreshFacetedWorldMaterial(slotName, GunmetalDark, UltramarineShadow, 0.25f, 0.45f, 0.0022f, ambientStrength: 0.28f, facetContrast: 0.20f);
                 case "Mat_RevolverGrip":
-                    return BuildFreshFacetedWorldMaterial(slotName, RevolverGripWood, UltramarineShadow, 0.25f, 0.45f, 0.003f);
+                    return BuildFreshFacetedWorldMaterial(slotName, RevolverGripWood, UltramarineShadow, 0.25f, 0.45f, 0.0022f, ambientStrength: 0.28f, facetContrast: 0.18f);
                 case "Mat_ActorCoolWhite":
-                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolWhite, ActorCoolSlate, 0.42f, 0.70f, 0.0055f);
+                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolWhite, ActorCoolSlate, 0.42f, 0.72f, 0.0044f, ambientStrength: 0.22f, facetContrast: 0.22f);
                 case "Mat_ActorCoolSlate":
-                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolSlate, UltramarineShadow, 0.42f, 0.70f, 0.005f);
+                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolSlateBase, ActorCoolSlateShadow, 0.42f, 0.72f, 0.0040f, ambientStrength: 0.22f, facetContrast: 0.20f);
 
                 // Vivid HDR Signature Accents (13)
                 case "Accent_BladeWhite":
-                    return BuildFreshSignatureAccentMaterial(slotName, BladeFlareWhite, 1.55f);
+                    return BuildFreshSignatureAccentMaterial(slotName, BladeFlareWhite, 1.55f, 0.0005f);
                 case "Accent_SunGold":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.48f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.48f, 0.0005f);
                 case "Accent_TramRed":
-                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.18f);
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.18f, 0.0032f);
                 case "Accent_TramGold":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.18f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.18f, 0.0032f);
                 case "Accent_Canary":
-                    return BuildFreshSignatureAccentMaterial(slotName, AccentCanary, 1.38f);
+                    return BuildFreshSignatureAccentMaterial(slotName, AccentCanary, 1.38f, 0.0032f);
                 case "Accent_NurseRed":
-                    return BuildFreshSignatureAccentMaterial(slotName, NursePureRed, 1.42f);
+                    return BuildFreshSignatureAccentMaterial(slotName, NursePureRed, 1.42f, 0.0032f);
                 case "Accent_ProsecutorScarlet":
-                    return BuildFreshSignatureAccentMaterial(slotName, ProsecutorScarlet, 1.42f);
+                    return BuildFreshSignatureAccentMaterial(slotName, ProsecutorScarlet, 1.42f, 0.0032f);
                 case "Accent_MarieOrange":
-                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeOrange, 1.24f);
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeOrange, 1.24f, 0.0030f);
                 case "Accent_MarieCrimson":
-                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.26f);
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.26f, 0.0030f);
                 case "Accent_RaymondCobalt":
-                    return BuildFreshSignatureAccentMaterial(slotName, RaymondTieCobalt, 1.32f);
+                    return BuildFreshSignatureAccentMaterial(slotName, RaymondTieCobalt, 1.32f, 0.0030f);
                 case "Accent_RaymondMagenta":
-                    return BuildFreshSignatureAccentMaterial(slotName, RaymondWrapMagenta, 1.38f);
+                    return BuildFreshSignatureAccentMaterial(slotName, RaymondWrapMagenta, 1.38f, 0.0026f);
                 case "Accent_SunShaftGold":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.28f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.28f, 0.0005f);
                 case "Accent_WindowGlow":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.45f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.45f, 0.0005f);
                 default:
                     return null;
             }
@@ -288,7 +290,9 @@ namespace Outstander.Visuals
             Color shadowTint,
             float skewFactor,
             float desatResistance,
-            float outlineWidth)
+            float outlineWidth,
+            float ambientStrength = 0.34f,
+            float facetContrast = 0.15f)
         {
             Shader shader = Shader.Find("Outstander/FacetedLowPolyLit");
             if (shader == null)
@@ -303,10 +307,12 @@ namespace Outstander.Visuals
             if (mat.HasProperty("_DesatResistance")) mat.SetFloat("_DesatResistance", desatResistance);
             if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", outlineWidth);
             if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", OutlineUltramarine);
+            if (mat.HasProperty("_AmbientStrength")) mat.SetFloat("_AmbientStrength", ambientStrength);
+            if (mat.HasProperty("_FacetContrast")) mat.SetFloat("_FacetContrast", facetContrast);
             return mat;
         }
 
-        private static Material BuildFreshSignatureAccentMaterial(string matName, Color vividColor, float hdrBoost)
+        private static Material BuildFreshSignatureAccentMaterial(string matName, Color vividColor, float hdrBoost, float outlineWidth = 0.0032f)
         {
             Shader shader = Shader.Find("Outstander/SignatureAccentHDR");
             if (shader == null)
@@ -318,6 +324,7 @@ namespace Outstander.Visuals
             mat.SetColor("_BaseColor", vividColor);
             if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", vividColor * 0.58f);
             if (mat.HasProperty("_HDRBoost")) mat.SetFloat("_HDRBoost", hdrBoost);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", outlineWidth);
             if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", OutlineUltramarine);
             return mat;
         }

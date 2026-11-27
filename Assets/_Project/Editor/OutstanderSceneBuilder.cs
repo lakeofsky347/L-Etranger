@@ -225,7 +225,7 @@ namespace Outstander.EditorTools
             dirLight.color = new Color(1f, 0.94f, 0.82f);
             dirLight.intensity = 1.48f;
             dirLight.shadows = LightShadows.Soft;
-            lightGo.transform.rotation = Quaternion.Euler(34f, -32f, 0f);
+            lightGo.transform.rotation = Quaternion.Euler(32f, -44f, 0f);
 
             var volGo = new GameObject("Global Volume");
             var volume = volGo.AddComponent<Volume>();
@@ -236,30 +236,159 @@ namespace Outstander.EditorTools
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 38f;
+            cam.fieldOfView = 36f;
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 120f;
             camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
-            camGo.transform.position = new Vector3(0.0f, 1.18f, -5.6f);
-            camGo.transform.rotation = Quaternion.Euler(2.5f, 0f, 0f);
+            camGo.transform.position = new Vector3(0.05f, 1.10f, -5.85f);
+            camGo.transform.rotation = Quaternion.Euler(2.0f, 0f, 0f);
 
             var root = new GameObject("LineupShowcaseRoot");
             var floorMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
             CreateFacetedCube("LineupFloor", root.transform, new Vector3(0f, -0.10f, 0.5f), new Vector3(18f, 0.20f, 10f), Vector3.zero, floorMat, keepCollider: false);
 
             // Mediterranean arcade backdrop
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "BackdropArcade", root.transform, new Vector3(0f, 0f, 2.3f), new Vector3(0f, 180f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "BackdropArcade", root.transform, new Vector3(0f, 0f, 2.4f), new Vector3(0f, 180f, 0f), Vector3.one);
 
             // 6 Iconic Characters facing camera (-Z, yaw = 180)
-            SculptedActorBuilder.CreateActor(ActorArchetype.Nurse, "Lineup_Nurse", root.transform, new Vector3(-2.60f, 0f, 0f), 180f, seated: false);
-            SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Lineup_Marie", root.transform, new Vector3(-1.55f, 0f, 0f), 180f, seated: false);
-            SculptedActorBuilder.CreateActor(ActorArchetype.Raymond, "Lineup_Raymond", root.transform, new Vector3(-0.50f, 0f, 0f), 180f, seated: false);
-            SculptedActorBuilder.CreateActor(ActorArchetype.Salamano, "Lineup_Salamano", root.transform, new Vector3(0.55f, 0f, 0f), 180f, seated: false);
-            SculptedActorBuilder.CreateActor(ActorArchetype.Prosecutor, "Lineup_Prosecutor", root.transform, new Vector3(1.70f, 0f, 0f), 180f, seated: false);
-            SculptedActorBuilder.CreateActor(ActorArchetype.RobotWoman, "Lineup_RobotWoman", root.transform, new Vector3(2.75f, 0f, 0f), 180f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Nurse, "Lineup_Nurse", root.transform, new Vector3(-2.65f, 0f, 0f), 180f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Lineup_Marie", root.transform, new Vector3(-1.60f, 0f, 0f), 180f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Raymond, "Lineup_Raymond", root.transform, new Vector3(-0.52f, 0f, 0f), 180f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Salamano, "Lineup_Salamano", root.transform, new Vector3(0.45f, 0f, 0f), 180f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Prosecutor, "Lineup_Prosecutor", root.transform, new Vector3(1.75f, 0f, 0f), 180f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.RobotWoman, "Lineup_RobotWoman", root.transform, new Vector3(2.80f, 0f, 0f), 180f, seated: false);
 
             OutstanderModelImporter.ApplyCanonicalMaterials(root);
             return "Opened temporary Character Lineup Showcase (6 sculpted characters + Salamano's dog).";
+        }
+
+        /// <summary>
+        /// Tighter waist-up close-up showcase of Nurse, Marie, Raymond, Salamano+Dog, and Prosecutor
+        /// so high-precision sculpted faces, collars, bandages, pleats, lapels & dog can be audited up close.
+        /// </summary>
+        public static string OpenCharacterCloseupShowcase()
+        {
+            OutstanderModelImporter.EnsureAllCanonicalMaterialAssets();
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var daySky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/VibrantDaySky.mat");
+            if (daySky != null) RenderSettings.skybox = daySky;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Palette.CobaltSky * 0.65f;
+            RenderSettings.ambientEquatorColor = Palette.SaffronWall * 0.48f;
+            RenderSettings.ambientGroundColor = Palette.UltramarineShadow * 0.55f;
+
+            var lightGo = new GameObject("CloseupSun");
+            var dirLight = lightGo.AddComponent<Light>();
+            dirLight.type = LightType.Directional;
+            dirLight.color = new Color(1f, 0.94f, 0.82f);
+            dirLight.intensity = 1.48f;
+            dirLight.shadows = LightShadows.Soft;
+            lightGo.transform.rotation = Quaternion.Euler(30f, -52f, 0f);
+
+            var volGo = new GameObject("Global Volume");
+            var volume = volGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/_Project/Settings/GlobalVolumeProfile.asset");
+            if (profile != null) volume.sharedProfile = profile;
+
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 30f;
+            cam.nearClipPlane = 0.08f;
+            cam.farClipPlane = 120f;
+            camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
+            camGo.transform.position = new Vector3(0.02f, 1.15f, -4.65f);
+            camGo.transform.rotation = Quaternion.Euler(1.0f, 0f, 0f);
+
+            var root = new GameObject("CloseupShowcaseRoot");
+            var floorMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
+            CreateFacetedCube("CloseupFloor", root.transform, new Vector3(0f, -0.10f, 0.5f), new Vector3(14f, 0.20f, 10f), Vector3.zero, floorMat, keepCollider: false);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "BackdropArcade", root.transform, new Vector3(0f, 0f, 2.35f), new Vector3(0f, 180f, 0f), Vector3.one);
+
+            // 5 Hero Characters + Salamano's Dog framed cleanly waist-up with breathing room on both edges
+            SculptedActorBuilder.CreateActor(ActorArchetype.Nurse, "Close_Nurse", root.transform, new Vector3(-1.74f, 0f, 0.04f), 172f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Close_Marie", root.transform, new Vector3(-0.94f, 0f, 0.00f), 176f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Raymond, "Close_Raymond", root.transform, new Vector3(-0.14f, 0f, -0.04f), 182f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Salamano, "Close_Salamano", root.transform, new Vector3(0.66f, 0f, 0.02f), 188f, seated: false);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Prosecutor, "Close_Prosecutor", root.transform, new Vector3(1.64f, 0f, 0.08f), 192f, seated: false);
+
+            OutstanderModelImporter.ApplyCanonicalMaterials(root);
+            return "Opened temporary Character Close-Up Showcase (Nurse, Marie, Raymond, Salamano+Dog, Prosecutor).";
+        }
+
+        /// <summary>
+        /// Clean sunlit showcase framing Meursault's sculpted first-person hands holding both the high-precision
+        /// faceted Revolver and lit Cigarette so fingers, knuckles, fluted cylinder & walnut grip can be inspected.
+        /// </summary>
+        public static string OpenFirstPersonHandsShowcase()
+        {
+            OutstanderModelImporter.EnsureAllCanonicalMaterialAssets();
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var daySky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/VibrantDaySky.mat");
+            if (daySky != null) RenderSettings.skybox = daySky;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Palette.CobaltSky * 0.65f;
+            RenderSettings.ambientEquatorColor = Palette.SaffronWall * 0.50f;
+            RenderSettings.ambientGroundColor = Palette.UltramarineShadow * 0.52f;
+
+            var lightGo = new GameObject("HandsSun");
+            var dirLight = lightGo.AddComponent<Light>();
+            dirLight.type = LightType.Directional;
+            dirLight.color = new Color(1f, 0.94f, 0.80f);
+            dirLight.intensity = 1.48f;
+            dirLight.shadows = LightShadows.Soft;
+            lightGo.transform.rotation = Quaternion.Euler(34f, -40f, 0f);
+
+            var volGo = new GameObject("Global Volume");
+            var volume = volGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/_Project/Settings/GlobalVolumeProfile.asset");
+            if (profile != null) volume.sharedProfile = profile;
+
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 50f;
+            cam.nearClipPlane = 0.04f;
+            cam.farClipPlane = 260f;
+            camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
+            camGo.transform.position = new Vector3(0f, 1.62f, 0f);
+            camGo.transform.rotation = Quaternion.Euler(6f, 8f, 0f);
+
+            // Sunlit Mediterranean beach, turquoise sea & terracotta cliff backdrop (warm golden sand behind hands for crisp contrast!)
+            var root = new GameObject("FPHandsShowcaseRoot");
+            var sandMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SunGoldSand");
+            var deepSeaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_DeepOcean");
+            CreateFacetedCube("BeachGround", root.transform, new Vector3(2f, -0.10f, 18f), new Vector3(68f, 0.20f, 48f), Vector3.zero, sandMat, keepCollider: false);
+            InstantiateSceneFbx("Beach_OceanWaves.fbx", "ShowcaseWaves", root.transform, new Vector3(-18.5f, -0.35f, 17f), Vector3.zero, new Vector3(1.1f, 1.15f, 1.3f));
+            CreateFacetedCube("DeepHorizon", root.transform, new Vector3(-48f, -0.25f, 22f), new Vector3(48f, 0.2f, 90f), Vector3.zero, deepSeaMat, keepCollider: false);
+            InstantiateSceneFbx("Beach_CoastalCliff.fbx", "ShowcaseCliff", root.transform, new Vector3(10.5f, -0.25f, 19f), new Vector3(0f, 12f, 0f), Vector3.one);
+
+            // Mount sculpted FP hands directly onto camera rig, posed slightly raised & angled to showcase revolver + cigarette
+            var handsRoot = BuildFirstPersonHands(camGo.transform, out Transform lHand, out Transform rHand, out FirstPersonHandsAnimator anim);
+            handsRoot.localPosition = new Vector3(0f, -0.135f, 0.355f);
+            handsRoot.localScale = Vector3.one * 1.04f;
+            lHand.localPosition = new Vector3(-0.155f, -0.01f, 0.04f);
+            lHand.localRotation = Quaternion.Euler(4f, 24f, -14f);
+            rHand.localPosition = new Vector3(0.14f, 0.01f, 0.02f);
+            rHand.localRotation = Quaternion.Euler(2f, -26f, 12f);
+
+            // Show both lit cigarette (left hand) & faceted revolver (right hand) clearly in frame
+            Transform heldCig = lHand.Find("HeldCigarette");
+            Transform heldRev = rHand.Find("HeldRevolver");
+            if (heldCig != null)
+            {
+                heldCig.localPosition = new Vector3(0.020f, 0.015f, 0.095f);
+                heldCig.gameObject.SetActive(true);
+            }
+            if (heldRev != null) heldRev.gameObject.SetActive(true);
+
+            OutstanderModelImporter.ApplyCanonicalMaterials(handsRoot.gameObject, isFirstPerson: true);
+            OutstanderModelImporter.ApplyCanonicalMaterials(root);
+            return "Opened temporary First-Person Hands + Revolver & Cigarette Showcase.";
         }
 
         // =========================================================================
@@ -367,33 +496,34 @@ namespace Outstander.EditorTools
             mosaicFloor.GetComponent<MeshRenderer>().sharedMaterial = mosaicFloorMat;
             SafeDestroy(mosaicFloor.GetComponent<Collider>());
 
-            // Room Enclosure: Saffron Plastered Walls + Coral Wainscoting + Trim Moldings + Ceiling Beams
-            CreateFacetedCube("CeilingSlab", root.transform, new Vector3(0f, 4.35f, 0f), new Vector3(10.2f, 0.2f, 9.2f), Vector3.zero, warmCeilMat, keepCollider: false);
+            // Room Enclosure: Saffron Plastered Side Walls + Sculpted Vaulted Back Wall Alcove + Ceiling Beams
+            CreateFacetedCube("CeilingSlab", root.transform, new Vector3(0f, 4.35f, 0f), new Vector3(10.2f, 0.2f, 9.4f), Vector3.zero, warmCeilMat, keepCollider: false);
             for (int b = -1; b <= 1; b++)
             {
                 CreateFacetedCube($"CeilingBeam_{b}", root.transform, new Vector3(0f, 4.18f, b * 2.6f), new Vector3(10.0f, 0.18f, 0.22f), Vector3.zero, woodMat, keepCollider: false);
             }
 
-            CreateFacetedCube("WallBack", root.transform, new Vector3(0f, 2.15f, 4.5f), new Vector3(10.2f, 4.3f, 0.25f), Vector3.zero, wallMat, keepCollider: true);
-            CreateFacetedCube("WallFront", root.transform, new Vector3(0f, 2.15f, -4.5f), new Vector3(10.2f, 4.3f, 0.25f), Vector3.zero, wallMat, keepCollider: true);
-            CreateFacetedCube("WallLeft", root.transform, new Vector3(-5.0f, 2.15f, 0f), new Vector3(0.25f, 4.3f, 9.2f), Vector3.zero, wallMat, keepCollider: true);
-            CreateFacetedCube("WallRight", root.transform, new Vector3(5.0f, 2.15f, 0f), new Vector3(0.25f, 4.3f, 9.2f), Vector3.zero, wallMat, keepCollider: true);
+            // Light-tight backing wall + NEW V4 Sculpted Chamfered Pentagonal Vaulted Back Wall (faces -Z toward player!)
+            CreateFacetedCube("WallBack", root.transform, new Vector3(0f, 2.20f, 4.66f), new Vector3(10.2f, 4.45f, 0.25f), Vector3.zero, wallMat, keepCollider: true);
+            InstantiateSceneFbx("Vigil_VaultedBackWall.fbx", "VigilVaultedBackWall", root.transform, new Vector3(0f, 0f, 4.24f), new Vector3(0f, 180f, 0f), Vector3.one);
 
-            // Warm coral-terracotta wainscoting panels & mahogany chair-rail trim
-            CreateFacetedCube("WainscotBack", root.transform, new Vector3(0f, 0.58f, 4.35f), new Vector3(9.9f, 1.16f, 0.08f), Vector3.zero, coralWainscotMat, keepCollider: false);
+            CreateFacetedCube("WallFront", root.transform, new Vector3(0f, 2.15f, -4.5f), new Vector3(10.2f, 4.3f, 0.25f), Vector3.zero, wallMat, keepCollider: true);
+            CreateFacetedCube("WallLeft", root.transform, new Vector3(-5.0f, 2.15f, 0f), new Vector3(0.25f, 4.3f, 9.4f), Vector3.zero, wallMat, keepCollider: true);
+            CreateFacetedCube("WallRight", root.transform, new Vector3(5.0f, 2.15f, 0f), new Vector3(0.25f, 4.3f, 9.4f), Vector3.zero, wallMat, keepCollider: true);
+
+            // Warm coral-terracotta wainscoting panels & mahogany chair-rail trim on front/side walls (back wall has built-in dado!)
             CreateFacetedCube("WainscotFront", root.transform, new Vector3(0f, 0.58f, -4.35f), new Vector3(9.9f, 1.16f, 0.08f), Vector3.zero, coralWainscotMat, keepCollider: false);
             CreateFacetedCube("WainscotLeft", root.transform, new Vector3(-4.85f, 0.58f, 0f), new Vector3(0.08f, 1.16f, 8.9f), Vector3.zero, coralWainscotMat, keepCollider: false);
             CreateFacetedCube("WainscotRight", root.transform, new Vector3(4.85f, 0.58f, 0f), new Vector3(0.08f, 1.16f, 8.9f), Vector3.zero, coralWainscotMat, keepCollider: false);
 
-            CreateFacetedCube("TrimRailBack", root.transform, new Vector3(0f, 1.18f, 4.32f), new Vector3(9.9f, 0.08f, 0.12f), Vector3.zero, woodMat, keepCollider: false);
             CreateFacetedCube("TrimRailLeft", root.transform, new Vector3(-4.82f, 1.18f, 0f), new Vector3(0.12f, 0.08f, 8.9f), Vector3.zero, woodMat, keepCollider: false);
             CreateFacetedCube("TrimRailRight", root.transform, new Vector3(4.82f, 1.18f, 0f), new Vector3(0.12f, 0.08f, 8.9f), Vector3.zero, woodMat, keepCollider: false);
 
-            // 4 Tall Blender Louvered Cobalt Shutter Doors flanking Left & Right Walls (matching concept_vigil_room_v2)
-            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_L_Front", root.transform, new Vector3(-4.84f, 0f, -1.05f), new Vector3(0f, 90f, 0f), new Vector3(1.12f, 1.18f, 1.0f));
-            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_L_Back", root.transform, new Vector3(-4.84f, 0f, 2.25f), new Vector3(0f, 90f, 0f), new Vector3(1.05f, 1.12f, 1.0f));
-            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_R_Front", root.transform, new Vector3(4.84f, 0f, -1.05f), new Vector3(0f, -90f, 0f), new Vector3(1.12f, 1.18f, 1.0f));
-            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_R_Back", root.transform, new Vector3(4.84f, 0f, 2.25f), new Vector3(0f, -90f, 0f), new Vector3(1.05f, 1.12f, 1.0f));
+            // TWO pairs of Tall High-Precision Louvered Cobalt Shutter Doors along both side walls (matching concept_vigil_room_v2)
+            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_L_Front", root.transform, new Vector3(-4.82f, 0f, -1.05f), new Vector3(0f, 90f, 0f), new Vector3(1.12f, 1.18f, 1.0f));
+            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_L_Back", root.transform, new Vector3(-4.82f, 0f, 2.25f), new Vector3(0f, 90f, 0f), new Vector3(1.04f, 1.12f, 1.0f));
+            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_R_Front", root.transform, new Vector3(4.82f, 0f, -1.05f), new Vector3(0f, -90f, 0f), new Vector3(1.12f, 1.18f, 1.0f));
+            InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_R_Back", root.transform, new Vector3(4.82f, 0f, 2.25f), new Vector3(0f, -90f, 0f), new Vector3(1.04f, 1.12f, 1.0f));
 
             // Interactive Shutter Trigger Box (WorldInteractable: vigil_shutter)
             var leftShutterInteract = new GameObject("ShutterAssembly_Left");
@@ -404,9 +534,12 @@ namespace Outstander.EditorTools
             shutterCol.isTrigger = true;
             leftShutterInteract.AddComponent<WorldInteractable>().Configure("vigil_shutter", "拨开钴蓝百叶窗");
 
-            // Subtle Diagonal Shutter Light Beams + Sunlit Floor Slat Patches
-            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L", new Vector3(-3.35f, 1.55f, 0.35f), new Vector3(2.8f, 1.45f, 1f), new Vector3(0f, 14f, -34f), vigilBeamMat);
-            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_R", new Vector3(3.35f, 1.55f, 0.35f), new Vector3(2.8f, 1.45f, 1f), new Vector3(0f, -14f, 34f), vigilBeamMat);
+            // Warm Angled Sunlight Beams streaming diagonally from both shutter pairs + Sunlit Floor Slat Patches
+            var vigilWarmBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilWarmShutterBeam", new Color(0.98f, 0.72f, 0.86f, 0.085f));
+            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L_Front", new Vector3(-3.35f, 1.65f, -0.55f), new Vector3(3.1f, 1.55f, 1f), new Vector3(0f, 16f, -34f), vigilWarmBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L_Back", new Vector3(-3.45f, 1.60f, 2.05f), new Vector3(2.8f, 1.35f, 1f), new Vector3(0f, 12f, -32f), vigilBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_R_Front", new Vector3(3.35f, 1.65f, -0.55f), new Vector3(3.1f, 1.55f, 1f), new Vector3(0f, -16f, 34f), vigilWarmBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_R_Back", new Vector3(3.45f, 1.60f, 2.05f), new Vector3(2.8f, 1.35f, 1f), new Vector3(0f, -12f, 32f), vigilBeamMat);
             for (int s = 0; s < 4; s++)
             {
                 CreateFacetedCube($"SunSlatPatch_{s}", root.transform, new Vector3(-2.95f + s * 0.36f, 0.008f, 0.45f + s * 0.32f), new Vector3(0.20f, 0.006f, 1.45f), new Vector3(0f, 16f, 0f), sunPatchMat, keepCollider: false);
@@ -515,30 +648,44 @@ namespace Outstander.EditorTools
             CreateFacetedCube("TramTrack_R", root.transform, new Vector3(-1.9f, 0.016f, 106.5f), new Vector3(0.08f, 0.02f, 22f), Vector3.zero, ironMat, keepCollider: false);
 
             // 2. South Mediterranean Apartment Facades (3 Blender Arcade Units) + Iconic Overhanging 2nd-Floor Iron Balcony
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "SouthArcade_L", root.transform, new Vector3(-9.24f, 0f, 93.4f), Vector3.zero, Vector3.one);
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "SouthArcade_C", root.transform, new Vector3(0.00f, 0f, 93.4f), Vector3.zero, Vector3.one);
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "SouthArcade_R", root.transform, new Vector3(9.24f, 0f, 93.4f), Vector3.zero, Vector3.one);
-            AddInvisibleBoxCollider(root.transform, "SouthWallCollider", new Vector3(0f, 4.6f, 93.8f), new Vector3(29f, 9.2f, 2.2f));
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "SouthArcade_L", root.transform, new Vector3(-9.24f, 0f, 92.8f), Vector3.zero, Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "SouthArcade_C", root.transform, new Vector3(0.00f, 0f, 92.8f), Vector3.zero, Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "SouthArcade_R", root.transform, new Vector3(9.24f, 0f, 92.8f), Vector3.zero, Vector3.one);
+            AddInvisibleBoxCollider(root.transform, "SouthWallCollider", new Vector3(0f, 4.6f, 93.4f), new Vector3(29f, 9.2f, 2.2f));
 
             // Meursault's Iconic Overhanging 2nd-Floor Diamond-Lattice Balcony
-            InstantiateSceneFbx("Algiers_OverhangingBalcony.fbx", "MeursaultOverhangingBalcony", root.transform, new Vector3(-1.5f, 4.35f, 94.75f), Vector3.zero, Vector3.one);
+            InstantiateSceneFbx("Algiers_OverhangingBalcony.fbx", "MeursaultOverhangingBalcony", root.transform, new Vector3(-1.5f, 4.35f, 94.35f), Vector3.zero, Vector3.one);
 
-            // 3. West Old Town Arched Facade Row (2 Blender Arcade Units facing +X)
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_S", root.transform, new Vector3(-13.6f, 0f, 100.4f), new Vector3(0f, 90f, 0f), Vector3.one);
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_N", root.transform, new Vector3(-13.6f, 0f, 109.64f), new Vector3(0f, 90f, 0f), Vector3.one);
-            AddInvisibleBoxCollider(root.transform, "WestWallCollider", new Vector3(-12.6f, 4.6f, 105.0f), new Vector3(2.2f, 9.2f, 23f));
+            // 3. West Old Town Continuous Arched Canyon Row (3 Blender Arcade Units facing +X for deep Mediterranean street canyon!)
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_S", root.transform, new Vector3(-13.0f, 0f, 97.6f), new Vector3(0f, 90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_M", root.transform, new Vector3(-13.0f, 0f, 106.84f), new Vector3(0f, 90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_N", root.transform, new Vector3(-13.0f, 0f, 116.08f), new Vector3(0f, 90f, 0f), Vector3.one);
+            AddInvisibleBoxCollider(root.transform, "WestWallCollider", new Vector3(-11.8f, 4.6f, 106.0f), new Vector3(2.0f, 9.2f, 28f));
 
-            // 4. East Café Céleste Facade Row (2 Blender Arcade Units facing -X) + Striped Café Awning
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_S", root.transform, new Vector3(13.6f, 0f, 100.4f), new Vector3(0f, -90f, 0f), Vector3.one);
-            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_N", root.transform, new Vector3(13.6f, 0f, 109.64f), new Vector3(0f, -90f, 0f), Vector3.one);
-            AddInvisibleBoxCollider(root.transform, "EastWallCollider", new Vector3(12.6f, 4.6f, 105.0f), new Vector3(2.2f, 9.2f, 23f));
+            // 4. East Café Céleste Continuous Arched Canyon Row (3 Blender Arcade Units facing -X) + Striped Café Awning
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_S", root.transform, new Vector3(13.0f, 0f, 97.6f), new Vector3(0f, -90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_M", root.transform, new Vector3(13.0f, 0f, 106.84f), new Vector3(0f, -90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_N", root.transform, new Vector3(13.0f, 0f, 116.08f), new Vector3(0f, -90f, 0f), Vector3.one);
+            AddInvisibleBoxCollider(root.transform, "EastWallCollider", new Vector3(11.8f, 4.6f, 106.0f), new Vector3(2.0f, 9.2f, 28f));
 
-            CreateFacetedCube("CafeCelesteAwningBase", root.transform, new Vector3(10.85f, 3.25f, 107.8f), new Vector3(2.6f, 0.14f, 8.2f), new Vector3(0f, 0f, 18f), coralMat, keepCollider: false);
+            // NEW V4 Overhead Tramway Catenary Arches (twin fluted poles at x=±6.82, 100% clear of center street & all 7 NPCs!)
+            InstantiateSceneFbx("Algiers_CatenaryArch.fbx", "AlgiersCatenaryArch_S", root.transform, new Vector3(0f, 0f, 103.5f), Vector3.zero, Vector3.one);
+            InstantiateSceneFbx("Algiers_CatenaryArch.fbx", "AlgiersCatenaryArch_N", root.transform, new Vector3(0f, 0f, 111.5f), Vector3.zero, Vector3.one);
+
+            // NEW V4 Fluted Wrought-Iron & Brass Mediterranean Street Lamps lining both avenue curbs (brackets projecting inward)
+            InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_W1", root.transform, new Vector3(-6.35f, 0f, 98.8f), new Vector3(0f, 90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_W2", root.transform, new Vector3(-6.35f, 0f, 107.2f), new Vector3(0f, 90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_W3", root.transform, new Vector3(-6.35f, 0f, 114.6f), new Vector3(0f, 90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_E1", root.transform, new Vector3(6.35f, 0f, 101.8f), new Vector3(0f, -90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_E2", root.transform, new Vector3(6.35f, 0f, 108.0f), new Vector3(0f, -90f, 0f), Vector3.one);
+            InstantiateSceneFbx("Algiers_StreetLamp.fbx", "AlgiersStreetLamp_E3", root.transform, new Vector3(6.35f, 0f, 114.6f), new Vector3(0f, -90f, 0f), Vector3.one);
+
+            CreateFacetedCube("CafeCelesteAwningBase", root.transform, new Vector3(10.25f, 3.25f, 107.8f), new Vector3(2.4f, 0.14f, 8.2f), new Vector3(0f, 0f, 18f), coralMat, keepCollider: false);
             for (int st = 0; st < 5; st++)
             {
-                CreateFacetedCube($"CafeAwningStripe_{st}", root.transform, new Vector3(10.83f, 3.32f, 104.5f + st * 1.65f), new Vector3(2.62f, 0.08f, 0.80f), new Vector3(0f, 0f, 18f), creamMat, keepCollider: false);
+                CreateFacetedCube($"CafeAwningStripe_{st}", root.transform, new Vector3(10.23f, 3.32f, 104.5f + st * 1.65f), new Vector3(2.42f, 0.08f, 0.80f), new Vector3(0f, 0f, 18f), creamMat, keepCollider: false);
             }
-            CreateFacetedCube("CafeSignBoard", root.transform, new Vector3(12.05f, 3.98f, 107.8f), new Vector3(0.16f, 0.62f, 4.2f), Vector3.zero, cobaltShutterMat, keepCollider: false);
+            CreateFacetedCube("CafeSignBoard", root.transform, new Vector3(11.35f, 3.98f, 107.8f), new Vector3(0.16f, 0.62f, 4.2f), Vector3.zero, cobaltShutterMat, keepCollider: false);
 
             // 5. North Vaulted Shipping Office Portico (for Boss) + Waterfront Seawall & Turquoise Harbor
             Mesh porticoArch = FacetedMeshFactory.CreateArchFrameMesh("ShippingPorticoArch", 3.6f, 3.8f, 0.55f, 0.34f);
@@ -570,13 +717,13 @@ namespace Outstander.EditorTools
                 tramCol.size = new Vector3(2.20f, 2.90f, 5.85f);
             }
 
-            // 7. Sculpted Multi-Frond Blender Mediterranean Date Palms framing plaza perimeter
+            // 7. Sculpted Multi-Frond Blender Mediterranean Date Palms framing plaza canyon
             Vector3[] palmPositions =
             {
-                new Vector3(-10.5f, 0f, 106.2f),
-                new Vector3(-10.5f, 0f, 114.2f),
-                new Vector3( 10.5f, 0f, 100.8f),
-                new Vector3( 10.5f, 0f, 114.2f)
+                new Vector3(-9.55f, 0f, 105.8f),
+                new Vector3(-9.55f, 0f, 113.8f),
+                new Vector3( 9.55f, 0f, 101.6f),
+                new Vector3( 9.55f, 0f, 113.8f)
             };
             float[] palmScales = { 1.00f, 1.12f, 0.96f, 1.08f };
             for (int p = 0; p < palmPositions.Length; p++)
@@ -738,9 +885,9 @@ namespace Outstander.EditorTools
             CreateFacetedCube("CourtAisleRunner", root.transform, new Vector3(0f, 0.01f, 4.8f), new Vector3(2.8f, 0.02f, 11.5f), Vector3.zero, runnerMat, keepCollider: false);
             CreateFacetedCube("CourtCeilingBacking", root.transform, new Vector3(0f, 5.72f, 4.5f), new Vector3(15.2f, 0.20f, 17.2f), Vector3.zero, ceilMat, keepCollider: false);
 
-            // True Recessed Coffered Turquoise-and-Mahogany Ceiling Grid (4x5 Blender Coffered Ceiling Tiles!)
-            float[] tileXs = { -4.83f, -1.61f, 1.61f, 4.83f };
-            float[] tileZs = { -1.2f, 2.02f, 5.24f, 8.46f, 11.68f };
+            // True Recessed Coffered Turquoise-and-Mahogany Ceiling Grid (4x5 seamless 3.2m Blender Coffered Ceiling Tiles!)
+            float[] tileXs = { -4.80f, -1.60f, 1.60f, 4.80f };
+            float[] tileZs = { -1.20f, 2.00f, 5.20f, 8.40f, 11.60f };
             for (int ix = 0; ix < tileXs.Length; ix++)
             {
                 for (int iz = 0; iz < tileZs.Length; iz++)
@@ -760,18 +907,37 @@ namespace Outstander.EditorTools
             InstantiateSceneFbx("Court_CeilingFan.fbx", "CourtCeilingFan_R", root.transform, new Vector3(3.2f, 5.38f, 4.2f), new Vector3(0f, 46f, 0f), Vector3.one);
             InstantiateSceneFbx("Court_CeilingFan.fbx", "CourtCeilingFan_C", root.transform, new Vector3(0.0f, 5.38f, 8.4f), new Vector3(0f, 32f, 0f), Vector3.one);
 
-            CreateFacetedCube("CourtFrontWall", root.transform, new Vector3(0f, 2.8f, 12.8f), new Vector3(15.2f, 5.7f, 0.35f), Vector3.zero, coralWallMat, keepCollider: true);
+            CreateFacetedCube("CourtFrontWall", root.transform, new Vector3(0f, 2.8f, 12.85f), new Vector3(15.2f, 5.7f, 0.35f), Vector3.zero, coralWallMat, keepCollider: true);
             CreateFacetedCube("CourtBackWall", root.transform, new Vector3(0f, 2.8f, -3.8f), new Vector3(15.2f, 5.7f, 0.35f), Vector3.zero, saffronWallMat, keepCollider: true);
-            CreateFacetedCube("CourtLeftWall", root.transform, new Vector3(-7.4f, 2.8f, 4.5f), new Vector3(0.35f, 5.7f, 17.2f), Vector3.zero, coralWallMat, keepCollider: true);
-            CreateFacetedCube("CourtRightWall", root.transform, new Vector3(7.4f, 2.8f, 4.5f), new Vector3(0.35f, 5.7f, 17.2f), Vector3.zero, coralWallMat, keepCollider: true);
+            CreateFacetedCube("CourtLeftWall", root.transform, new Vector3(-7.42f, 2.8f, 4.5f), new Vector3(0.35f, 5.7f, 17.2f), Vector3.zero, coralWallMat, keepCollider: true);
+            CreateFacetedCube("CourtRightWall", root.transform, new Vector3(7.42f, 2.8f, 4.5f), new Vector3(0.35f, 5.7f, 17.2f), Vector3.zero, coralWallMat, keepCollider: true);
 
-            // Classical Arched Saffron Back Wall Panel & Mahogany Molding + Wainscoting
+            // Classical Arched Saffron Back Wall Panel behind Judge + NEW V4 Fluted Pilaster & Boiserie Wall Bays (matching concept_courtroom_v2_final!)
             Mesh backArchFrame = FacetedMeshFactory.CreateArchFrameMesh("CourtBackWallArchFrame", 4.4f, 3.6f, 0.28f, 0.22f);
             CreateFacetedMesh("CourtFrontArchFrame", root.transform, new Vector3(0f, 1.45f, 12.50f), Vector3.one, Vector3.zero, woodMat, backArchFrame);
             CreateFacetedCube("CourtFrontPanel", root.transform, new Vector3(0f, 3.10f, 12.60f), new Vector3(4.1f, 3.2f, 0.06f), Vector3.zero, saffronWallMat, keepCollider: false);
-            CreateFacetedCube("CourtWainscotFront", root.transform, new Vector3(0f, 0.72f, 12.56f), new Vector3(14.8f, 1.44f, 0.12f), Vector3.zero, woodMat, keepCollider: false);
-            CreateFacetedCube("CourtWainscotLeft", root.transform, new Vector3(-7.18f, 0.72f, 4.5f), new Vector3(0.12f, 1.44f, 16.6f), Vector3.zero, woodMat, keepCollider: false);
-            CreateFacetedCube("CourtWainscotRight", root.transform, new Vector3(7.18f, 0.72f, 4.5f), new Vector3(0.12f, 1.44f, 16.6f), Vector3.zero, woodMat, keepCollider: false);
+            CreateFacetedCube("CourtWainscotFrontCenter", root.transform, new Vector3(0f, 0.72f, 12.56f), new Vector3(4.8f, 1.44f, 0.12f), Vector3.zero, woodMat, keepCollider: false);
+
+            // Twin flanking Court_PilasterWallBay.fbx on Front Wall left & right of Judge arch (faces -Z)
+            InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtFrontPilasterBay_L", root.transform, new Vector3(-4.72f, 0f, 12.52f), new Vector3(0f, 180f, 0f), new Vector3(1.06f, 1.0f, 1.0f));
+            InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtFrontPilasterBay_R", root.transform, new Vector3( 4.72f, 0f, 12.52f), new Vector3(0f, 180f, 0f), new Vector3(1.06f, 1.0f, 1.0f));
+
+            // 4 Seamless Court_PilasterWallBay.fbx lining the entire Right Wall behind Jury Box (faces -X)
+            float[] rightBayZs = { -1.52f, 2.52f, 6.56f, 10.60f };
+            for (int rb = 0; rb < rightBayZs.Length; rb++)
+            {
+                InstantiateSceneFbx("Court_PilasterWallBay.fbx", $"CourtRightPilasterBay_{rb}", root.transform, new Vector3(7.16f, 0f, rightBayZs[rb]), new Vector3(0f, -90f, 0f), new Vector3(0.965f, 1.0f, 1.0f));
+            }
+
+            // Left Wall foreground Pilaster Bay + fluted classical piers framing the 3 Tall Cobalt-Shuttered Windows
+            InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtLeftPilasterBay_Rear", root.transform, new Vector3(-7.16f, 0f, -1.55f), new Vector3(0f, 90f, 0f), new Vector3(0.96f, 1.0f, 1.0f));
+            CreateFacetedCube("CourtWainscotLeft", root.transform, new Vector3(-7.22f, 0.72f, 6.6f), new Vector3(0.12f, 1.44f, 12.2f), Vector3.zero, woodMat, keepCollider: false);
+            float[] leftPierZs = { 0.62f, 4.20f, 7.80f, 11.42f };
+            for (int lp = 0; lp < leftPierZs.Length; lp++)
+            {
+                CreateFacetedCube($"CourtLeftPilasterPier_{lp}", root.transform, new Vector3(-7.14f, 2.70f, leftPierZs[lp]), new Vector3(0.28f, 5.40f, 0.42f), Vector3.zero, saffronWallMat, keepCollider: false);
+                CreateFacetedCube($"CourtLeftPilasterCap_{lp}", root.transform, new Vector3(-7.08f, 5.26f, leftPierZs[lp]), new Vector3(0.38f, 0.24f, 0.54f), Vector3.zero, saffronWallMat, keepCollider: false);
+            }
 
             // 3 Tall Recessed Blender French Courtroom Windows + Volumetric Golden Sunbeams + Floor Sunlight Patches!
             for (int w = 0; w < 3; w++)
@@ -823,8 +989,8 @@ namespace Outstander.EditorTools
 
             // Monumental Paneled Mahogany Blender Judge Dais + Elevated Judge Chair
             InstantiateSceneFbx("Court_JudgeBench.fbx", "JudgeBenchDais", root.transform, new Vector3(0f, 0f, 9.55f), new Vector3(0f, 180f, 0f), Vector3.one);
-            CreateFacetedCube("JudgeDaisBackPlatform", root.transform, new Vector3(0f, 0.34f, 10.75f), new Vector3(4.6f, 0.68f, 1.9f), Vector3.zero, woodMat, keepCollider: false);
-            InstantiateSceneFbx("Vigil_WoodenChair.fbx", "JudgeChair", root.transform, new Vector3(0f, 0.68f, 10.72f), new Vector3(0f, 180f, 0f), new Vector3(1.12f, 1.12f, 1.12f));
+            CreateFacetedCube("JudgeDaisBackPlatform", root.transform, new Vector3(0f, 0.39f, 10.75f), new Vector3(4.6f, 0.78f, 1.9f), Vector3.zero, woodMat, keepCollider: false);
+            InstantiateSceneFbx("Vigil_WoodenChair.fbx", "JudgeChair", root.transform, new Vector3(0f, 0.78f, 10.72f), new Vector3(0f, 180f, 0f), new Vector3(1.12f, 1.12f, 1.12f));
 
             // Sculpted Blender Prosecutor Lectern with Scarlet Judicial Drape (angled beside Prosecutor so his sash & pointing arm stand unobstructed!)
             GameObject lectern = InstantiateSceneFbx("Court_ProsecutorLectern.fbx", "ProsecutorLectern", root.transform, new Vector3(2.15f, 0f, 4.95f), new Vector3(0f, -152f, 0f), Vector3.one);
@@ -854,8 +1020,8 @@ namespace Outstander.EditorTools
             prosecutor.AddComponent<GazeTarget>().Set("ProsecutorScarletSash", "检察官的深猩红色司法绶带");
             marionetteStage.RegisterPuppetActor(prosecutor.GetComponent<MarionetteBindings>());
 
-            // Judge seated cleanly ON elevated Judge chair (y = 0.68 lifts torso & gavel cleanly above 1.45m bench!)
-            var judge = SculptedActorBuilder.CreateActor(ActorArchetype.Judge, "Court_Judge", root.transform, new Vector3(0f, 0.68f, 10.72f), 180f, seated: true);
+            // Judge seated cleanly ON elevated Judge chair (y = 0.78 lifts torso & gavel cleanly above 1.55m bench crest!)
+            var judge = SculptedActorBuilder.CreateActor(ActorArchetype.Judge, "Court_Judge", root.transform, new Vector3(0f, 0.78f, 10.72f), 180f, seated: true);
             marionetteStage.RegisterPuppetActor(judge.GetComponent<MarionetteBindings>());
 
             // 6 Seated Jurors resting flush ON their 6 Blender Jury Box chairs (2 rows x 3)
@@ -909,8 +1075,6 @@ namespace Outstander.EditorTools
 
             var stoneMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PrisonStone");
             var stoneFloorMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PrisonFloor");
-            var ironMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WroughtIron");
-            var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
             var starGoldMat = Palette.GetSignatureAccentMaterial("NightStarGold", Palette.SunShaftGold, 2.2f);
             var starWhiteMat = Palette.GetSignatureAccentMaterial("NightStarWhite", Palette.BladeFlareWhite, 2.4f);
             var starCyanMat = Palette.GetSignatureAccentMaterial("NightStarCyan", Palette.TurquoiseSea, 1.9f);
@@ -959,17 +1123,15 @@ namespace Outstander.EditorTools
                 cotCol.size = new Vector3(0.96f, 0.84f, 2.05f);
             }
 
-            // Heavy Iron-Studded Cell Door on right wall
-            CreateFacetedCube("CellDoor", root.transform, new Vector3(2.38f, 1.15f, -0.35f), new Vector3(0.12f, 2.30f, 1.15f), Vector3.zero, woodMat, keepCollider: false);
-            CreateFacetedCube("CellDoorBandTop", root.transform, new Vector3(2.31f, 1.85f, -0.35f), new Vector3(0.04f, 0.12f, 1.12f), Vector3.zero, ironMat, keepCollider: false);
-            CreateFacetedCube("CellDoorBandBot", root.transform, new Vector3(2.31f, 0.45f, -0.35f), new Vector3(0.04f, 0.12f, 1.12f), Vector3.zero, ironMat, keepCollider: false);
+            // NEW V4 Sculpted Cut-Stone Arch Door, Iron-Studded Oak Door & Hexagonal Corridor Lantern on Right Wall (clearly framed in cell view!)
+            InstantiateSceneFbx("Prison_StoneDoorAndLantern.fbx", "PrisonStoneDoor", root.transform, new Vector3(2.38f, 0f, 1.08f), new Vector3(0f, -90f, 0f), Vector3.one);
 
             // Sculpted Blender Chaplain standing clearly between barred window and right-hand Torn Paper choices
             SculptedActorBuilder.CreateActor(ActorArchetype.Chaplain, "Prison_Chaplain", root.transform, new Vector3(0.45f, 0f, 1.35f), -164f, seated: false);
 
-            // Warm Moonbeam Rim Light + Soft Corridor Lantern Fill so cell & Chaplain read vividly
+            // Warm Moonbeam Rim Light + Soft Corridor Lantern Fill radiating from sculpted wall lantern
             AddPointLight(root.transform, "PrisonMoonbeamRim", new Vector3(0f, 2.65f, 3.35f), new Color(0.58f, 0.80f, 1.0f), 18f, 14f);
-            AddPointLight(root.transform, "PrisonLanternFill", new Vector3(1.45f, 2.45f, -0.65f), new Color(1.0f, 0.82f, 0.52f), 14f, 11f);
+            AddPointLight(root.transform, "PrisonLanternFill", new Vector3(1.85f, 1.88f, 1.68f), new Color(1.0f, 0.82f, 0.50f), 15f, 11f);
 
             // Blazing Mediterranean Starry Night Dome outside the barred window!
             var skyAnchor = new GameObject("StarSkyAnchor");

@@ -150,6 +150,11 @@ namespace Outstander.EditorTools
             foreach (string slot in CanonicalSlotNames)
             {
                 GetOrCreatePersistedCanonicalMaterial(slot, forceRefresh: true);
+                string fpPath = $"{CanonicalMaterialsDir}/{slot}_FP.mat";
+                if (AssetDatabase.LoadAssetAtPath<Material>(fpPath) != null)
+                {
+                    GetOrCreateFirstPersonMaterial(slot, forceRefresh: true);
+                }
             }
             EnsureVigilMosaicFloorMaterial();
             AssetDatabase.SaveAssets();
@@ -227,27 +232,35 @@ namespace Outstander.EditorTools
             return built;
         }
 
-        private static Material GetOrCreateFirstPersonMaterial(string slotName)
+        private static Material GetOrCreateFirstPersonMaterial(string slotName, bool forceRefresh = false)
         {
             string normalized = NormalizeSlotName(slotName);
             string fpName = $"{normalized}_FP";
             EnsureCanonicalFolders();
             string path = $"{CanonicalMaterialsDir}/{fpName}.mat";
             Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (existing != null) return existing;
+            if (existing != null && !forceRefresh) return existing;
 
             Material built = Palette.CreateCanonicalMaterial(normalized);
-            if (built == null) return null;
+            if (built == null) return existing;
 
             built.name = fpName;
-            // Ultra-fine outline on close-up first-person hands & held items
+            // Ultra-fine hairline ink outline on close-up high-precision first-person fingers & held revolver/cigarette
             if (built.HasProperty("_OutlineWidth"))
             {
-                built.SetFloat("_OutlineWidth", 0.0022f);
+                built.SetFloat("_OutlineWidth", 0.0018f);
             }
             if (built.HasProperty("_SkewFactor"))
             {
                 built.SetFloat("_SkewFactor", 0.22f);
+            }
+
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(built, existing);
+                EditorUtility.SetDirty(existing);
+                UnityEngine.Object.DestroyImmediate(built);
+                return existing;
             }
 
             AssetDatabase.CreateAsset(built, path);

@@ -1,15 +1,15 @@
 """
-All 18 bespoke sculpted character builders for Outstander V3.
-Closely matches the user-approved concept art:
-  - concept_characters_v2 (Nurse, Marie, Raymond, Salamano + Dog, Prosecutor)
-  - concept_courtroom_v2_final (Prosecutor pointing, Judge, RobotWoman yellow bowler, Nurse, Jurors)
-  - concept_vigil_room_v2 (Caretaker yellow coffee cup, Nurse red bandage, Perez cobalt handkerchief)
+All 18 High-Precision Planar-Sculpted Character Builders for Outstander V4.
+Faithfully matches the user-approved concept art:
+  - concept_characters_v2 (Nurse, Marie, Raymond, Salamano + Whippet/Greyhound, Prosecutor)
+  - concept_courtroom_v2_final (Prosecutor accusing, Judge, RobotWoman canary bowler, Nurse, Jurors)
+  - concept_vigil_room_v2 (Caretaker canary coffee cup, Nurse red bandage, Perez cobalt handkerchief)
 
-Every character exports top-level FBX nodes:
+Every character exports the exact canonical FBX hierarchy:
   - Body              (mesh at 0,0,0; feet at y=0.00m; seated pelvis underside at y=0.46m; facing Unity +Z)
-  - HeadGroup         (mesh pivoted at base of neck for Marionette head jerks)
-      └── HeadAnchor  (empty at crown of head for silver marionette string)
-  - RightArmGroup     (mesh pivoted at right shoulder for Prosecutor pointing / Judge gavel)
+  - HeadGroup         (mesh pivoted at neck base for Marionette head jerks)
+      └── HeadAnchor  (empty at crown of head/hat for silver marionette string)
+  - RightArmGroup     (mesh pivoted at right shoulder for Prosecutor accusing / Judge gavel)
       └── RightWristAnchor (empty at right wrist)
   - LeftWristAnchor   (empty at left wrist)
 """
@@ -27,6 +27,7 @@ from char_sculpt import (
     build_torso_core,
     build_arm_chain,
     build_tailored_collar_and_lapels,
+    build_pleated_skirt_or_robe,
     create_empty,
 )
 
@@ -35,236 +36,298 @@ SLATE = "Mat_ActorCoolSlate"
 
 
 # ==============================================================================
-# SHARED ACCESSORY / GARMENT SCULPTING HELPERS
+# SHARED HIGH-PRECISION ACCESSORY & GARMENT SCULPTING HELPERS
 # ==============================================================================
 
 def _add_nurse_cap_and_bandage(head_mesh, xf, scale=1.0):
     """
-    Crisp sculpted nurse cap perched on upper crown + PURE TRUE RED (#E60012)
-    horizontal folded bandage wrapped tightly across upper face/eyes with subtle back tie tails.
+    Starched vintage 1940s sculpted nurse cap (folded crown brim + winged sides)
+    + thick multi-layered horizontal PURE TRUE RED (#E60012) bandage wrapped across
+    upper face/eyes with overlapping gauze fold ridges & back knot tails!
     """
     s = scale
-    # 1) Sculpted Nurse Cap (angular faceted folded crown sitting high on back-top of head)
+
+    # 1) Starched Nurse Cap perched cleanly on upper crown (matching concept_characters_v2!)
     cap_slices = [
-        (0.240, -0.015, 0.072, 0.056),
-        (0.278, -0.022, 0.084, 0.050),
-        (0.326, -0.032, 0.082, 0.042),
-        (0.354, -0.038, 0.064, 0.030),
+        # (y, cz, rx, rz, front_pinch)
+        (0.244, -0.014, 0.072, 0.062, 0.08),
+        (0.268, -0.018, 0.084, 0.058, 0.06),
+        (0.296, -0.024, 0.092, 0.052, 0.04),
+        (0.326, -0.030, 0.088, 0.044, 0.04),
+        (0.350, -0.036, 0.070, 0.034, 0.04),
+        (0.362, -0.039, 0.044, 0.020, 0.02),
     ]
     cap_rings = []
-    for y, cz, rx, rz in cap_slices:
-        r = anatomical_ring(0.0, y * s, cz * s, rx * s, rz * s, n=8, back_flat=0.22)
+    for y, cz, rx, rz, fp in cap_slices:
+        r = anatomical_ring(0.0, y * s, cz * s, rx * s, rz * s, n=16,
+                            front_pinch=fp, back_flat=0.22)
         cap_rings.append([xf(p) for p in r])
     head_mesh.add_loft(cap_rings, WHITE, cap_start=True, cap_end=True)
 
-    # Turned front brim cuff ridge on nurse cap
-    brim_pts = [
-        xf((-0.078 * s, 0.272 * s, 0.022 * s)),
-        xf((-0.042 * s, 0.280 * s, 0.048 * s)),
-        xf(( 0.000 * s, 0.282 * s, 0.056 * s)),
-        xf(( 0.042 * s, 0.280 * s, 0.048 * s)),
-        xf(( 0.078 * s, 0.272 * s, 0.022 * s)),
-    ]
-    head_mesh.add_ribbon(brim_pts, 0.038 * s, 0.014 * s, WHITE, up_hint=(0, 1, 0))
+    # Crisp folded turned-up front cuff band & winged side corners on nurse cap
+    brim_pts = []
+    brim_nrms = []
+    for k in range(9):
+        u = -1.0 + 2.0 * (k / 8.0)  # -1 (left wing) .. +1 (right wing)
+        ang = u * math.radians(78.0)
+        bx = math.sin(ang) * 0.094 * s
+        bz = (-0.016 + math.cos(ang) * 0.072) * s
+        by = (0.278 + (1.0 - u * u) * 0.012) * s
+        brim_pts.append(xf((bx, by, bz)))
+        brim_nrms.append(xf((math.sin(ang), 0.15, math.cos(ang))) - xf((0.0, 0.0, 0.0)))
+    brim_w = [0.034 * s, 0.040 * s, 0.044 * s, 0.046 * s, 0.048 * s, 0.046 * s, 0.044 * s, 0.040 * s, 0.034 * s]
+    head_mesh.add_cloth_strip(brim_pts, brim_nrms, brim_w, 0.014 * s, WHITE, bevel=0.22)
 
-    # 2) PURE TRUE RED horizontal folded facial bandage across upper face/eyes (Accent_NurseRed)
-    # Two subtly overlapped angled cloth bands for realistic folded gauze look
-    band_slices = [
-        (0.162, 0.010, 0.079, 0.100),
-        (0.178, 0.011, 0.082, 0.105),
-        (0.194, 0.010, 0.083, 0.106),
-        (0.214, 0.008, 0.081, 0.104),
-        (0.228, 0.006, 0.078, 0.100),
+    # 2) Thick multi-layered folded PURE TRUE RED (#E60012) horizontal facial bandage!
+    # 3 distinct overlapping cloth wrap bands for genuine folded gauze depth & ridge shadows
+    wrap_layers = [
+        # (y_bot, y_mid, y_top, rad_boost, tilt_deg)
+        (0.160, 0.174, 0.188, 1.01,  2.2),
+        (0.182, 0.197, 0.212, 1.04, -1.8),
+        (0.204, 0.217, 0.230, 1.02,  1.6),
     ]
-    band_rings = []
-    for idx, (y, cz, rx, rz) in enumerate(band_slices):
-        # Slight organic diagonal fold crease across middle of bandage
-        tilt = 2.5 if idx % 2 == 0 else -1.8
-        r = anatomical_ring(0.0, y * s, cz * s, rx * s, rz * s, n=10,
-                            front_pinch=0.06, crease_front=0.007 * s, pitch_deg=tilt)
-        band_rings.append([xf(p) for p in r])
-    head_mesh.add_loft(band_rings, "Accent_NurseRed", cap_start=True, cap_end=True)
+    for yb, ym, yt, rb, tilt in wrap_layers:
+        b_rings = []
+        for y, r_mul in ((yb, 0.985), (ym, 1.015), (yt, 0.985)):
+            r = anatomical_ring(
+                0.0, y * s, 0.009 * s,
+                0.080 * s * rb * r_mul, 0.102 * s * rb * r_mul,
+                n=18, front_pinch=0.07, back_flat=0.04,
+                crease_front=0.008 * s, pitch_deg=tilt
+            )
+            b_rings.append([xf(p) for p in r])
+        head_mesh.add_loft(b_rings, "Accent_NurseRed", cap_start=True, cap_end=True)
 
-    # Small folded bandage knot & trailing cloth tails at back-left of head (like concept_courtroom_v2)
-    knot_c = xf((-0.024 * s, 0.190 * s, -0.098 * s))
-    head_mesh.add_faceted_box(knot_c, (0.034 * s, 0.036 * s, 0.026 * s), "Accent_NurseRed")
-    for side_t, dy_t in ((-0.018, -0.068), (0.014, -0.054)):
+    # Folded bandage knot & two sculpted trailing cloth tails tucked at back-left of head
+    knot_c = xf((-0.026 * s, 0.192 * s, -0.100 * s))
+    head_mesh.add_beveled_box(knot_c, (0.036 * s, 0.036 * s, 0.026 * s), "Accent_NurseRed", bevel=0.24)
+    for side_t, dy_t, dz_t in ((-0.020, -0.076, -0.026), (0.016, -0.058, -0.022)):
         t_pts = [
-            xf((-0.022 * s, 0.186 * s, -0.102 * s)),
-            xf((-0.022 * s + side_t * s, 0.186 * s + dy_t * 0.55 * s, -0.118 * s)),
-            xf((-0.022 * s + side_t * 1.45 * s, 0.186 * s + dy_t * s, -0.124 * s)),
+            xf((-0.024 * s, 0.188 * s, -0.104 * s)),
+            xf((-0.024 * s + side_t * 0.45 * s, 0.188 * s + dy_t * 0.35 * s, -0.104 * s + dz_t * 0.55 * s)),
+            xf((-0.024 * s + side_t * 0.95 * s, 0.188 * s + dy_t * 0.72 * s, -0.104 * s + dz_t * 0.90 * s)),
+            xf((-0.024 * s + side_t * 1.45 * s, 0.188 * s + dy_t * s,        -0.104 * s + dz_t * s)),
         ]
-        head_mesh.add_ribbon(t_pts, [0.024 * s, 0.020 * s, 0.014 * s], 0.008 * s,
-                             "Accent_NurseRed", up_hint=(0, 0, -1))
+        nrm = xf((side_t * 4.0, -0.2, -1.0)) - xf((0.0, 0.0, 0.0))
+        head_mesh.add_cloth_strip(
+            t_pts, nrm, [0.024 * s, 0.022 * s, 0.018 * s, 0.012 * s],
+            0.008 * s, "Accent_NurseRed", bevel=0.20
+        )
 
 
 def _add_marie_wavy_bob(head_mesh, xf, scale=1.0):
     """
-    Sculpted faceted wavy bob hair framing Marie's chiseled head (matching concept_characters_v2).
+    High-precision sculpted 1940s wavy faceted bob hair framing Marie's chiseled head
+    (faithfully matching concept_characters_v2: side-parted crown, sweeping forehead wave,
+    layered cheek waves curling softly around ears & nape!).
     """
     s = scale
-    # Sculpted side-parted wavy crown + full back bob shell enveloping top/sides/back of cranium
-    # Open at the front face so the chiseled face plane reads crisply!
-    wave_levels = [
-        (0.112, -0.028, 0.074, 0.088, 0.58),  # nape bob tips curling gently inward
-        (0.148, -0.020, 0.094, 0.102, 0.52),  # voluminous lower wave
-        (0.186, -0.012, 0.092, 0.106, 0.44),  # mid-cheek wave tuck
-        (0.224, -0.008, 0.098, 0.110, 0.34),  # temple wave crest
-        (0.262, -0.008, 0.086, 0.104, 0.12),  # upper crown volume
-        (0.294, -0.010, 0.060, 0.076, -0.20), # sculpted top wave
-        (0.312, -0.012, 0.028, 0.042, -0.40), # apex
+
+    # 1) Sculpted main bob volume hugging cranium/back/sides (open cleanly at face!)
+    bob_levels = [
+        # (y, cz, rx, rz, wave_shift_x, front_pull)
+        (0.108, -0.034, 0.068, 0.076,  0.000, 0.68),  # nape bob curl tuck
+        (0.132, -0.028, 0.088, 0.094,  0.002, 0.62),  # lower cheek wave swell
+        (0.158, -0.022, 0.096, 0.103, -0.002, 0.56),  # mid cheek bob fullness
+        (0.184, -0.016, 0.092, 0.105,  0.003, 0.48),  # subtle finger-wave tuck
+        (0.212, -0.012, 0.099, 0.111, -0.002, 0.36),  # temple wave crest!
+        (0.240, -0.010, 0.095, 0.111,  0.002, 0.18),  # upper brow wave
+        (0.268, -0.010, 0.085, 0.104,  0.001, 0.02),  # parted crown swell
+        (0.292, -0.011, 0.064, 0.082,  0.000, -0.15), # upper crown
+        (0.310, -0.012, 0.036, 0.048,  0.000, -0.25), # crown ridge
+        (0.318, -0.012, 0.016, 0.022,  0.000, -0.30), # apex
     ]
-    # Build sculpted outer bob shell (open horseshoe on lower rings, closed on crown)
-    # Use a full sculpted shell shifted slightly back + sculpted front side-swept fringe wave!
     rings = []
-    for y, cz, rx, rz, front_cut in wave_levels:
+    n = 18
+    for y, cz, rx, rz, wx, fpull in bob_levels:
         ring = []
-        n = 12
         for k in range(n):
             ang = 2.0 * math.pi * k / n
             ca, sa = math.cos(ang), math.sin(ang)
-            # Push front vertices slightly back behind cheekbones on lower face so face shows cleanly
             r_x = rx * s
             r_z = rz * s
-            if sa > 0.25 and front_cut > 0.2:
-                # Pull front hair inward behind face plane while flaring cheek waves
-                r_z *= (1.0 - 0.52 * front_cut * sa)
-                r_x *= (1.0 + 0.06 * math.sin(y * 32.0))
-            lx = ca * r_x
+            # Sculpt subtle vertical hair wave facets along sides/back
+            wave_mod = 1.0 + 0.035 * math.cos(5.0 * ang + y * 24.0)
+            r_x *= wave_mod
+            r_z *= wave_mod
+            if sa > 0.18 and fpull > 0.0:
+                # Pull front smoothly behind cheekbones so chiseled face plane reads crisply!
+                r_z *= (1.0 - 0.54 * fpull * (sa ** 1.15))
+            # Subtle side parting crease on upper left crown (+X is right, -X is left)
+            part_dip = 0.0
+            if y > 0.25 and abs(ca + 0.42) < 0.22 and sa > -0.3:
+                part_dip = -0.009 * s * (1.0 - abs(ca + 0.42) / 0.22)
+            lx = wx * s + ca * r_x
             lz = cz * s + sa * r_z
-            ring.append(xf((lx, y * s, lz)))
+            ring.append(xf((lx, y * s + part_dip, lz)))
         rings.append(ring)
     head_mesh.add_loft(rings, WHITE, cap_start=True, cap_end=True)
 
-    # Iconic asymmetric side-swept sculpted forehead wave (top-right across brow)
-    wave_pts = [
-        xf((-0.068 * s, 0.236 * s, 0.068 * s)),
-        xf((-0.018 * s, 0.254 * s, 0.096 * s)),
-        xf(( 0.044 * s, 0.246 * s, 0.088 * s)),
-        xf(( 0.084 * s, 0.210 * s, 0.048 * s)),
-        xf(( 0.086 * s, 0.158 * s, 0.016 * s)),
+    # 2) Iconic sweeping asymmetric 1940s sculpted wave lock across forehead & right cheek
+    wave_r = [
+        xf((-0.056 * s, 0.268 * s,  0.068 * s)),
+        xf((-0.014 * s, 0.266 * s,  0.098 * s)),
+        xf(( 0.036 * s, 0.254 * s,  0.096 * s)),
+        xf(( 0.078 * s, 0.226 * s,  0.068 * s)),
+        xf(( 0.094 * s, 0.188 * s,  0.036 * s)),
+        xf(( 0.088 * s, 0.148 * s,  0.014 * s)),
+        xf(( 0.068 * s, 0.118 * s, -0.010 * s)),
     ]
     head_mesh.add_tube(
-        wave_pts,
-        [(0.020 * s, 0.018 * s), (0.028 * s, 0.022 * s), (0.030 * s, 0.024 * s),
-         (0.026 * s, 0.022 * s), (0.018 * s, 0.016 * s)],
-        WHITE, n=6
+        wave_r,
+        [(0.016 * s, 0.014 * s), (0.028 * s, 0.022 * s), (0.032 * s, 0.024 * s),
+         (0.030 * s, 0.023 * s), (0.028 * s, 0.022 * s), (0.024 * s, 0.019 * s), (0.015 * s, 0.013 * s)],
+        WHITE, n=10
     )
-    # Left temple tucked wave
+
+    # 3) Secondary left cheek wave curl tucking gracefully behind left jaw
     wave_l = [
-        xf((-0.066 * s, 0.242 * s, 0.056 * s)),
-        xf((-0.086 * s, 0.200 * s, 0.032 * s)),
-        xf((-0.084 * s, 0.148 * s, 0.008 * s)),
+        xf((-0.054 * s, 0.262 * s,  0.064 * s)),
+        xf((-0.082 * s, 0.232 * s,  0.054 * s)),
+        xf((-0.094 * s, 0.194 * s,  0.032 * s)),
+        xf((-0.090 * s, 0.154 * s,  0.012 * s)),
+        xf((-0.072 * s, 0.120 * s, -0.012 * s)),
     ]
-    head_mesh.add_tube(wave_l, [0.022 * s, 0.026 * s, 0.018 * s], WHITE, n=6)
+    head_mesh.add_tube(
+        wave_l,
+        [(0.018 * s, 0.016 * s), (0.026 * s, 0.021 * s), (0.028 * s, 0.022 * s),
+         (0.024 * s, 0.019 * s), (0.015 * s, 0.013 * s)],
+        WHITE, n=10
+    )
+
+    # 4) Sculpted nape under-curl roll for rich 3/4 & side silhouette
+    nape_pts = [
+        xf((-0.072 * s, 0.124 * s, -0.038 * s)),
+        xf((-0.044 * s, 0.114 * s, -0.084 * s)),
+        xf(( 0.000 * s, 0.110 * s, -0.098 * s)),
+        xf(( 0.044 * s, 0.114 * s, -0.084 * s)),
+        xf(( 0.072 * s, 0.124 * s, -0.038 * s)),
+    ]
+    head_mesh.add_tube(nape_pts, [0.016 * s, 0.024 * s, 0.026 * s, 0.024 * s, 0.016 * s], WHITE, n=8)
 
 
 def _add_bowler_hat(head_mesh, xf, scale=1.0):
     """
-    Iconic CANARY-YELLOW (#F5D316) bowler hat with curled upturned brim, dark slate hatband,
-    and crisp faceted dome crown (matching concept_courtroom_v2_final!).
+    Iconic CANARY-YELLOW (#F5D316) 1940s bowler hat with curled upturned brim,
+    crisp slate hatband & side bow tab, and domed faceted crown (concept_courtroom_v2_final!).
     """
     s = scale
-    # Sculpted curved upturned bowler brim (12-sided faceted ring loft)
     brim_y = 0.236 * s
+    n_hat = 20
+
+    # Upturned curled bowler brim (8-station closed torus-profile loft)
     brim_profiles = [
-        # (rx, rz, y_offset) -> inner band -> flat mid-brim -> curled outer lip -> underside return
-        (0.078, 0.096, 0.000),
-        (0.118, 0.136, -0.004),
-        (0.142, 0.160,  0.010),  # crisp curled brim lip!
-        (0.144, 0.162,  0.020),
-        (0.122, 0.140,  0.006),
+        (0.077, 0.095,  0.000),
+        (0.106, 0.124, -0.004),
+        (0.130, 0.148,  0.002),
+        (0.146, 0.164,  0.013),
+        (0.149, 0.167,  0.022),  # crisp curled outer lip
+        (0.140, 0.158,  0.024),
+        (0.124, 0.142,  0.011),
         (0.082, 0.100,  0.008),
     ]
     brim_rings = []
     for rx, rz, dy in brim_profiles:
         ring = []
-        for k in range(12):
-            ang = 2.0 * math.pi * k / 12
+        for k in range(n_hat):
+            ang = 2.0 * math.pi * k / n_hat
             ca, sa = math.cos(ang), math.sin(ang)
-            # Subtle classic bowler curl: higher on left/right sides!
-            side_curl = (ca * ca) * 0.012 * s if rx > 0.11 else 0.0
+            side_curl = (ca * ca) * 0.014 * s if rx > 0.105 else 0.0
             ring.append(xf((ca * rx * s, brim_y + dy * s + side_curl, -0.002 * s + sa * rz * s)))
         brim_rings.append(ring)
     head_mesh.add_loft(brim_rings, "Accent_Canary", cap_start=False, cap_end=False)
 
-    # Dark slate ribbon hatband around base of crown
-    band_r0 = [xf(p) for p in anatomical_ring(0.0, 0.242 * s, -0.002 * s, 0.084 * s, 0.103 * s, n=12)]
-    band_r1 = [xf(p) for p in anatomical_ring(0.0, 0.264 * s, -0.002 * s, 0.083 * s, 0.102 * s, n=12)]
+    # Crisp dark slate grosgrain hatband + subtle left side ribbon bow
+    band_r0 = [xf(p) for p in anatomical_ring(0.0, 0.242 * s, -0.002 * s, 0.084 * s, 0.103 * s, n=n_hat)]
+    band_r1 = [xf(p) for p in anatomical_ring(0.0, 0.266 * s, -0.002 * s, 0.083 * s, 0.102 * s, n=n_hat)]
     head_mesh.add_loft([band_r0, band_r1], SLATE, cap_start=True, cap_end=True)
+    head_mesh.add_beveled_box(xf((-0.086 * s, 0.254 * s, 0.004 * s)), (0.012 * s, 0.024 * s, 0.042 * s), SLATE, bevel=0.22)
 
-    # Sculpted faceted bowler dome crown (Accent_Canary)
+    # Domed faceted bowler crown (Accent_Canary)
     crown_slices = [
-        (0.260, 0.081, 0.100),
-        (0.296, 0.080, 0.098),
-        (0.328, 0.072, 0.088),
-        (0.352, 0.054, 0.066),
-        (0.366, 0.028, 0.036),
+        (0.262, 0.081, 0.100),
+        (0.286, 0.081, 0.100),
+        (0.312, 0.077, 0.095),
+        (0.334, 0.067, 0.083),
+        (0.352, 0.052, 0.064),
+        (0.365, 0.032, 0.040),
+        (0.372, 0.014, 0.018),
     ]
     crown_rings = [
-        [xf(p) for p in anatomical_ring(0.0, y * s, -0.002 * s, rx * s, rz * s, n=12)]
+        [xf(p) for p in anatomical_ring(0.0, y * s, -0.002 * s, rx * s, rz * s, n=n_hat)]
         for (y, rx, rz) in crown_slices
     ]
     head_mesh.add_loft(crown_rings, "Accent_Canary", cap_start=True, cap_end=True)
 
 
 def _add_judge_cap(head_mesh, xf, scale=1.0):
-    """Dignified French magistrate sculpted faceted toque cap (Mat_ActorCoolSlate)."""
+    """Dignified French magistrate pleated toque cap (Mat_ActorCoolSlate + crisp band)."""
     s = scale
     slices = [
-        (0.236, 0.078, 0.098),
-        (0.272, 0.086, 0.104),
-        (0.314, 0.088, 0.104),
-        (0.328, 0.076, 0.090),
+        (0.236, 0.078, 0.098, 0.000),
+        (0.256, 0.083, 0.102, 0.000),
+        (0.284, 0.090, 0.108, 0.004),
+        (0.314, 0.092, 0.109, 0.005),
+        (0.330, 0.082, 0.098, 0.003),
+        (0.338, 0.062, 0.074, 0.000),
     ]
     rings = [
-        [xf(p) for p in anatomical_ring(0.0, y * s, -0.004 * s, rx * s, rz * s, n=10)]
-        for (y, rx, rz) in slices
+        [xf(p) for p in anatomical_ring(0.0, y * s, -0.004 * s, rx * s, rz * s, n=18, pleat_amp=pa * s, pleat_freq=9)]
+        for (y, rx, rz, pa) in slices
     ]
     head_mesh.add_loft(rings, SLATE, cap_start=True, cap_end=True)
 
 
-def _add_flared_skirt(body, waist_y, hem_y, waist_rx, waist_rz, hem_rx, hem_rz,
-                      mat=WHITE, pleats=0.0, band_mats=None, n=12, z_off=0.0):
-    """Continuous multi-slice flared A-line skirt or full-length robe lower shell."""
-    steps = len(band_mats) if band_mats is not None else 5
-    rings = []
-    for i in range(steps + 1):
-        t = i / steps
-        y = waist_y + (hem_y - waist_y) * t
-        # Graceful subtle A-line flare curve
-        flare = t ** 0.92
-        rx = waist_rx + (hem_rx - waist_rx) * flare
-        rz = waist_rz + (hem_rz - waist_rz) * flare
-        p_amp = pleats * (0.25 + 0.75 * t)
-        rings.append(anatomical_ring(0.0, y, z_off, rx, rz, n=n, back_flat=0.06, pleat_amp=p_amp))
-    body.add_loft(rings, mat, cap_start=True, cap_end=True, ring_mats=band_mats)
-
-
 def _add_necktie(body, neck_pos, chest_front, waist_y, mat, width=0.056):
-    """Crisp sculpted faceted necktie with knot & tapered diamond blade."""
-    ny = neck_pos.y - 0.015
+    """High-precision 3D sculpted Windsor-knot necktie with dimple & diamond blade."""
+    ny = neck_pos.y - 0.012
     cz = chest_front.z + 0.012
-    # Sculpted triangular tie knot
-    body.add_faceted_box((0.0, ny - 0.018, cz + 0.004), (0.044, 0.042, 0.026), mat, taper_top=1.25)
-    # Tapered tie blade descending smoothly over sternum to waist
-    pts = [
-        (0.0, ny - 0.036, cz + 0.008),
-        (0.0, ny - 0.130, cz + 0.014),
-        (0.0, ny - 0.260, cz + 0.006),
-        (0.0, waist_y + 0.065, cz - 0.004),
-        (0.0, waist_y + 0.020, cz - 0.006),
+
+    # 3D sculpted triangular Windsor knot
+    knot_rings = [
+        [(-0.015, ny - 0.046, cz - 0.004), ( 0.015, ny - 0.046, cz - 0.004),
+         ( 0.016, ny - 0.046, cz + 0.016), (-0.016, ny - 0.046, cz + 0.016)],
+        [(-0.023, ny - 0.024, cz - 0.004), ( 0.023, ny - 0.024, cz - 0.004),
+         ( 0.024, ny - 0.024, cz + 0.022), (-0.024, ny - 0.024, cz + 0.022)],
+        [(-0.026, ny - 0.004, cz - 0.006), ( 0.026, ny - 0.004, cz - 0.006),
+         ( 0.025, ny - 0.004, cz + 0.018), (-0.025, ny - 0.004, cz + 0.018)],
     ]
-    widths = [0.032, width * 0.85, width, width * 0.92, 0.010]
-    body.add_ribbon(pts, widths, 0.012, mat, up_hint=(0, 0, 1))
+    body.add_loft(knot_rings, mat, cap_start=True, cap_end=True)
+
+    # Tapered beveled tie blade curving cleanly down chest to waistband!
+    pts = [
+        (0.0, ny - 0.042, cz + 0.008),
+        (0.0, ny - 0.110, cz + 0.015),
+        (0.0, ny - 0.200, cz + 0.012),
+        (0.0, ny - 0.300, cz + 0.003),
+        (0.0, waist_y + 0.058, cz - 0.007),
+        (0.0, waist_y + 0.016, cz - 0.009),
+    ]
+    widths = [0.028, width * 0.78, width * 0.94, width * 1.02, width * 0.88, 0.008]
+    body.add_cloth_strip(pts, (0.0, 0.0, 1.0), widths, 0.011, mat, bevel=0.22)
+
+
+def _add_waist_belt(body, wy, rx, rz, mat=SLATE, buckle_mat=WHITE, z_off=0.0, height=0.036):
+    """Crisp sculpted waist belt with beveled front buckle & keeper loop."""
+    b_rings = [
+        anatomical_ring(0.0, wy - height * 0.50, z_off, rx, rz, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy - height * 0.35, z_off, rx + 0.004, rz + 0.004, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy + height * 0.35, z_off, rx + 0.004, rz + 0.004, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy + height * 0.50, z_off, rx, rz, n=18, back_flat=0.08),
+    ]
+    body.add_loft(b_rings, mat, cap_start=True, cap_end=True)
+    # Sculpted rectangular belt buckle frame + pin bar
+    bz = z_off + rz + 0.006
+    body.add_beveled_box((0.0, wy, bz), (0.046, height * 1.12, 0.014), buckle_mat, bevel=0.20)
+    body.add_beveled_box((-0.038, wy, bz - 0.002), (0.012, height * 1.14, 0.014), mat, bevel=0.18)
 
 
 def _finalize_character(body_mesh, head_mesh, head_pivot, head_top_local,
                         rarm_mesh, rarm_pivot, rwrist_world, lwrist_world):
     """
-    Finalize top-level FBX objects with exact required hierarchy:
+    Finalize top-level FBX objects with exact mandatory Unity hierarchy:
       Body (0,0,0)
-      HeadGroup (at neck base) -> HeadAnchor (at crown of head)
+      HeadGroup (at neck base) -> HeadAnchor (at crown of head/hat)
       RightArmGroup (at right shoulder) -> RightWristAnchor (at right wrist)
       LeftWristAnchor (at left wrist)
     """
@@ -281,7 +344,7 @@ def _finalize_character(body_mesh, head_mesh, head_pivot, head_top_local,
 
 
 # ==============================================================================
-# 1 & 2. NURSE (Standing & Seated)
+# 1 & 2. NURSE (Standing & Seated — Starched Cap, True-Red Bandage, Pleated Dress)
 # ==============================================================================
 
 def build_nurse(seated=False):
@@ -289,60 +352,63 @@ def build_nurse(seated=False):
     shoulder_y = pelvis_y + 0.53
     body = SculptMesh("Body")
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="female", mat=WHITE,
-                          waist_scale=0.92, hip_scale=1.04)
+                          waist_scale=0.90, hip_scale=0.88 if not seated else 1.02)
 
-    # Tailored Nurse V-neck lapel collar + cinched uniform belt
+    # Crisp open V-neck notched lapel collar (bare cool-white skin at throat, matching concept_characters_v2!)
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="v_nurse", mat=WHITE, mat_inner=SLATE)
-    # Subtle waist seam belt
+
+    # Tailored uniform cinched waist belt with subtle white buckle
     wy = lm["waist_pos"].y
-    belt0 = anatomical_ring(0.0, wy - 0.018, 0.0, 0.108, 0.088, n=10)
-    belt1 = anatomical_ring(0.0, wy + 0.018, 0.0, 0.110, 0.089, n=10)
-    body.add_loft([belt0, belt1], WHITE, cap_start=True, cap_end=True)
+    _add_waist_belt(body, wy, 0.104, 0.084, mat=WHITE, buckle_mat=WHITE, height=0.034)
 
     if seated:
         build_seated_legs(body, pelvis_y=0.46, hip_x=0.090, gender="female",
-                          mat_leg=WHITE, mat_shoe=SLATE, skirt_mat=WHITE, knee_z=0.41)
+                          mat_leg=WHITE, mat_shoe=SLATE, skirt_mat=WHITE,
+                          knee_z=0.41, shoe_style="pump")
     else:
-        # Tailored flared knee-length A-line nurse skirt (concept_characters_v2 leftmost!)
-        _add_flared_skirt(body, wy - 0.01, 0.48, 0.108, 0.088, 0.215, 0.165,
-                          mat=WHITE, pleats=0.008, n=10)
+        # Gracefully flared knee-length A-line nurse skirt with 10 crisp sculpted drape pleats!
+        build_pleated_skirt_or_robe(
+            body, wy - 0.01, 0.48, 0.105, 0.086, 0.222, 0.168,
+            mat=WHITE, mat_lining=SLATE, pleat_amp=0.011, pleat_freq=10, n=24, steps=8
+        )
         build_standing_legs(body, hip_y=0.90, hip_x=0.088, gender="female",
-                            mat_leg=WHITE, mat_shoe=SLATE, start_y_override=0.52)
+                            mat_leg=WHITE, mat_shoe=SLATE, shoe_style="pump",
+                            start_y_override=0.52)
 
-    # Left arm (part of Body) & Right arm (RightArmGroup pivoted at right shoulder)
-    sh_l = lm["shoulder_l"]
-    sh_r = lm["shoulder_r"]
+    sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     if seated:
-        el_l = sh_l + Vector((-0.055, -0.24, 0.04))
-        wr_l = Vector((-0.095, 0.63, 0.27))
-        el_r = sh_r + Vector(( 0.055, -0.24, 0.04))
-        wr_r = Vector(( 0.095, 0.63, 0.27))
+        el_l = sh_l + Vector((-0.055, -0.24, 0.045))
+        wr_l = Vector((-0.092, 0.625, 0.275))
+        el_r = sh_r + Vector(( 0.055, -0.24, 0.045))
+        wr_r = Vector(( 0.092, 0.625, 0.275))
         hpose = "lap"
     else:
-        el_l = sh_l + Vector((-0.045, -0.27, -0.015))
-        wr_l = sh_l + Vector((-0.072, -0.52,  0.032))
-        el_r = sh_r + Vector(( 0.045, -0.27, -0.015))
-        wr_r = sh_r + Vector(( 0.072, -0.52,  0.032))
+        el_l = sh_l + Vector((-0.044, -0.27, -0.012))
+        wr_l = sh_l + Vector((-0.070, -0.52,  0.032))
+        el_r = sh_r + Vector(( 0.044, -0.27, -0.012))
+        wr_r = sh_r + Vector(( 0.070, -0.52,  0.032))
         hpose = "relaxed"
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="female",
-                    sleeve_style="short_cuff", mat_skin=WHITE, mat_sleeve=WHITE, hand_pose=hpose)
+                    sleeve_style="short_cuff", mat_skin=WHITE, mat_sleeve=WHITE,
+                    mat_lining=SLATE, hand_pose=hpose)
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="female",
-                    sleeve_style="short_cuff", mat_skin=WHITE, mat_sleeve=WHITE, hand_pose=hpose)
+                    sleeve_style="short_cuff", mat_skin=WHITE, mat_sleeve=WHITE,
+                    mat_lining=SLATE, hand_pose=hpose)
 
     head = SculptMesh("HeadGroup")
     head_top, xf = build_chiseled_head(head, scale=0.98, gender="female", mat=WHITE)
     _add_nurse_cap_and_bandage(head, xf, scale=0.98)
-    head_top = xf((0.0, 0.352, -0.022))
+    head_top = xf((0.0, 0.360, -0.024))
 
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 3 & 4. MARIE (Standing & Seated)
+# 3 & 4. MARIE (Standing & Seated — 1940s Wavy Bob + Orange/Crimson Striped Sundress)
 # ==============================================================================
 
 def build_marie(seated=False):
@@ -350,54 +416,70 @@ def build_marie(seated=False):
     shoulder_y = pelvis_y + 0.52
     body = SculptMesh("Body")
 
-    # Marie's iconic Orange & Crimson horizontal striped sleeveless A-line sundress!
-    # Torso core gets alternating horizontal dress bands from hip to upper chest, with bare cool-white collarbones/neck!
+    # 12 bands between 13 torso rings:
+    # Lower/mid bodice gets crisp Orange/Crimson alternating stripes; upper chest/collarbones stay bare cool-white!
     O = "Accent_MarieOrange"
     C = "Accent_MarieCrimson"
-    torso_bands = [O, C, O, C, O, WHITE, WHITE]  # 7 bands between 8 rings in build_torso_core!
+    torso_bands = [O, C, O, C, O, C, O, O, WHITE, WHITE, WHITE, WHITE]
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="female", mat=WHITE,
-                          waist_scale=0.88, hip_scale=1.02, band_mats=torso_bands)
+                          waist_scale=0.86, hip_scale=0.84 if not seated else 1.00, band_mats=torso_bands)
 
-    # Sleeveless V-neck shoulder straps flowing smoothly from bodice up over collarbones!
+    # Sleek fitted V-neck sundress straps hugging collarbone & bust cleanly (matching concept_characters_v2!)
     ny = lm["neck_pos"].y
     cz = lm["chest_front"].z
+    sh_y = lm["shoulder_y"]
     for side in (-1.0, 1.0):
         strap_pts = [
-            (side * 0.078, ny - 0.145, cz + 0.002),
-            (side * 0.098, ny - 0.068, cz - 0.020),
-            (side * 0.106, ny - 0.022, -0.002),
-            (side * 0.095, ny - 0.072, -0.074),
-            (side * 0.078, ny - 0.145, -0.086),
+            (side * 0.016, sh_y - 0.140, cz + 0.008),  # V-neck bottom meeting bodice front
+            (side * 0.062, sh_y - 0.095, cz + 0.006),  # bust slope
+            (side * 0.092, sh_y - 0.036, cz - 0.026),  # front collarbone
+            (side * 0.104, sh_y + 0.008,  0.000),      # shoulder apex
+            (side * 0.094, sh_y - 0.042, -0.066),      # upper back strap
+            (side * 0.068, sh_y - 0.115, -0.086),      # mid back bodice
         ]
-        body.add_ribbon(strap_pts, [0.044, 0.036, 0.030, 0.034, 0.042], 0.012, O, up_hint=(0, 1, 0))
-    # Crisp bare V-neck neckline reveal at upper chest (cool grey-white skin)
-    body.add_faceted_box((0.0, ny - 0.095, cz - 0.004), (0.064, 0.100, 0.020), WHITE, taper_top=1.55)
+        strap_nrms = [
+            (side * 0.12,  0.15,  0.98),
+            (side * 0.20,  0.25,  0.95),
+            (side * 0.25,  0.55,  0.80),
+            (side * 0.18,  0.98,  0.00),
+            (side * 0.20,  0.40, -0.89),
+            (side * 0.15,  0.10, -0.98),
+        ]
+        body.add_cloth_strip(
+            strap_pts, strap_nrms,
+            [0.036, 0.040, 0.030, 0.024, 0.028, 0.038],
+            0.009, O, bevel=0.22
+        )
 
     if seated:
         build_seated_legs(body, pelvis_y=0.46, hip_x=0.088, gender="female",
                           mat_leg=WHITE, mat_shoe=SLATE,
-                          skirt_stripes=[C, O, C, O, C], knee_z=0.41)
+                          skirt_stripes=[C, O, C, O, C, O, C, O],
+                          knee_z=0.41, shoe_style="flat")
     else:
-        # Seamless continuous flared A-line sundress skirt with 6 crisp alternating orange/crimson bands!
+        # Flared pleated A-line sundress skirt with 7 crisp alternating stripes matching concept_characters_v2!
         wy = lm["waist_pos"].y
-        _add_flared_skirt(body, wy + 0.01, 0.50, 0.102, 0.084, 0.232, 0.168,
-                          mat=O, pleats=0.005, band_mats=[C, O, C, O, C, O], n=12)
+        build_pleated_skirt_or_robe(
+            body, wy + 0.008, 0.49, 0.098, 0.084, 0.236, 0.172,
+            mat=O, mat_lining=SLATE, pleat_amp=0.008, pleat_freq=10, n=24,
+            band_mats=[C, O, C, O, C, O, C]
+        )
         build_standing_legs(body, hip_y=0.89, hip_x=0.086, gender="female",
-                            mat_leg=WHITE, mat_shoe=SLATE, start_y_override=0.54)
+                            mat_leg=WHITE, mat_shoe=SLATE, shoe_style="flat",
+                            start_y_override=0.53)
 
-    # Graceful slender bare arms
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     if seated:
-        el_l = sh_l + Vector((-0.052, -0.23, 0.04))
-        wr_l = Vector((-0.095, 0.62, 0.27))
-        el_r = sh_r + Vector(( 0.052, -0.23, 0.04))
-        wr_r = Vector(( 0.095, 0.62, 0.27))
+        el_l = sh_l + Vector((-0.052, -0.23, 0.045))
+        wr_l = Vector((-0.092, 0.620, 0.275))
+        el_r = sh_r + Vector(( 0.052, -0.23, 0.045))
+        wr_r = Vector(( 0.092, 0.620, 0.275))
         hpose = "lap"
     else:
-        el_l = sh_l + Vector((-0.048, -0.26, -0.012))
-        wr_l = sh_l + Vector((-0.076, -0.51,  0.036))
-        el_r = sh_r + Vector(( 0.048, -0.26, -0.012))
-        wr_r = sh_r + Vector(( 0.076, -0.51,  0.036))
+        el_l = sh_l + Vector((-0.046, -0.26, -0.010))
+        wr_l = sh_l + Vector((-0.074, -0.51,  0.034))
+        el_r = sh_r + Vector(( 0.046, -0.26, -0.010))
+        wr_r = sh_r + Vector(( 0.074, -0.51,  0.034))
         hpose = "relaxed"
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="female",
@@ -409,13 +491,13 @@ def build_marie(seated=False):
     head = SculptMesh("HeadGroup")
     head_top, xf = build_chiseled_head(head, scale=0.97, gender="female", mat=WHITE)
     _add_marie_wavy_bob(head, xf, scale=0.97)
-    head_top = xf((0.0, 0.308, -0.006))
+    head_top = xf((0.0, 0.314, -0.010))
 
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 5. RAYMOND (Standing — Cobalt Tie + Magenta Wrapped Left Hand)
+# 5. RAYMOND (Standing — Cobalt Tie, Rolled Shirt Sleeves, Magenta Wrapped Hand)
 # ==============================================================================
 
 def build_raymond():
@@ -423,40 +505,49 @@ def build_raymond():
     shoulder_y = 1.50
     body = SculptMesh("Body")
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", mat=WHITE,
-                          broad_scale=1.07, waist_scale=0.92, hip_scale=0.98)
+                          broad_scale=1.08, waist_scale=0.91, hip_scale=0.98)
 
-    # Crisp collared shirt + Cobalt blue necktie + tailored high-waist beltline + creased trousers
+    # Crisp collared dress shirt + center button placket + Cobalt Blue Windsor necktie!
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="shirt", mat=WHITE, mat_inner=SLATE)
     _add_necktie(body, lm["neck_pos"], lm["chest_front"], lm["waist_pos"].y,
-                 mat="Accent_RaymondCobalt", width=0.054)
+                 mat="Accent_RaymondCobalt", width=0.056)
 
-    # Tailored high-waisted trouser waistband blended smoothly into pelvis
+    # Subtle tailored shirt pocket on left chest
+    body.add_beveled_box((-0.095, lm["chest_front"].y - 0.035, lm["chest_front"].z - 0.006),
+                         (0.068, 0.078, 0.010), WHITE, rot_euler_deg=(0, -14, 0), bevel=0.16)
+
+    # High-waisted tailored pleated trouser waistband + crisp slate leather belt & buckle!
     wy = lm["waist_pos"].y
     wb_rings = [
-        anatomical_ring(0.0, pelvis_y - 0.01, 0.0, 0.172, 0.114, n=10, back_flat=0.08),
-        anatomical_ring(0.0, pelvis_y + 0.08, 0.0, 0.160, 0.108, n=10, back_flat=0.08),
-        anatomical_ring(0.0, wy + 0.01,       0.0, 0.136, 0.100, n=10, back_flat=0.08),
+        anatomical_ring(0.0, pelvis_y - 0.01, 0.0, 0.172, 0.115, n=16, back_flat=0.08, spine_dip=0.004),
+        anatomical_ring(0.0, pelvis_y + 0.06, 0.0, 0.162, 0.109, n=16, back_flat=0.08, spine_dip=0.004),
+        anatomical_ring(0.0, wy - 0.02,       0.0, 0.142, 0.102, n=16, back_flat=0.08, spine_dip=0.004),
+        anatomical_ring(0.0, wy + 0.02,       0.0, 0.132, 0.098, n=16, back_flat=0.08, spine_dip=0.004),
     ]
     body.add_loft(wb_rings, WHITE, cap_start=True, cap_end=True)
+    _add_waist_belt(body, wy + 0.005, 0.134, 0.099, mat=SLATE, buckle_mat=WHITE, height=0.036)
 
     build_standing_legs(body, hip_y=pelvis_y, hip_x=0.100, gender="male",
-                        mat_leg=WHITE, mat_shoe=SLATE, trousers=True, stance_x=0.018)
+                        mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
+                        stance_x=0.018, shoe_style="oxford")
 
-    # Rolled-up dress shirt sleeves! LEFT hand wrapped in vivid MAGENTA bandage!
+    # Rolled-up dress shirt sleeves + vivid MAGENTA multi-strip wrap on LEFT hand!
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.055, -0.28, -0.012))
-    wr_l = sh_l + Vector((-0.068, -0.56,  0.036))
-    el_r = sh_r + Vector(( 0.055, -0.28, -0.012))
-    wr_r = sh_r + Vector(( 0.068, -0.56,  0.036))
+    el_l = sh_l + Vector((-0.056, -0.28, -0.012))
+    wr_l = sh_l + Vector((-0.068, -0.56,  0.038))
+    el_r = sh_r + Vector(( 0.056, -0.28, -0.012))
+    wr_r = sh_r + Vector(( 0.068, -0.56,  0.038))
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE,
-                    hand_pose="relaxed", hand_wrap_mat="Accent_RaymondMagenta")
+                    mat_lining=SLATE, hand_pose="relaxed",
+                    hand_wrap_mat="Accent_RaymondMagenta")
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
-                    sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE, hand_pose="relaxed")
+                    sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE,
+                    mat_lining=SLATE, hand_pose="relaxed")
 
     head = SculptMesh("HeadGroup")
     head_top, _ = build_chiseled_head(head, scale=1.02, gender="male", mat=WHITE)
@@ -464,50 +555,69 @@ def build_raymond():
 
 
 # ==============================================================================
-# 6. SALAMANO (Standing — Elderly Stooped Posture, Trench Overcoat, Leash Loop)
+# 6. OLD SALAMANO (Stooped Elderly Posture, TRUE Open-Front Overcoat, Leash Grip)
 # ==============================================================================
 
 def build_salamano():
     pelvis_y = 0.90
-    shoulder_y = 1.44
+    shoulder_y = 1.43
     body = SculptMesh("Body")
-    lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=14.0,
-                          mat=WHITE, broad_scale=0.98, waist_scale=1.06, hip_scale=1.04)
+    # Distinct weathered forward-stooped posture matching concept_characters_v2!
+    lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=17.0,
+                          mat=SLATE, broad_scale=0.96, waist_scale=1.04, hip_scale=1.02)
 
-    # Bold wide notched-lapel knee-length trench overcoat!
+    # TRUE open-front knee-length tailored overcoat shell revealing inner slate waistcoat & trousers!
+    build_pleated_skirt_or_robe(
+        body, shoulder_y - 0.14, 0.50,
+        0.194, 0.132, 0.242, 0.178,
+        mat=WHITE, mat_lining=SLATE,
+        pleat_amp=0.010, pleat_freq=8, n=22, steps=10,
+        z_top=lm["shoulder_z"] + 0.008, z_hem=0.012,
+        front_split=True, front_split_gap=0.072, hem_thickness=0.016
+    )
+
+    # Crisp wide notched overcoat lapels framing the open V front!
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
-                                     style="notched", width=0.16, depth_y=0.28,
-                                     mat=WHITE, mat_inner=SLATE)
-    # Sculpted trench coat flared lower body down to knees (y = 0.52m)
-    _add_flared_skirt(body, lm["waist_pos"].y + 0.06, 0.52, 0.168, 0.128, 0.228, 0.172,
-                      mat=WHITE, pleats=0.008, n=12, z_off=0.015)
-    # Crisp vertical front coat overlap split line
-    body.add_faceted_box((0.0, 0.78, 0.148), (0.022, 0.52, 0.018), SLATE)
+                                     style="notched", width=0.165, depth_y=0.31,
+                                     mat=WHITE, mat_inner=SLATE, chest_z_offset=0.008)
 
-    build_standing_legs(body, hip_y=0.88, hip_x=0.095, gender="male",
+    # Tailored overcoat side flap pockets & welt breast pocket!
+    for side in (-1.0, 1.0):
+        body.add_beveled_box(
+            (side * 0.142, 0.93, 0.118), (0.095, 0.032, 0.014), WHITE,
+            rot_euler_deg=(0, side * 32, -side * 6), bevel=0.18
+        )
+    body.add_beveled_box(
+        (-0.102, 1.24, lm["chest_front"].z + 0.006), (0.072, 0.022, 0.012), WHITE,
+        rot_euler_deg=(0, -20, 4), bevel=0.18
+    )
+
+    # Full trousers visible cleanly through the open front coat vent!
+    build_standing_legs(body, hip_y=0.89, hip_x=0.095, gender="male",
                         mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
-                        stance_x=0.015, start_y_override=0.56)
+                        stance_x=0.015, shoe_style="oxford")
 
-    # Left hand grips canary-yellow leash loop (dog stands beside Salamano's left side like concept_characters_v2!)
+    # Left hand grips CANARY-YELLOW leash handle loop at exact (-0.245, 0.87, 0.085)
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.038, -0.27, 0.025))
+    el_l = sh_l + Vector((-0.038, -0.26, 0.030))
     wr_l = Vector((-0.245, 0.87, 0.085))
-    el_r = sh_r + Vector(( 0.042, -0.27, 0.015))
-    wr_r = sh_r + Vector(( 0.056, -0.54, 0.055))
+    el_r = sh_r + Vector(( 0.042, -0.26, 0.020))
+    wr_r = sh_r + Vector(( 0.058, -0.53, 0.062))
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="grip")
 
-    # Sculpted canary-yellow leash handle loop held cleanly in Salamano's left hand!
+    # Sculpted canary-yellow leash handle loop held cleanly inside Salamano's left grip!
     loop_pts = [
-        wr_l + Vector((-0.010, -0.020, 0.015)),
-        wr_l + Vector((-0.025, -0.085, 0.032)),
-        wr_l + Vector((-0.008, -0.145, 0.020)),
-        wr_l + Vector(( 0.012, -0.090, -0.005)),
-        wr_l + Vector(( 0.002, -0.022, 0.005)),
+        wr_l + Vector((-0.008, -0.012,  0.016)),
+        wr_l + Vector((-0.026, -0.065,  0.034)),
+        wr_l + Vector((-0.024, -0.125,  0.028)),
+        wr_l + Vector(( 0.000, -0.150,  0.012)),
+        wr_l + Vector(( 0.014, -0.095, -0.006)),
+        wr_l + Vector(( 0.004, -0.020,  0.004)),
     ]
-    body.add_tube(loop_pts, [0.009] * len(loop_pts), "Accent_Canary", n=6)
+    body.add_tube(loop_pts, [0.0085] * len(loop_pts), "Accent_Canary", n=8)
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
@@ -515,153 +625,280 @@ def build_salamano():
                     mat_lining=SLATE, hand_pose="relaxed")
 
     head = SculptMesh("HeadGroup")
-    head_top, _ = build_chiseled_head(head, scale=1.00, gender="male", pitch_deg=15.0, mat=WHITE)
+    head_top, _ = build_chiseled_head(head, scale=1.00, gender="male", pitch_deg=18.0, mat=WHITE)
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 7. SALAMANO'S DOG (Lean Faceted Greyhound/Spaniel + Canary Collar & Curved Leash)
+# 7. SALAMANO'S DOG (Museum-Grade Lean Faceted Whippet/Greyhound, ~1,800-2,300 tris!)
 # ==============================================================================
+
+def _dog_ring(cx, cy, cz, rx, ry, n=16, spine_ridge=0.006, brisket_keel=0.008, tuck_flat=0.0):
+    """Anatomical sighthound cross-section ring in X-Y plane at longitudinal coordinate cz."""
+    pts = []
+    for k in range(n):
+        ang = 2.0 * math.pi * k / n
+        ca, sa = math.cos(ang), math.sin(ang)
+        lx = ca * rx
+        ly = sa * ry
+        # Crisp dorsal spine ridge along top (+Y)
+        if sa > 0.45:
+            ly += spine_ridge * ((sa - 0.45) / 0.55) ** 1.4
+            lx *= (1.0 - 0.14 * ((sa - 0.45) / 0.55))
+        # Narrow sculpted sighthound brisket keel along bottom (-Y)
+        if sa < -0.35:
+            f = ((-sa) - 0.35) / 0.65
+            ly -= brisket_keel * (f ** 1.3)
+            lx *= (1.0 - (0.28 + tuck_flat) * f)
+        pts.append((cx + lx, cy + ly, cz))
+    return pts
+
+
+def _build_dog_paw(mesh_builder, x, z, mat_paw=WHITE, mat_pads=SLATE, width=0.032):
+    """Sculpted 4-toed greyhound paw planted STRICTLY at y = 0.000m."""
+    # Main metacarpal/metatarsal paw block flush at y = 0.000m
+    slices = [
+        (z - 0.022, 0.000, 0.036, width * 0.50),
+        (z - 0.004, 0.000, 0.032, width * 0.56),
+        (z + 0.018, 0.000, 0.024, width * 0.54),
+        (z + 0.034, 0.002, 0.014, width * 0.36),
+    ]
+    rings = []
+    for lz, yb, yt, hw in slices:
+        ym = (yb + yt) * 0.52
+        rings.append([
+            (x - hw * 0.85, yb, lz),
+            (x + hw * 0.85, yb, lz),
+            (x + hw,        ym, lz),
+            (x + hw * 0.55, yt, lz),
+            (x - hw * 0.55, yt, lz),
+            (x - hw,        ym, lz),
+        ])
+    mesh_builder.add_loft(rings, mat_paw, cap_start=True, cap_end=True)
+    # 3 distinct arched faceted toe knuckles at front of paw!
+    for tx_off, tz_ext in ((-0.011, 0.036), (0.0, 0.042), (0.011, 0.036)):
+        mesh_builder.add_tube(
+            [(x + tx_off, 0.015, z + 0.014),
+             (x + tx_off, 0.013, z + tz_ext * 0.72),
+             (x + tx_off, 0.006, z + tz_ext)],
+            [0.0065, 0.0058, 0.0040], mat_pads, n=6
+        )
+
 
 def build_salamano_dog():
     """
-    Sculpted lean faceted greyhound/spaniel matching concept_characters_v2:
-      - Standing at (0,0,0) facing Unity +Z, paws planted cleanly at y = 0.000m.
-      - Canary-yellow collar + graceful sweeping leash rising toward (+0.22, 0.86, -0.06)
-        so placing dog at (-0.46, 0, 0.14) beside Salamano connects seamlessly to his left hand!
+    Museum-grade lean faceted Whippet/Greyhound faithfully matching concept_characters_v2!
+      - Paws planted strictly at y = 0.000m, facing Unity +Z
+      - Deep barrel ribcage -> razor-sharp tucked greyhound waist -> sweeping muscular hind thighs/hocks
+      - Arched neck, chiseled sighthound skull & snout, delicate folded rose ears
+      - Thick beveled Accent_Canary collar + D-ring + smooth 12-segment curved Accent_Canary leash
+        terminating at (+0.215, 0.87, -0.055) so placing dog at (-0.46, 0, 0.14) connects cleanly to Salamano's grip!
     """
     body = SculptMesh("Body")
 
-    # 1) Sculpted deep-chested greyhound torso -> tucked waist -> angled hindquarters
+    # 1) Sculpted Sighthound Torso (13 stations x 16 facets — deep chest, dramatic tucked loin, croup!)
     torso_slices = [
-        # (z, cy, rx, ry)
-        (-0.27, 0.41, 0.048, 0.056),  # rump
-        (-0.20, 0.43, 0.072, 0.082),  # pelvis/haunch
-        (-0.08, 0.42, 0.060, 0.068),  # lean tucked greyhound waist!
-        ( 0.06, 0.39, 0.082, 0.106),  # deep faceted ribcage
-        ( 0.19, 0.41, 0.084, 0.102),  # chest/shoulder blades
-        ( 0.26, 0.45, 0.058, 0.066),  # lower neck base
+        # (z, cy, rx, ry, spine, keel, tuck)
+        (-0.30, 0.435, 0.026, 0.032, 0.003, 0.000, 0.00),  # tail root croup
+        (-0.26, 0.455, 0.056, 0.062, 0.005, 0.002, 0.05),  # rump
+        (-0.20, 0.470, 0.074, 0.082, 0.007, 0.003, 0.10),  # muscular pelvis/haunch
+        (-0.14, 0.472, 0.064, 0.072, 0.007, 0.003, 0.22),  # tucked flank!
+        (-0.08, 0.468, 0.054, 0.062, 0.008, 0.004, 0.28),  # razor-lean greyhound waist!
+        (-0.02, 0.452, 0.064, 0.084, 0.008, 0.008, 0.16),  # rear ribcage arch
+        ( 0.05, 0.422, 0.080, 0.114, 0.008, 0.014, 0.08),  # deepest barrel ribcage!
+        ( 0.12, 0.418, 0.085, 0.118, 0.007, 0.015, 0.05),  # sternal chest peak!
+        ( 0.18, 0.432, 0.084, 0.106, 0.006, 0.012, 0.04),  # sculpted shoulder blades
+        ( 0.23, 0.452, 0.072, 0.088, 0.005, 0.008, 0.02),  # prosternum brisket point
+        ( 0.27, 0.472, 0.056, 0.066, 0.004, 0.004, 0.00),  # neck transition
+        ( 0.30, 0.490, 0.044, 0.052, 0.002, 0.000, 0.00),  # neck root
     ]
-    torso_rings = []
-    for z, cy, rx, ry in torso_slices:
-        ring = []
-        for k in range(8):
-            ang = 2.0 * math.pi * k / 8
-            ring.append((math.cos(ang) * rx, cy + math.sin(ang) * ry, z))
-        torso_rings.append(ring)
+    torso_rings = [
+        _dog_ring(0.0, cy, z, rx, ry, n=16, spine_ridge=sp, brisket_keel=kl, tuck_flat=tk)
+        for (z, cy, rx, ry, sp, kl, tk) in torso_slices
+    ]
     body.add_loft(torso_rings, WHITE, cap_start=True, cap_end=True)
 
-    # 2) Slender curved greyhound tail
+    # 2) Slender S-curved whip-like greyhound tail
     tail_pts = [
-        (0.0, 0.43, -0.26),
-        (0.0, 0.38, -0.35),
-        (0.0, 0.28, -0.41),
-        (0.0, 0.21, -0.44),
-        (0.0, 0.23, -0.48),
+        (0.0, 0.450, -0.28),
+        (0.0, 0.415, -0.34),
+        (0.0, 0.350, -0.39),
+        (0.0, 0.275, -0.43),
+        (0.0, 0.220, -0.46),
+        (0.0, 0.208, -0.50),
+        (0.0, 0.228, -0.53),
     ]
-    body.add_tube(tail_pts, [0.022, 0.017, 0.013, 0.010, 0.006], WHITE, n=6)
+    body.add_tube(tail_pts, [0.022, 0.018, 0.015, 0.012, 0.009, 0.007, 0.0045], WHITE, n=8)
 
-    # 3) Articulated slender legs (front left/right, hind left/right with real hock angles!)
+    # 3) Muscular sculpted shoulder blades, slender front legs & sweeping angled hind legs!
     for side in (-1.0, 1.0):
-        # Front leg (left in Body; right in RightArmGroup for hierarchy cleanliness)
+        # Front leg (left in Body; right in RightArmGroup for hierarchy contract)
         fl_pts = [
-            (side * 0.062, 0.42, 0.18),
-            (side * 0.066, 0.30, 0.17),
-            (side * 0.064, 0.16, 0.18),
-            (side * 0.064, 0.04, 0.19),
-            (side * 0.064, 0.012, 0.22),
+            (side * 0.058, 0.475, 0.165),  # scapula shoulder blade
+            (side * 0.066, 0.395, 0.190),  # shoulder joint
+            (side * 0.064, 0.315, 0.165),  # elbow angle
+            (side * 0.062, 0.220, 0.174),  # slender forearm
+            (side * 0.061, 0.120, 0.180),  # lower radius
+            (side * 0.061, 0.062, 0.186),  # carpal wrist
+            (side * 0.061, 0.024, 0.200),  # pastern
         ]
-        fl_rads = [0.032, 0.024, 0.019, 0.016, 0.014]
+        fl_rads = [
+            (0.028, 0.044), (0.028, 0.036), (0.023, 0.028),
+            (0.020, 0.023), (0.016, 0.018), (0.014, 0.016), (0.013, 0.015)
+        ]
         if side < 0:
-            body.add_tube(fl_pts, fl_rads, WHITE, n=6)
-            body.add_faceted_box((side * 0.064, 0.016, 0.215), (0.034, 0.032, 0.060), SLATE)
+            body.add_tube(fl_pts, fl_rads, WHITE, n=10)
+            _build_dog_paw(body, side * 0.061, 0.208, mat_paw=WHITE, mat_pads=SLATE)
 
-        # Hind leg (angled muscular thigh -> rear hock -> slender metatarsal -> planted paw at y=0!)
+        # Hind leg: broad muscular thigh -> stifle knee -> sweeping tibia -> crisp rear hock -> slender metatarsal -> paw!
         hl_pts = [
-            (side * 0.064, 0.43, -0.18),
-            (side * 0.068, 0.31, -0.14),
-            (side * 0.066, 0.17, -0.23),
-            (side * 0.064, 0.04, -0.20),
-            (side * 0.064, 0.012, -0.17),
+            (side * 0.056, 0.472, -0.195),  # hip / gluteal haunch
+            (side * 0.068, 0.388, -0.155),  # broad upper thigh
+            (side * 0.066, 0.310, -0.138),  # stifle (knee forward!)
+            (side * 0.064, 0.235, -0.195),  # angled muscular gaskin
+            (side * 0.063, 0.168, -0.242),  # sharp sighthound rear hock!
+            (side * 0.062, 0.095, -0.224),  # slender metatarsal
+            (side * 0.062, 0.024, -0.198),  # pastern into paw
         ]
-        body.add_tube(hl_pts, [0.042, 0.032, 0.021, 0.016, 0.014], WHITE, n=6)
-        body.add_faceted_box((side * 0.064, 0.016, -0.175), (0.034, 0.032, 0.058), SLATE)
+        hl_rads = [
+            (0.036, 0.056), (0.034, 0.054), (0.026, 0.038),
+            (0.022, 0.030), (0.017, 0.022), (0.014, 0.017), (0.013, 0.015)
+        ]
+        body.add_tube(hl_pts, hl_rads, WHITE, n=10)
+        _build_dog_paw(body, side * 0.062, -0.190, mat_paw=WHITE, mat_pads=SLATE)
 
     # Front right leg in RightArmGroup
-    rleg_pivot = Vector((0.062, 0.42, 0.18))
+    rleg_pivot = Vector((0.058, 0.475, 0.165))
     rarm = SculptMesh("RightArmGroup", pivot_unity=rleg_pivot)
     fr_pts = [
-        (0.062, 0.42, 0.18),
-        (0.066, 0.30, 0.17),
-        (0.064, 0.16, 0.18),
-        (0.064, 0.04, 0.19),
-        (0.064, 0.012, 0.22),
+        (0.058, 0.475, 0.165),
+        (0.066, 0.395, 0.190),
+        (0.064, 0.315, 0.165),
+        (0.062, 0.220, 0.174),
+        (0.061, 0.120, 0.180),
+        (0.061, 0.062, 0.186),
+        (0.061, 0.024, 0.200),
     ]
-    rarm.add_tube(fr_pts, [0.032, 0.024, 0.019, 0.016, 0.014], WHITE, n=6)
-    rarm.add_faceted_box((0.064, 0.016, 0.215), (0.034, 0.032, 0.060), SLATE)
+    fr_rads = [
+        (0.028, 0.044), (0.028, 0.036), (0.023, 0.028),
+        (0.020, 0.023), (0.016, 0.018), (0.014, 0.016), (0.013, 0.015)
+    ]
+    rarm.add_tube(fr_pts, fr_rads, WHITE, n=10)
+    _build_dog_paw(rarm, 0.061, 0.208, mat_paw=WHITE, mat_pads=SLATE)
 
-    # 4) Arched neck + CANARY-YELLOW collar + graceful sweeping leash up to Salamano's hand!
-    neck_pivot = Vector((0.0, 0.45, 0.24))
+    # 4) Arched Muscular Neck + Thick Beveled CANARY-YELLOW Collar + Brass D-Ring!
+    neck_pivot = Vector((0.0, 0.475, 0.265))
     head = SculptMesh("HeadGroup", pivot_unity=neck_pivot)
 
     neck_pts = [
-        (0.0, 0.44, 0.23),
-        (0.0, 0.53, 0.27),
-        (0.0, 0.61, 0.30),
+        (0.0, 0.465, 0.245),
+        (0.0, 0.515, 0.275),
+        (0.0, 0.568, 0.298),
+        (0.0, 0.618, 0.314),
+        (0.0, 0.652, 0.320),
     ]
-    head.add_tube(neck_pts, [(0.052, 0.058), (0.044, 0.048), (0.038, 0.042)], WHITE, n=8)
+    head.add_tube(
+        neck_pts,
+        [(0.052, 0.062), (0.047, 0.055), (0.042, 0.048), (0.038, 0.044), (0.036, 0.040)],
+        WHITE, n=14
+    )
 
-    # Vivid CANARY-YELLOW collar snugly wrapped around mid-neck!
-    collar_pts = [(0.0, 0.505, 0.258), (0.0, 0.545, 0.275)]
-    head.add_tube(collar_pts, [(0.054, 0.058), (0.052, 0.056)], "Accent_Canary", n=8)
-
-    # Sweeping curved canary leash arching gracefully upward from collar toward Salamano's hand!
-    leash_pts = [
-        (0.025, 0.53, 0.26),
-        (0.085, 0.50, 0.18),
-        (0.145, 0.56, 0.09),
-        (0.190, 0.69, 0.01),
-        (0.215, 0.86, -0.06),
+    # Thick beveled CANARY-YELLOW leather collar snugly hugging mid-neck!
+    collar_pts = [
+        (0.0, 0.525, 0.278),
+        (0.0, 0.542, 0.286),
+        (0.0, 0.566, 0.296),
+        (0.0, 0.580, 0.302),
     ]
-    body.add_tube(leash_pts, [0.0085] * len(leash_pts), "Accent_Canary", n=6)
+    head.add_tube(
+        collar_pts,
+        [(0.050, 0.056), (0.056, 0.062), (0.055, 0.060), (0.048, 0.054)],
+        "Accent_Canary", n=16
+    )
+    # Sculpted D-ring clasp on collar's upper-right edge connecting to leash!
+    head.add_beveled_box((0.036, 0.566, 0.284), (0.016, 0.022, 0.020), "Accent_SunGold", bevel=0.25)
 
-    # 5) Chiseled faceted greyhound head & tapered muzzle + folded triangular ears!
-    muzzle_slices = [
-        # (z, cy, rx, ry)
-        (0.24, 0.635, 0.044, 0.046),  # occiput
-        (0.30, 0.648, 0.052, 0.054),  # sculpted cranium
-        (0.35, 0.638, 0.044, 0.044),  # brow stop
-        (0.41, 0.618, 0.030, 0.032),  # mid muzzle
-        (0.47, 0.606, 0.020, 0.022),  # slender snout
-        (0.50, 0.602, 0.012, 0.014),  # nose tip
+    # Smooth 12-segment gracefully arching CANARY-YELLOW leash from collar D-ring -> Salamano's left hand!
+    # In dog space, Salamano's left hand grip (-0.245, 0.87, 0.085) is (+0.215, 0.87, -0.055)!
+    p_start = Vector((0.038, 0.565, 0.280))
+    p_c1 = Vector((0.095, 0.495, 0.165))
+    p_c2 = Vector((0.185, 0.615, 0.025))
+    p_end = Vector((0.215, 0.855, -0.055))
+    leash_pts = []
+    for i in range(13):
+        t = i / 12.0
+        mt = 1.0 - t
+        # Cubic Bezier graceful catenary hang up to Salamano's hand!
+        pt = (mt**3) * p_start + 3 * (mt**2) * t * p_c1 + 3 * mt * (t**2) * p_c2 + (t**3) * p_end
+        leash_pts.append(pt)
+    body.add_tube(leash_pts, [0.0082] * len(leash_pts), "Accent_Canary", n=8)
+
+    # 5) Chiseled Sighthound Skull, Sleek Snout Bridge, Jawline, Nose Tip & Folded Rose Ears!
+    # 11 stations x 14 facets
+    skull_slices = [
+        # (z, cy, rx, ry, brow_pinch, jaw_taper)
+        (0.250, 0.668, 0.028, 0.030, 0.05, 0.10),  # occiput peak
+        (0.278, 0.678, 0.046, 0.048, 0.08, 0.12),  # back cranium
+        (0.312, 0.680, 0.052, 0.053, 0.12, 0.15),  # broad cranial dome / cheeks
+        (0.346, 0.674, 0.048, 0.047, 0.18, 0.18),  # planar orbital / brow stop
+        (0.376, 0.660, 0.039, 0.038, 0.22, 0.22),  # upper snout bridge
+        (0.412, 0.646, 0.030, 0.030, 0.20, 0.24),  # mid sleek muzzle
+        (0.452, 0.635, 0.023, 0.024, 0.18, 0.24),  # tapered fore-snout
+        (0.486, 0.628, 0.018, 0.019, 0.14, 0.20),  # nostril plane
+        (0.506, 0.626, 0.012, 0.013, 0.10, 0.15),  # nose tip
     ]
-    m_rings = []
-    for z, cy, rx, ry in muzzle_slices:
+    skull_rings = []
+    n_sk = 14
+    for z, cy, rx, ry, bp, jt in skull_slices:
         ring = []
-        for k in range(8):
-            ang = 2.0 * math.pi * k / 8
-            ring.append((math.cos(ang) * rx, cy + math.sin(ang) * ry, z))
-        m_rings.append(ring)
-    head.add_loft(m_rings, WHITE, cap_start=True, cap_end=True)
+        for k in range(n_sk):
+            ang = 2.0 * math.pi * k / n_sk
+            ca, sa = math.cos(ang), math.sin(ang)
+            lx = ca * rx
+            ly = sa * ry
+            if sa > 0.2:
+                lx *= (1.0 - bp * sa)
+            if sa < -0.2:
+                lx *= (1.0 - jt * (-sa))
+            ring.append((lx, cy + ly, z))
+        skull_rings.append(ring)
+    head.add_loft(skull_rings, WHITE, cap_start=True, cap_end=True)
 
-    # Folded angular ears (slate inner shadow + cool-white outer fold)
+    # Crisp dark slate sculpted nose tip
+    head.add_beveled_box((0.0, 0.629, 0.506), (0.022, 0.018, 0.014), SLATE, bevel=0.28)
+
+    # Sculpted delicate folded greyhound rose ears (swept gracefully back along occiput!)
     for side in (-1.0, 1.0):
         ear_pts = [
-            (side * 0.042, 0.672, 0.285),
-            (side * 0.068, 0.658, 0.258),
-            (side * 0.072, 0.604, 0.242),
+            (side * 0.042, 0.706, 0.302),
+            (side * 0.062, 0.708, 0.282),
+            (side * 0.072, 0.684, 0.258),
+            (side * 0.066, 0.648, 0.240),
+            (side * 0.056, 0.624, 0.232),
         ]
-        head.add_ribbon(ear_pts, [0.030, 0.034, 0.014], 0.012, SLATE, up_hint=(0, 0, 1))
+        ear_nrms = [
+            (side * 0.75, 0.55, 0.35),
+            (side * 0.85, 0.42, 0.30),
+            (side * 0.92, 0.15, 0.35),
+            (side * 0.90, -0.10, 0.42),
+            (side * 0.85, -0.20, 0.48),
+        ]
+        head.add_cloth_strip(
+            ear_pts, ear_nrms, [0.026, 0.036, 0.034, 0.024, 0.012],
+            0.010, WHITE, bevel=0.22
+        )
+        # Subtle dark inner ear shadow recess
+        head.add_beveled_box((side * 0.054, 0.678, 0.268), (0.010, 0.032, 0.024), SLATE, bevel=0.2)
 
-    head_top_local = Vector((0.0, 0.70, 0.30)) - neck_pivot
+    head_top_local = Vector((0.0, 0.735, 0.312)) - neck_pivot
     return _finalize_character(
         body, head, neck_pivot, head_top_local,
-        rarm, rleg_pivot, Vector((0.064, 0.04, 0.19)), Vector((-0.064, 0.04, 0.19))
+        rarm, rleg_pivot, Vector((0.061, 0.062, 0.186)), Vector((-0.061, 0.062, 0.186))
     )
 
 
 # ==============================================================================
-# 8. PROSECUTOR (Tall 1.88m Draped Judicial Robe + Scarlet Sash + Accusing Arm)
+# 8. PROSECUTOR (Tall 1.88m Deeply Pleated Judicial Robe, Scarlet Sash, Accusing Hand)
 # ==============================================================================
 
 def build_prosecutor():
@@ -671,69 +908,94 @@ def build_prosecutor():
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", mat=WHITE,
                           broad_scale=1.12, waist_scale=1.10, hip_scale=1.12)
 
-    # Imposing full-length sculpted pleated judicial robe flowing down to ankles (y=0.12m)!
-    _add_flared_skirt(body, shoulder_y - 0.12, 0.12, 0.215, 0.140, 0.315, 0.230,
-                      mat=WHITE, pleats=0.018, n=14)
+    # Imposing deeply pleated floor-length French Advocate-General judicial robe!
+    # 32 radial facets = 16 crisp vertical box-pleats cascading smoothly from yoke to ankles (matching concept_characters_v2!)
+    build_pleated_skirt_or_robe(
+        body, shoulder_y - 0.10, 0.11,
+        0.214, 0.140, 0.324, 0.234,
+        mat=WHITE, mat_lining=SLATE,
+        pleat_amp=0.019, pleat_freq=16, n=32, steps=12,
+        front_split=False
+    )
+    # Crisp vertical center-front judicial robe seam ridge down the front panel
+    seam_pts = [
+        (0.0, shoulder_y - 0.30, 0.168),
+        (0.0, 0.90, 0.205),
+        (0.0, 0.50, 0.232),
+        (0.0, 0.12, 0.246),
+    ]
+    body.add_cloth_strip(seam_pts, (0.0, 0.0, 1.0), 0.022, 0.010, WHITE, bevel=0.22)
 
-    # Structured high collar + layered white French judicial jabot bib!
+    # Crisp twin-tabbed pleated white French judicial rabat/jabot at throat!
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="jabot", mat=WHITE, mat_inner=SLATE)
 
-    # DEEP BLOOD-SCARLET (#9E0B0F) wide diagonal judicial sash draped smoothly over right shoulder
-    # diagonally across chest down to left hip & wrapping cleanly around the back!
+    # Thick 3D sculpted diagonal BLOOD-SCARLET (#9E0B0F) judicial sash!
+    # Hugs cleanly OUTSIDE the pleated robe over right shoulder -> across chest -> left hip -> around back!
     sh_y = lm["shoulder_y"]
-    wy = lm["waist_pos"].y - 0.08
-    sash_front = [
-        ( 0.145, sh_y + 0.032,  0.030),  # over right shoulder
-        ( 0.125, sh_y - 0.035,  0.142),  # upper right chest
-        ( 0.035, sh_y - 0.180,  0.168),  # center chest diagonal
-        (-0.075, sh_y - 0.340,  0.172),  # lower left ribs
-        (-0.185, wy + 0.010,    0.148),  # left waist hip
-        (-0.228, wy - 0.040,    0.025),  # left side wrap
-        (-0.175, wy - 0.040,   -0.142),  # back left hip
-        ( 0.010, sh_y - 0.230, -0.158),  # diagonal across back
-        ( 0.135, sh_y - 0.040, -0.120),  # back right shoulder
-        ( 0.145, sh_y + 0.032,  0.030),  # close over shoulder
+    wy = lm["waist_pos"].y - 0.10
+    sash_pts = [
+        ( 0.148, sh_y + 0.036,  0.022),  # over right shoulder crest
+        ( 0.142, sh_y - 0.025,  0.140),  # upper right chest
+        ( 0.088, sh_y - 0.115,  0.168),  # right-center chest
+        ( 0.012, sh_y - 0.215,  0.178),  # mid sternum diagonal
+        (-0.082, sh_y - 0.335,  0.184),  # lower left ribcage
+        (-0.176, wy + 0.025,    0.168),  # front left waist
+        (-0.246, wy - 0.030,    0.072),  # outer left hip wrap
+        (-0.248, wy - 0.048,   -0.062),  # rear left hip
+        (-0.162, wy - 0.030,   -0.166),  # lower back left
+        (-0.022, sh_y - 0.250, -0.174),  # mid back diagonal
+        ( 0.095, sh_y - 0.100, -0.154),  # upper back right
+        ( 0.144, sh_y + 0.008, -0.078),  # back right shoulder
+        ( 0.148, sh_y + 0.036,  0.022),  # closed loop at shoulder
     ]
-    body.add_ribbon(sash_front, 0.115, 0.022, "Accent_ProsecutorScarlet", up_hint=(0, 0, 1))
+    sash_nrms = [
+        ( 0.15,  0.96,  0.22),
+        ( 0.32,  0.22,  0.92),
+        ( 0.20,  0.10,  0.97),
+        ( 0.04,  0.05,  0.99),
+        (-0.22,  0.02,  0.97),
+        (-0.55,  0.00,  0.84),
+        (-0.92,  0.00,  0.38),
+        (-0.94,  0.00, -0.34),
+        (-0.55,  0.00, -0.84),
+        (-0.05,  0.05, -0.99),
+        ( 0.30,  0.15, -0.94),
+        ( 0.35,  0.65, -0.68),
+        ( 0.15,  0.96,  0.22),
+    ]
+    body.add_cloth_strip(sash_pts, sash_nrms, 0.118, 0.020, "Accent_ProsecutorScarlet", bevel=0.22)
 
-    # Ankles & dress shoes peeking cleanly under robe hem
-    build_standing_legs(body, hip_y=0.96, hip_x=0.105, gender="male",
+    # Dark tailored trousers & welted dress oxfords peeking cleanly at front vent & hem!
+    build_standing_legs(body, hip_y=0.96, hip_x=0.104, gender="male",
                         mat_leg=SLATE, mat_shoe=SLATE, trousers=True,
-                        stance_x=0.025, start_y_override=0.18)
+                        stance_x=0.024, shoe_style="oxford", start_y_override=0.35)
 
-    # Left arm: imposing draped bell sleeve angled slightly forward/down (resting near podium)
+    # Left arm: poised wide pleated judicial bell sleeve resting slightly forward/down
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.070, -0.26, 0.05))
-    wr_l = sh_l + Vector((-0.110, -0.50, 0.19))
+    el_l = sh_l + Vector((-0.075, -0.26, 0.045))
+    wr_l = sh_l + Vector((-0.118, -0.50, 0.175))
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="bell_robe", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="relaxed")
 
-    # Right arm (RightArmGroup): DRAMATIC RAISED ACCUSING POINTING ARM (concept_courtroom_v2_final!)
-    # Sculpted extended straight forward (+Z) with accusing index finger + draped bell sleeve!
+    # RightArmGroup: DRAMATIC ACCUSATORY POINTING ARM!
+    # Extended forward & slightly outward (+X) at shoulder-chest height so it NEVER hides his face/jabot
+    # in front views AND delivers an unmistakable accusing point in the courtroom!
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
-    el_r = sh_r + Vector(( 0.045, -0.02, 0.28))
-    wr_r = sh_r + Vector((-0.020,  0.03, 0.56))
+    el_r = sh_r + Vector(( 0.088, -0.085, 0.255))
+    wr_r = sh_r + Vector(( 0.042, -0.025, 0.545))
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
                     sleeve_style="bell_robe", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="pointing")
 
-    # Sculpted gravity drape hanging beneath Prosecutor's raised pointing bell sleeve!
-    drape_pts = [
-        sh_r + Vector(( 0.02, -0.06, 0.10)),
-        el_r + Vector(( 0.02, -0.14, 0.00)),
-        wr_r + Vector(( 0.00, -0.17, -0.06)),
-    ]
-    rarm.add_ribbon(drape_pts, [0.10, 0.17, 0.22], 0.028, WHITE, up_hint=(1, 0, 0))
-
     head = SculptMesh("HeadGroup")
-    head_top, _ = build_chiseled_head(head, scale=1.05, gender="male", pitch_deg=3.0, mat=WHITE)
+    head_top, _ = build_chiseled_head(head, scale=1.05, gender="male", pitch_deg=4.0, mat=WHITE)
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 9 & 10. ROBOT WOMAN (Standing & Seated — Iconic Canary-Yellow Bowler Hat)
+# 9 & 10. ROBOT WOMAN (Standing & Seated — Canary Bowler Hat, Angular Belted Blazer)
 # ==============================================================================
 
 def build_robot_woman(seated=False):
@@ -741,72 +1003,79 @@ def build_robot_woman(seated=False):
     shoulder_y = pelvis_y + 0.52
     body = SculptMesh("Body")
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="female", mat=WHITE,
-                          broad_scale=1.03, waist_scale=0.88, hip_scale=1.02)
+                          broad_scale=1.04, waist_scale=0.87, hip_scale=0.88 if not seated else 1.02)
 
-    # Sharp angular belted blazer with notched lapels!
+    # Sharp angular 1940s notched-lapel blazer (over crisp cool-white blouse — NO dark grey chest block!)
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
-                                     style="notched", width=0.135, depth_y=0.22,
+                                     style="notched", width=0.138, depth_y=0.22,
                                      mat=WHITE, mat_inner=SLATE)
-    # Crisp slate waist belt + metallic buckle accent
+    # Crisp slate waist belt + metallic white buckle
     wy = lm["waist_pos"].y
-    b0 = anatomical_ring(0.0, wy - 0.022, 0.0, 0.112, 0.090, n=10)
-    b1 = anatomical_ring(0.0, wy + 0.022, 0.0, 0.114, 0.092, n=10)
-    body.add_loft([b0, b1], SLATE, cap_start=True, cap_end=True)
-    body.add_faceted_box((0.0, wy, 0.096), (0.044, 0.040, 0.016), WHITE)
+    _add_waist_belt(body, wy, 0.106, 0.086, mat=SLATE, buckle_mat=WHITE, height=0.038)
 
     if seated:
-        # Sharp pleated skirt draped cleanly over seated thighs (concept_courtroom_v2_final front left!)
         build_seated_legs(body, pelvis_y=0.46, hip_x=0.088, gender="female",
-                          mat_leg=WHITE, mat_shoe=SLATE, skirt_mat=WHITE, knee_z=0.41)
+                          mat_leg=WHITE, mat_shoe=SLATE, skirt_mat=WHITE,
+                          knee_z=0.41, shoe_style="pump")
     else:
-        # Tailored blazer peplum hem + crisp faceted pleated knee-length skirt!
-        _add_flared_skirt(body, wy - 0.02, wy - 0.16, 0.114, 0.092, 0.168, 0.128,
-                          mat=WHITE, pleats=0.004, n=10)
-        _add_flared_skirt(body, wy - 0.14, 0.47, 0.156, 0.118, 0.215, 0.158,
-                          mat=WHITE, pleats=0.014, n=14)
+        # Tailored angular blazer peplum hem + deeply knife-pleated knee-length skirt!
+        build_pleated_skirt_or_robe(
+            body, wy - 0.015, wy - 0.175, 0.108, 0.088, 0.172, 0.130,
+            mat=WHITE, mat_lining=SLATE, pleat_amp=0.005, pleat_freq=8, n=20, steps=4,
+            front_split=True, front_split_gap=0.018, hem_thickness=0.012
+        )
+        build_pleated_skirt_or_robe(
+            body, wy - 0.145, 0.47, 0.154, 0.118, 0.218, 0.160,
+            mat=WHITE, mat_lining=SLATE, pleat_amp=0.014, pleat_freq=12, n=24, steps=7
+        )
         build_standing_legs(body, hip_y=0.89, hip_x=0.086, gender="female",
-                            mat_leg=WHITE, mat_shoe=SLATE, start_y_override=0.51)
+                            mat_leg=WHITE, mat_shoe=SLATE, shoe_style="pump",
+                            start_y_override=0.51)
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     if seated:
-        el_l = sh_l + Vector((-0.055, -0.23, 0.04))
-        wr_l = Vector((-0.092, 0.625, 0.28))
-        el_r = sh_r + Vector(( 0.055, -0.23, 0.04))
-        wr_r = Vector(( 0.092, 0.625, 0.28))
-        hpose_l = "lap"
-        hpose_r = "lap"
+        el_l = sh_l + Vector((-0.052, -0.23, 0.045))
+        wr_l = Vector((-0.090, 0.625, 0.285))
+        el_r = sh_r + Vector(( 0.052, -0.23, 0.045))
+        wr_r = Vector(( 0.090, 0.625, 0.285))
+        hpose_l, hpose_r = "lap", "lap"
     else:
-        # Crisp mechanical stance: left forearm bent slightly holding radio-timetable ledger
-        el_l = sh_l + Vector((-0.045, -0.26, 0.01))
-        wr_l = sh_l + Vector((-0.035, -0.34, 0.23))
-        el_r = sh_r + Vector(( 0.045, -0.26, -0.01))
-        wr_r = sh_r + Vector(( 0.064, -0.51, 0.03))
-        hpose_l = "grip"
-        hpose_r = "relaxed"
+        # Mechanical upright posture: left hand holds radio timetable card, right hand holds checking pencil!
+        el_l = sh_l + Vector((-0.042, -0.26, 0.015))
+        wr_l = sh_l + Vector((-0.018, -0.34, 0.245))
+        el_r = sh_r + Vector(( 0.044, -0.26, 0.005))
+        wr_r = sh_r + Vector(( 0.058, -0.49, 0.065))
+        hpose_l, hpose_r = "grip", "grip"
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="female",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose=hpose_l)
     if not seated:
-        # Radio schedule clipboard in left hand
-        body.add_faceted_box(wr_l + Vector((0.03, 0.02, 0.08)), (0.16, 0.016, 0.22),
-                             SLATE, rot_euler_deg=(24, 0, -8))
+        # Detailed radio schedule card + clipped paper sheet in left hand
+        card_c = wr_l + Vector((0.036, 0.025, 0.075))
+        body.add_beveled_box(card_c, (0.150, 0.012, 0.205), SLATE, rot_euler_deg=(24, 0, -8), bevel=0.14)
+        body.add_beveled_box(card_c + Vector((0.0, 0.008, 0.0)), (0.128, 0.006, 0.180), WHITE, rot_euler_deg=(24, 0, -8), bevel=0.10)
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="female",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose=hpose_r)
+    if not seated:
+        # Sharp checking pencil in right hand
+        p_a = wr_r + Vector((-0.02, -0.06, 0.05))
+        p_b = p_a + Vector((-0.04, 0.02, 0.13))
+        rarm.add_tube([p_a, p_b], [0.0055, 0.0045], "Accent_Canary", n=6)
 
     head = SculptMesh("HeadGroup")
     head_top, xf = build_chiseled_head(head, scale=0.98, gender="female", mat=WHITE)
     _add_bowler_hat(head, xf, scale=0.98)
-    head_top = xf((0.0, 0.365, -0.002))
+    head_top = xf((0.0, 0.372, -0.002))
 
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 11. CARETAKER SEATED (Vigil Room — Holding Steaming Canary-Yellow Coffee Cup!)
+# 11. CARETAKER SEATED (Vigil Room — Waistcoat + Steaming Canary Coffee Cup!)
 # ==============================================================================
 
 def build_caretaker_seated():
@@ -816,20 +1085,23 @@ def build_caretaker_seated():
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=5.0,
                           mat=WHITE, broad_scale=0.98, waist_scale=1.04)
 
-    # Open collared shirt + tailored slate waistcoat vest overlay
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="shirt", mat=WHITE, mat_inner=SLATE)
-    # Waistcoat front panels
+    # Tailored buttoned slate waistcoat with crisp clearance over shirt + vertical row of white buttons
     wy = lm["waist_pos"].y
     vest_rings = [
-        anatomical_ring(0.0, pelvis_y + 0.05, 0.012, 0.164, 0.118, n=10),
-        anatomical_ring(0.0, wy,              0.016, 0.148, 0.110, n=10),
-        anatomical_ring(0.0, wy + 0.22,       0.022, 0.172, 0.124, n=10),
+        anatomical_ring(0.0, pelvis_y + 0.04, 0.014, 0.174, 0.128, n=16, back_flat=0.09),
+        anatomical_ring(0.0, wy - 0.02,       0.017, 0.162, 0.124, n=16, back_flat=0.09),
+        anatomical_ring(0.0, wy + 0.11,       0.021, 0.176, 0.134, n=16, back_flat=0.09),
+        anatomical_ring(0.0, wy + 0.24,       0.024, 0.190, 0.140, n=16, back_flat=0.09),
     ]
     body.add_loft(vest_rings, SLATE, cap_start=True, cap_end=True)
+    for by in (wy - 0.01, wy + 0.06, wy + 0.13, wy + 0.20):
+        body.add_beveled_box((0.0, by, lm["chest_front"].z + 0.022), (0.014, 0.014, 0.010), WHITE, bevel=0.25)
 
     build_seated_legs(body, pelvis_y=0.46, hip_x=0.098, gender="male",
-                      mat_leg=WHITE, mat_shoe=SLATE, trousers=True, knee_z=0.43)
+                      mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
+                      knee_z=0.43, shoe_style="oxford")
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     el_l = sh_l + Vector((-0.055, -0.26, 0.05))
@@ -838,38 +1110,50 @@ def build_caretaker_seated():
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="lap")
 
-    # Right arm raised to chest height holding the steaming CANARY-YELLOW coffee cup (concept_vigil_room_v2!)
+    # Right arm raised naturally holding the steaming CANARY-YELLOW enameled coffee cup!
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
-    el_r = sh_r + Vector(( 0.065, -0.24, 0.08))
-    wr_r = Vector(( 0.115, 0.84, 0.29))
+    el_r = sh_r + Vector(( 0.065, -0.24, 0.085))
+    wr_r = Vector(( 0.112, 0.845, 0.295))
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="grip")
 
-    # Faceted CANARY-YELLOW coffee cup + handle + delicate angular steam wisps!
-    cup_c = wr_r + Vector((-0.055, 0.035, 0.045))
-    cup_rings = [
-        anatomical_ring(cup_c.x, cup_c.y - 0.045, cup_c.z, 0.036, 0.036, n=8),
-        anatomical_ring(cup_c.x, cup_c.y + 0.005, cup_c.z, 0.044, 0.044, n=8),
-        anatomical_ring(cup_c.x, cup_c.y + 0.050, cup_c.z, 0.048, 0.048, n=8),
+    # Sculpted hollow-rimmed CANARY-YELLOW enameled coffee cup + C-handle + dark coffee + steam wisps!
+    cup_c = wr_r + Vector((-0.060, 0.036, 0.044))
+    cup_outer = [
+        anatomical_ring(cup_c.x, cup_c.y - 0.046, cup_c.z, 0.034, 0.034, n=16),
+        anatomical_ring(cup_c.x, cup_c.y - 0.036, cup_c.z, 0.039, 0.039, n=16),
+        anatomical_ring(cup_c.x, cup_c.y + 0.010, cup_c.z, 0.045, 0.045, n=16),
+        anatomical_ring(cup_c.x, cup_c.y + 0.048, cup_c.z, 0.049, 0.049, n=16),
+        anatomical_ring(cup_c.x, cup_c.y + 0.052, cup_c.z, 0.051, 0.051, n=16),  # rolled lip!
+        anatomical_ring(cup_c.x, cup_c.y + 0.050, cup_c.z, 0.044, 0.044, n=16),
+        anatomical_ring(cup_c.x, cup_c.y + 0.036, cup_c.z, 0.042, 0.042, n=16),  # interior recess
     ]
-    rarm.add_loft(cup_rings, "Accent_Canary", cap_start=True, cap_end=True)
-    # Cup handle
+    rarm.add_loft(cup_outer, "Accent_Canary", cap_start=True, cap_end=False)
+    # Dark slate coffee surface inside cup
+    cof0 = anatomical_ring(cup_c.x, cup_c.y + 0.034, cup_c.z, 0.041, 0.041, n=16)
+    cof1 = anatomical_ring(cup_c.x, cup_c.y + 0.038, cup_c.z, 0.041, 0.041, n=16)
+    rarm.add_loft([cof0, cof1], SLATE, cap_start=True, cap_end=True)
+
+    # Curved sculpted cup handle
     h_pts = [
-        cup_c + Vector((0.042,  0.030, 0.0)),
-        cup_c + Vector((0.068,  0.015, 0.0)),
-        cup_c + Vector((0.066, -0.018, 0.0)),
-        cup_c + Vector((0.038, -0.028, 0.0)),
+        cup_c + Vector((0.044,  0.034, 0.0)),
+        cup_c + Vector((0.070,  0.026, 0.0)),
+        cup_c + Vector((0.075,  0.002, 0.0)),
+        cup_c + Vector((0.066, -0.022, 0.0)),
+        cup_c + Vector((0.038, -0.030, 0.0)),
     ]
-    rarm.add_tube(h_pts, [0.007] * 4, "Accent_Canary", n=6)
-    # Sculpted angular steam wisp rising above coffee cup (matches concept_vigil_room_v2!)
-    steam_pts = [
-        cup_c + Vector(( 0.000, 0.065, 0.0)),
-        cup_c + Vector((-0.014, 0.125, 0.006)),
-        cup_c + Vector(( 0.018, 0.195, -0.004)),
-        cup_c + Vector((-0.006, 0.255, 0.004)),
-    ]
-    rarm.add_ribbon(steam_pts, [0.014, 0.022, 0.018, 0.006], 0.006, WHITE, up_hint=(0, 0, 1))
+    rarm.add_tube(h_pts, [0.0068, 0.0072, 0.0072, 0.0070, 0.0065], "Accent_Canary", n=8)
+
+    # Two graceful stylized rising steam wisps (matching concept_vigil_room_v2!)
+    for sx, sh, phase in ((0.000, 0.25, 1.0), (-0.018, 0.19, -1.0)):
+        st_pts = [
+            cup_c + Vector((sx,                  0.062, 0.0)),
+            cup_c + Vector((sx - 0.016 * phase,  0.062 + sh * 0.34,  0.006)),
+            cup_c + Vector((sx + 0.018 * phase,  0.062 + sh * 0.68, -0.005)),
+            cup_c + Vector((sx - 0.006 * phase,  0.062 + sh,         0.004)),
+        ]
+        rarm.add_cloth_strip(st_pts, (0.0, 0.0, 1.0), [0.012, 0.020, 0.016, 0.005], 0.005, WHITE, bevel=0.20)
 
     head = SculptMesh("HeadGroup")
     head_top, _ = build_chiseled_head(head, scale=1.00, gender="male", pitch_deg=4.0, yaw_deg=-10.0, mat=WHITE)
@@ -877,56 +1161,64 @@ def build_caretaker_seated():
 
 
 # ==============================================================================
-# 12. PEREZ SEATED (Vigil Room — Frail Elderly Figure + Cobalt Handkerchief!)
+# 12. PEREZ SEATED (Vigil Room — Frail Elderly Figure + Draped Cobalt Handkerchief)
 # ==============================================================================
 
 def build_perez_seated():
     pelvis_y = 0.46
     shoulder_y = pelvis_y + 0.52
     body = SculptMesh("Body")
-    lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=11.0,
-                          mat=WHITE, broad_scale=0.93, waist_scale=0.96)
+    lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=13.0,
+                          mat=WHITE, broad_scale=0.92, waist_scale=0.95)
 
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="notched", width=0.14, depth_y=0.22,
                                      mat=WHITE, mat_inner=SLATE)
     build_seated_legs(body, pelvis_y=0.46, hip_x=0.094, gender="male",
-                      mat_leg=WHITE, mat_shoe=SLATE, trousers=True, knee_z=0.41)
+                      mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
+                      knee_z=0.41, shoe_style="oxford")
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.045, -0.25, 0.05))
-    wr_l = Vector((-0.135, 0.62, 0.28))
+    el_l = sh_l + Vector((-0.045, -0.25, 0.055))
+    wr_l = Vector((-0.135, 0.625, 0.285))
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="lap")
 
-    # Right arm raised near cheek holding folded COBALT-BLUE handkerchief (concept_vigil_room_v2!)
+    # Right arm raised near cheek holding a richly pleated draped COBALT handkerchief!
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
-    el_r = sh_r + Vector(( 0.055, -0.22, 0.14))
-    wr_r = Vector(( 0.068, 0.99, 0.24))
+    el_r = sh_r + Vector(( 0.052, -0.22, 0.145))
+    wr_r = Vector(( 0.068, 0.990, 0.245))
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="grip")
 
-    # Draped folded triangular COBALT-BLUE handkerchief hanging from hand near cheek!
-    hk_top = wr_r + Vector((-0.022, 0.055, 0.032))
-    hk_rings = [
-        [hk_top + Vector((-0.015, 0.0, -0.008)), hk_top + Vector((0.015, 0.0, -0.008)),
-         hk_top + Vector((0.018, 0.0,  0.012)), hk_top + Vector((-0.018, 0.0, 0.012))],
-        [hk_top + Vector((-0.048, -0.075, -0.012)), hk_top + Vector((0.046, -0.075, -0.006)),
-         hk_top + Vector((0.052, -0.075,  0.024)), hk_top + Vector((-0.050, -0.075, 0.020))],
-        [hk_top + Vector((-0.068, -0.165, -0.014)), hk_top + Vector((0.064, -0.165, -0.010)),
-         hk_top + Vector((0.038, -0.175,  0.028)), hk_top + Vector((-0.042, -0.175, 0.024))],
-    ]
-    rarm.add_loft(hk_rings, "Accent_RaymondCobalt", cap_start=True, cap_end=True)
+    # Rich 6-row x 9-col pleated draped COBALT-BLUE handkerchief cloth panel hanging from pinched grip!
+    hk_top = wr_r + Vector((-0.022, 0.052, 0.036))
+    hk_grid = []
+    for r in range(6):
+        t = r / 5.0
+        half_w = 0.016 + 0.068 * (t ** 0.85)
+        y = hk_top.y - t * 0.185
+        z_c = hk_top.z + 0.010 * math.sin(t * math.pi)
+        row = []
+        for c in range(9):
+            u = -1.0 + 2.0 * (c / 8.0)
+            px = hk_top.x + u * half_w
+            # Deep radial cloth drape pleats fanning from pinched top corner!
+            fold_z = 0.018 * (0.15 + 0.85 * t) * math.cos(u * 2.5 * math.pi)
+            drop_y = -0.016 * (1.0 - abs(u)) * (t ** 1.4)  # triangular pointed drape tip!
+            row.append((px, y + drop_y, z_c + fold_z))
+        hk_grid.append(row)
+    rarm.add_cloth_panel(hk_grid, 0.008, "Accent_RaymondCobalt")
 
     head = SculptMesh("HeadGroup")
-    head_top, _ = build_chiseled_head(head, scale=0.98, gender="male", pitch_deg=14.0, yaw_deg=8.0, mat=WHITE)
+    head_top, _ = build_chiseled_head(head, scale=0.98, gender="male", pitch_deg=15.0, yaw_deg=8.0, mat=WHITE)
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 13. JUDGE SEATED (Courtroom — Dignified Judicial Robe, Jabot, Cap, Raised Gavel)
+# 13. JUDGE SEATED (Courtroom — Pleated Judicial Robe, Jabot, Toque Cap, Turned Gavel)
 # ==============================================================================
 
 def build_judge_seated():
@@ -936,13 +1228,15 @@ def build_judge_seated():
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", mat=WHITE,
                           broad_scale=1.10, waist_scale=1.10, hip_scale=1.10)
 
+    # Twin-tab pleated white judicial jabot + seated judicial robe
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="jabot", mat=WHITE, mat_inner=SLATE)
     build_seated_legs(body, pelvis_y=0.46, hip_x=0.102, gender="male",
-                      mat_leg=SLATE, mat_shoe=SLATE, skirt_mat=WHITE, knee_z=0.42)
+                      mat_leg=SLATE, mat_shoe=SLATE, skirt_mat=WHITE,
+                      knee_z=0.42, shoe_style="oxford")
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.065, -0.25, 0.08))
+    el_l = sh_l + Vector((-0.065, -0.25, 0.085))
     wr_l = Vector((-0.18, 0.72, 0.34))
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="bell_robe", mat_skin=WHITE, mat_sleeve=WHITE,
@@ -950,28 +1244,33 @@ def build_judge_seated():
 
     # RightArmGroup: raised judicial gavel arm!
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
-    el_r = sh_r + Vector(( 0.065, -0.21, 0.14))
+    el_r = sh_r + Vector(( 0.068, -0.21, 0.145))
     wr_r = Vector(( 0.21, 0.90, 0.36))
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
                     sleeve_style="bell_robe", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="grip")
 
-    # Sculpted judicial gavel held cleanly in right hand
-    g_base = wr_r + Vector((0.0, -0.02, 0.03))
-    g_tip = g_base + Vector((-0.02, 0.14, 0.16))
-    rarm.add_tube([g_base, g_tip], [0.011, 0.013], SLATE, n=6)
-    rarm.add_faceted_box(g_tip, (0.115, 0.056, 0.056), SLATE, rot_euler_deg=(35, 0, 8))
+    # Sculpted turned magistrate gavel with tapered handle & banded barrel head!
+    g_base = wr_r + Vector((0.00, -0.04, 0.01))
+    g_mid = g_base + Vector((-0.01, 0.09, 0.10))
+    g_tip = g_base + Vector((-0.02, 0.17, 0.19))
+    rarm.add_tube([g_base, g_mid, g_tip], [0.012, 0.0095, 0.013], SLATE, n=10)
+    # Turned gavel head oriented perpendicular to handle
+    g_axis = Vector((1.0, 0.10, -0.12)).normalized()
+    gh_pts = [g_tip + g_axis * d for d in (-0.065, -0.056, -0.032, 0.0, 0.032, 0.056, 0.065)]
+    gh_rads = [0.024, 0.030, 0.028, 0.033, 0.028, 0.030, 0.024]
+    rarm.add_tube(gh_pts, gh_rads, SLATE, n=12)
 
     head = SculptMesh("HeadGroup")
     head_top, xf = build_chiseled_head(head, scale=1.04, gender="male", pitch_deg=3.0, mat=WHITE)
     _add_judge_cap(head, xf, scale=1.04)
-    head_top = xf((0.0, 0.335, -0.004))
+    head_top = xf((0.0, 0.340, -0.004))
 
     return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 14. JUROR SEATED (Courtroom Jury Box & Gallery — Clean Monochrome Tailored Suit)
+# 14. JUROR SEATED (Courtroom Jury Box & Gallery — Tailored Monochrome Suit)
 # ==============================================================================
 
 def build_juror_seated():
@@ -984,8 +1283,11 @@ def build_juror_seated():
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="notched", width=0.145, depth_y=0.22,
                                      mat=WHITE, mat_inner=SLATE)
+    _add_necktie(body, lm["neck_pos"], lm["chest_front"], lm["waist_pos"].y + 0.04,
+                 mat=SLATE, width=0.048)
     build_seated_legs(body, pelvis_y=0.46, hip_x=0.098, gender="male",
-                      mat_leg=WHITE, mat_shoe=SLATE, trousers=True, knee_z=0.42)
+                      mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
+                      knee_z=0.42, shoe_style="oxford")
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     el_l = sh_l + Vector((-0.055, -0.25, 0.06))
@@ -1007,41 +1309,38 @@ def build_juror_seated():
 
 
 # ==============================================================================
-# 15. CELESTE (Standing — Bistro Waistcoat, Rolled Sleeves, Apron, SunGold Towel)
+# 15. CELESTE (Standing — Bistro Waistcoat, Rolled Sleeves, Pleated Apron, SunGold Towel)
 # ==============================================================================
 
 def build_celeste():
     pelvis_y = 0.92
     shoulder_y = 1.47
     body = SculptMesh("Body")
+    # Crisp slate bistro waistcoat built cleanly across mid-torso (zero white poke-through!)
+    vest_bands = [SLATE, SLATE, SLATE, SLATE, SLATE, SLATE, SLATE, SLATE, WHITE, WHITE, WHITE, WHITE]
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", mat=WHITE,
-                          broad_scale=1.04, waist_scale=1.06, hip_scale=1.04)
+                          broad_scale=1.04, waist_scale=1.05, hip_scale=1.04,
+                          band_mats=vest_bands)
 
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="shirt", mat=WHITE, mat_inner=SLATE)
-    # Bistro slate waistcoat over shirt (clearly visible above crisp white apron!)
     wy = lm["waist_pos"].y
-    vest = [
-        anatomical_ring(0.0, wy - 0.02, 0.0, 0.158, 0.118, n=10),
-        anatomical_ring(0.0, wy + 0.14, 0.0, 0.176, 0.128, n=10),
-        anatomical_ring(0.0, wy + 0.28, 0.0, 0.194, 0.134, n=10),
-        anatomical_ring(0.0, wy + 0.36, 0.0, 0.188, 0.122, n=10),
-    ]
-    body.add_loft(vest, SLATE, cap_start=True, cap_end=True)
+    for by in (wy + 0.05, wy + 0.12, wy + 0.19, wy + 0.26):
+        body.add_beveled_box((0.0, by, lm["chest_front"].z + 0.008), (0.014, 0.014, 0.010), WHITE, bevel=0.25)
 
-    # Crisp full white bistro apron wrapped from waist down below knees!
-    _add_flared_skirt(body, wy + 0.01, 0.44, 0.162, 0.118, 0.206, 0.152,
-                      mat=WHITE, pleats=0.008, n=12, z_off=0.010)
-    # Waist apron sash tie
-    ap0 = anatomical_ring(0.0, wy - 0.016, 0.0, 0.166, 0.122, n=10)
-    ap1 = anatomical_ring(0.0, wy + 0.024, 0.0, 0.166, 0.122, n=10)
-    body.add_loft([ap0, ap1], WHITE, cap_start=True, cap_end=True)
+    # Full pleated white bistro apron + waist sash tie!
+    build_pleated_skirt_or_robe(
+        body, wy + 0.01, 0.43, 0.160, 0.118, 0.212, 0.156,
+        mat=WHITE, mat_lining=SLATE, pleat_amp=0.011, pleat_freq=10, n=24, steps=8,
+        z_top=0.008, z_hem=0.012
+    )
+    _add_waist_belt(body, wy + 0.01, 0.164, 0.122, mat=WHITE, buckle_mat=WHITE, height=0.036)
 
     build_standing_legs(body, hip_y=pelvis_y, hip_x=0.098, gender="male",
                         mat_leg=SLATE, mat_shoe=SLATE, trousers=True,
-                        stance_x=0.016, start_y_override=0.48)
+                        stance_x=0.016, shoe_style="oxford", start_y_override=0.47)
 
-    # Left arm bent forward horizontally carrying draped SUNGOLD café towel!
+    # Left arm bent forward carrying folded SUNGOLD café towel neatly draped over forearm!
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     el_l = sh_l + Vector((-0.050, -0.27, 0.02))
     wr_l = sh_l + Vector((-0.015, -0.29, 0.26))
@@ -1049,22 +1348,32 @@ def build_celeste():
     wr_r = sh_r + Vector(( 0.068, -0.52, 0.08))
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
-                    sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE, hand_pose="relaxed")
+                    sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE,
+                    mat_lining=SLATE, hand_pose="relaxed")
 
-    # Sculpted folded SunGold café towel draped cleanly over Celeste's left forearm!
+    # Rich sculpted draped SunGold café towel with soft drape folds over forearm!
     t_mid = el_l.lerp(wr_l, 0.56)
-    towel_pts = [
-        t_mid + Vector((-0.048, -0.21, 0.0)),
-        t_mid + Vector((-0.046,  0.02, 0.0)),
-        t_mid + Vector(( 0.000,  0.048, 0.0)),
-        t_mid + Vector(( 0.046,  0.02, 0.0)),
-        t_mid + Vector(( 0.048, -0.23, 0.0)),
+    t_grid = []
+    # 9 stations curving up outer side -> over top of forearm -> down inner side
+    arc = [
+        (-0.054, -0.23), (-0.052, -0.11), (-0.050, 0.00), (-0.036, 0.044),
+        ( 0.000,  0.054),
+        ( 0.036,  0.044), ( 0.050, 0.00), ( 0.052, -0.12), ( 0.054, -0.25),
     ]
-    body.add_ribbon(towel_pts, 0.115, 0.014, "Accent_SunGold", up_hint=(0, 0, 1))
+    for dx, dy in arc:
+        row = []
+        for c in range(7):
+            u = -1.0 + 2.0 * (c / 6.0)
+            dz = u * 0.068
+            ripple = 0.006 * math.cos(u * 2.0 * math.pi) * (1.0 if dy < -0.02 else 0.2)
+            row.append((t_mid.x + dx + ripple, t_mid.y + dy, t_mid.z + dz))
+        t_grid.append(row)
+    body.add_cloth_panel(t_grid, 0.011, "Accent_SunGold")
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
-                    sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE, hand_pose="relaxed")
+                    sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE,
+                    mat_lining=SLATE, hand_pose="relaxed")
 
     head = SculptMesh("HeadGroup")
     head_top, _ = build_chiseled_head(head, scale=1.01, gender="male", mat=WHITE)
@@ -1072,7 +1381,7 @@ def build_celeste():
 
 
 # ==============================================================================
-# 16. BOSS (Standing — Sharp Double-Breasted Shipping-Office Suit & Terracotta Tie)
+# 16. BOSS (Standing — Double-Breasted Peaked-Lapel Suit, Terracotta Tie, Ledger)
 # ==============================================================================
 
 def build_boss():
@@ -1080,26 +1389,34 @@ def build_boss():
     shoulder_y = 1.50
     body = SculptMesh("Body")
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", mat=WHITE,
-                          broad_scale=1.12, waist_scale=1.02, hip_scale=1.04)
+                          broad_scale=1.13, waist_scale=1.02, hip_scale=1.04)
 
-    # Sharp double-breasted jacket with wide peaked lapels & crisp hem
+    # Sharp double-breasted jacket with wide PEAKED lapels + crisp sculpted skirt hem!
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
-                                     style="notched", width=0.175, depth_y=0.25,
+                                     style="peaked", width=0.175, depth_y=0.26,
                                      mat=WHITE, mat_inner=SLATE)
-    _add_flared_skirt(body, lm["waist_pos"].y + 0.04, pelvis_y - 0.16,
-                      0.158, 0.114, 0.194, 0.136, mat=WHITE, pleats=0.004, n=10)
-    # Double-breasted slate buttons (2x2 crisp faceted discs)
+    build_pleated_skirt_or_robe(
+        body, lm["waist_pos"].y + 0.04, pelvis_y - 0.17,
+        0.156, 0.114, 0.196, 0.138, mat=WHITE, mat_lining=SLATE,
+        pleat_amp=0.005, pleat_freq=8, n=22, steps=5,
+        front_split=True, front_split_gap=0.014, hem_thickness=0.014
+    )
+    # 6 double-breasted slate buttons (2 columns x 3 rows) + flap pockets
     cz = lm["chest_front"].z + 0.008
-    for bx in (-0.048, 0.048):
-        for by in (lm["waist_pos"].y + 0.04, lm["waist_pos"].y - 0.04):
-            body.add_faceted_box((bx, by, cz), (0.018, 0.018, 0.012), SLATE)
+    for bx in (-0.052, 0.052):
+        for by in (lm["waist_pos"].y + 0.08, lm["waist_pos"].y + 0.01, lm["waist_pos"].y - 0.06):
+            body.add_beveled_box((bx, by, cz - 0.004), (0.016, 0.016, 0.010), SLATE, bevel=0.25)
+    for side in (-1.0, 1.0):
+        body.add_beveled_box((side * 0.125, pelvis_y - 0.03, 0.112), (0.082, 0.026, 0.012), WHITE,
+                             rot_euler_deg=(0, side * 28, 0), bevel=0.18)
 
-    # Terracotta tie accent (Mat_CoralTerracotta)
-    _add_necktie(body, lm["neck_pos"], lm["chest_front"], lm["waist_pos"].y + 0.02,
+    # Mat_CoralTerracotta executive necktie!
+    _add_necktie(body, lm["neck_pos"], lm["chest_front"], lm["waist_pos"].y + 0.04,
                  mat="Mat_CoralTerracotta", width=0.058)
 
     build_standing_legs(body, hip_y=pelvis_y, hip_x=0.102, gender="male",
-                        mat_leg=WHITE, mat_shoe=SLATE, trousers=True, stance_x=0.016)
+                        mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
+                        stance_x=0.016, shoe_style="oxford")
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     el_l = sh_l + Vector((-0.052, -0.27, 0.01))
@@ -1110,8 +1427,10 @@ def build_boss():
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="grip")
-    # Crisp shipping-office ledger tucked cleanly in left hand/arm
-    body.add_faceted_box(wr_l + Vector((0.02, 0.02, 0.05)), (0.042, 0.28, 0.21), SLATE)
+    # Detailed shipping-office bound ledger (hardcover + white page block!)
+    led_c = wr_l + Vector((0.024, 0.02, 0.05))
+    body.add_beveled_box(led_c, (0.044, 0.285, 0.215), SLATE, bevel=0.12)
+    body.add_beveled_box(led_c + Vector((0.004, 0.0, 0.006)), (0.032, 0.268, 0.205), WHITE, bevel=0.08)
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
@@ -1124,7 +1443,7 @@ def build_boss():
 
 
 # ==============================================================================
-# 17. CHAPLAIN (Standing — Tall Tailored Priest Cassock + Golden Pectoral Cross)
+# 17. CHAPLAIN (Standing — Pleated Priest Cassock, Cincture Sash, Golden Cross)
 # ==============================================================================
 
 def build_chaplain():
@@ -1138,39 +1457,56 @@ def build_chaplain():
     build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
                                      style="roman", mat=WHITE, mat_inner=SLATE)
 
-    # Full-length tailored priest cassock flaring cleanly down to ankles (y=0.10m)
+    # Full-length deeply pleated priest cassock down to ankles (y=0.10m)
     wy = lm["waist_pos"].y
-    _add_flared_skirt(body, wy + 0.04, 0.10, 0.146, 0.108, 0.258, 0.190,
-                      mat=WHITE, pleats=0.012, n=12)
-    # Cassock waist cincture sash (slate subtle contrast)
-    c0 = anatomical_ring(0.0, wy - 0.028, 0.0, 0.152, 0.112, n=10)
-    c1 = anatomical_ring(0.0, wy + 0.028, 0.0, 0.150, 0.111, n=10)
-    body.add_loft([c0, c1], SLATE, cap_start=True, cap_end=True)
+    build_pleated_skirt_or_robe(
+        body, wy + 0.04, 0.10, 0.142, 0.106, 0.264, 0.194,
+        mat=WHITE, mat_lining=SLATE, pleat_amp=0.015, pleat_freq=12, n=26, steps=10
+    )
 
-    # Sculpted GOLDEN PECTORAL CROSS (Accent_SunGold) hanging cleanly on chest cord!
-    cy = lm["chest_front"].y - 0.06
-    cz = lm["chest_front"].z + 0.014
-    body.add_faceted_box((0.0, cy, cz), (0.026, 0.165, 0.018), "Accent_SunGold")
-    body.add_faceted_box((0.0, cy + 0.028, cz), (0.110, 0.026, 0.018), "Accent_SunGold")
-    # Subtle golden suspension cord around collar
-    cord_pts = [
-        (-0.062, lm["neck_pos"].y - 0.01, lm["neck_pos"].z + 0.01),
-        (-0.036, cy + 0.12, cz),
-        ( 0.000, cy + 0.08, cz),
-        ( 0.036, cy + 0.12, cz),
-        ( 0.062, lm["neck_pos"].y - 0.01, lm["neck_pos"].z + 0.01),
+    # Sculpted slate fascia/cincture waist sash + two hanging tasseled tails at left hip!
+    c_rings = [
+        anatomical_ring(0.0, wy - 0.034, 0.0, 0.150, 0.112, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy - 0.022, 0.0, 0.154, 0.115, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy + 0.022, 0.0, 0.152, 0.114, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy + 0.034, 0.0, 0.148, 0.110, n=18, back_flat=0.08),
     ]
-    body.add_tube(cord_pts, [0.005] * 5, "Accent_SunGold", n=6)
+    body.add_loft(c_rings, SLATE, cap_start=True, cap_end=True)
+    for tx, ty_len in ((-0.128, 0.34), (-0.156, 0.28)):
+        tail_pts = [
+            (tx,        wy - 0.02, 0.082),
+            (tx - 0.012, wy - ty_len * 0.5, 0.104),
+            (tx - 0.024, wy - ty_len,       0.122),
+        ]
+        body.add_cloth_strip(tail_pts, (-0.55, 0.0, 0.84), [0.038, 0.042, 0.046], 0.010, SLATE, bevel=0.20)
+
+    # Gleaming 3D beveled GOLDEN PECTORAL CROSS (Accent_SunGold) hanging on cord!
+    cy = lm["chest_front"].y - 0.065
+    cz = lm["chest_front"].z + 0.016
+    body.add_beveled_box((0.0, cy, cz), (0.026, 0.170, 0.018), "Accent_SunGold", bevel=0.24)
+    body.add_beveled_box((0.0, cy + 0.030, cz), (0.116, 0.026, 0.018), "Accent_SunGold", bevel=0.24)
+    # Inner decorative cross boss
+    body.add_beveled_box((0.0, cy + 0.030, cz + 0.008), (0.034, 0.034, 0.012), "Accent_SunGold", bevel=0.25)
+    cord_pts = [
+        (-0.064, lm["neck_pos"].y - 0.008, lm["neck_pos"].z + 0.012),
+        (-0.048, cy + 0.16, cz - 0.004),
+        (-0.024, cy + 0.10, cz),
+        ( 0.000, cy + 0.082, cz),
+        ( 0.024, cy + 0.10, cz),
+        ( 0.048, cy + 0.16, cz - 0.004),
+        ( 0.064, lm["neck_pos"].y - 0.008, lm["neck_pos"].z + 0.012),
+    ]
+    body.add_tube(cord_pts, [0.0052] * len(cord_pts), "Accent_SunGold", n=8)
 
     build_standing_legs(body, hip_y=pelvis_y, hip_x=0.098, gender="male",
                         mat_leg=SLATE, mat_shoe=SLATE, trousers=True,
-                        stance_x=0.012, start_y_override=0.16)
+                        stance_x=0.012, shoe_style="oxford", start_y_override=0.16)
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.048, -0.28, 0.04))
-    wr_l = sh_l + Vector(( 0.025, -0.45, 0.21))
-    el_r = sh_r + Vector(( 0.048, -0.28, 0.04))
-    wr_r = sh_r + Vector((-0.025, -0.45, 0.21))
+    el_l = sh_l + Vector((-0.048, -0.28, 0.045))
+    wr_l = sh_l + Vector(( 0.025, -0.45, 0.215))
+    el_r = sh_r + Vector(( 0.048, -0.28, 0.045))
+    wr_r = sh_r + Vector((-0.025, -0.45, 0.215))
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
@@ -1186,7 +1522,7 @@ def build_chaplain():
 
 
 # ==============================================================================
-# 18. MUSA (Beach Arab — Turquoise Simple Tunic/Shorts + Gleaming Faceted Knife!)
+# 18. MUSA (Beach Arab — Sculpted Turquoise Summer Attire + Gleaming Faceted Knife!)
 # ==============================================================================
 
 def build_musa():
@@ -1194,77 +1530,88 @@ def build_musa():
     shoulder_y = 1.46
     body = SculptMesh("Body")
 
-    # Simple open turquoise-sea beach tunic/waist-wrap over lean athletic cool-white figure
+    # Sculpted lean athletic torso with draped Turquoise Sea waist sash & loose summer shorts
     T = "Mat_TurquoiseSea"
-    torso_bands = [T, T, T, WHITE, WHITE, WHITE, WHITE]
+    torso_bands = [T, T, T, T, WHITE, WHITE, WHITE, WHITE, WHITE, WHITE, WHITE, WHITE]
     lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", mat=WHITE,
-                          broad_scale=1.00, waist_scale=0.90, hip_scale=0.96,
+                          broad_scale=1.01, waist_scale=0.89, hip_scale=0.96,
                           band_mats=torso_bands)
 
-    # Loose turquoise beach shorts draping seamlessly over pelvis & upper thighs!
+    # Draped sculpted turquoise waist-wrap sash + loose pleated beach shorts!
     wy = lm["waist_pos"].y
-    shorts_pelv = [
-        anatomical_ring(0.0, pelvis_y - 0.10, 0.0, 0.178, 0.120, n=10, back_flat=0.08),
-        anatomical_ring(0.0, pelvis_y + 0.02, 0.0, 0.172, 0.116, n=10, back_flat=0.08),
-        anatomical_ring(0.0, wy + 0.03,       0.0, 0.146, 0.106, n=10, back_flat=0.08),
+    sash_rings = [
+        anatomical_ring(0.0, pelvis_y - 0.09, 0.0, 0.178, 0.122, n=18, back_flat=0.08, pleat_amp=0.005, pleat_freq=8),
+        anatomical_ring(0.0, pelvis_y + 0.01, 0.0, 0.174, 0.118, n=18, back_flat=0.08, pleat_amp=0.004, pleat_freq=8),
+        anatomical_ring(0.0, wy - 0.02,       0.0, 0.156, 0.110, n=18, back_flat=0.08),
+        anatomical_ring(0.0, wy + 0.04,       0.0, 0.144, 0.104, n=18, back_flat=0.08),
     ]
-    body.add_loft(shorts_pelv, T, cap_start=True, cap_end=True)
-    for side in (-1.0, 1.0):
-        sh_pts = [
-            (side * 0.088, pelvis_y + 0.02, 0.0),
-            (side * 0.108, pelvis_y - 0.16, side * 0.015),
-            (side * 0.122, pelvis_y - 0.34, side * 0.025),
-        ]
-        body.add_tube(sh_pts, [(0.098, 0.104), (0.094, 0.100), (0.088, 0.094)], T, n=8)
+    body.add_loft(sash_rings, T, cap_start=True, cap_end=True)
 
-    # Athletic wider defensive stance on beach sand (planted cleanly at y=0.000m, full legs inside shorts!)
+    for side in (-1.0, 1.0):
+        # Align shorts tubes cleanly along Musa's athletic wider stance legs with generous clearance!
+        sh_pts = [
+            (side * 0.096, pelvis_y + 0.03,  0.002),
+            (side * 0.108, pelvis_y - 0.10,  0.008 + side * 0.006),
+            (side * 0.116, pelvis_y - 0.23,  0.014 + side * 0.012),
+            (side * 0.122, pelvis_y - 0.35,  0.018 + side * 0.016),
+        ]
+        body.add_tube(sh_pts, [(0.108, 0.114), (0.106, 0.112), (0.102, 0.108), (0.096, 0.102)], T, n=14)
+
+    # Athletic defensive beach stance planted strictly at y = 0.000m!
     build_standing_legs(body, hip_y=pelvis_y, hip_x=0.098, gender="male",
                         mat_leg=WHITE, mat_shoe=SLATE, trousers=False,
-                        stance_x=0.058, stance_z=0.035, shoe_style="bare",
-                        start_y_override=None)
+                        stance_x=0.058, stance_z=0.035, shoe_style="sandal")
 
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    # Left arm alert/balanced out slightly
-    el_l = sh_l + Vector((-0.075, -0.25, 0.04))
-    wr_l = sh_l + Vector((-0.120, -0.44, 0.18))
+    el_l = sh_l + Vector((-0.075, -0.25, 0.045))
+    wr_l = sh_l + Vector((-0.122, -0.44, 0.185))
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="bare", mat_skin=WHITE, hand_pose="relaxed")
 
-    # RightArmGroup: taut defensive stance gripping GLEAMING FACETED KNIFE (Accent_BladeWhite!)
+    # RightArmGroup: taut defensive stance gripping GLEAMING DIAMOND-FACETED KNIFE!
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
-    el_r = sh_r + Vector(( 0.075, -0.23, 0.09))
-    wr_r = sh_r + Vector(( 0.035, -0.28, 0.34))
+    el_r = sh_r + Vector(( 0.076, -0.23, 0.095))
+    wr_r = sh_r + Vector(( 0.036, -0.28, 0.345))
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
                     sleeve_style="bare", mat_skin=WHITE, hand_pose="grip")
 
-    # Sculpted dagger/switchblade handle (Mat_ActorCoolSlate) + diamond-faceted gleaming blade (Accent_BladeWhite)
-    k_grip = wr_r + Vector(( 0.000, 0.00, 0.04))
-    k_guard = k_grip + Vector(( 0.018, 0.03, 0.07))
-    k_tip = k_guard + Vector(( 0.065, 0.10, 0.25))
-    rarm.add_tube([k_grip - Vector((0, 0, 0.05)), k_guard], [0.015, 0.017], SLATE, n=6)
-    rarm.add_faceted_box(k_guard, (0.054, 0.026, 0.016), SLATE)
+    # Detailed switchblade/dagger: pommel + contoured slate handle + bolster guard + razor-crisp diamond blade!
+    k_dir = Vector((0.22, 0.36, 0.90)).normalized()
+    k_up = Vector((0.0, 1.0, 0.0))
+    k_side = k_dir.cross(k_up).normalized()
+    k_up = k_side.cross(k_dir).normalized()
 
-    # Razor-crisp diamond-cross-section faceted blade catching the 42C sun!
-    k_mid = k_guard.lerp(k_tip, 0.50)
-    b0 = [
-        k_guard + Vector((-0.011,  0.000, 0.0)),
-        k_guard + Vector(( 0.000,  0.026, 0.0)),
-        k_guard + Vector(( 0.011,  0.000, 0.0)),
-        k_guard + Vector(( 0.000, -0.024, 0.0)),
+    k_pom = wr_r - k_dir * 0.045 + Vector((0.0, 0.0, 0.04))
+    k_guard = k_pom + k_dir * 0.125
+    k_tip = k_guard + k_dir * 0.275
+
+    rarm.add_tube(
+        [k_pom, k_pom.lerp(k_guard, 0.45), k_guard],
+        [(0.013, 0.018), (0.015, 0.021), (0.014, 0.019)],
+        SLATE, n=10
+    )
+    rarm.add_beveled_box(k_guard, (0.056, 0.032, 0.018), SLATE, rot_euler_deg=(-22, 12, 0), bevel=0.22)
+
+    # High-precision hollow-ground 6-facet diamond blade (Accent_BladeWhite catching 42C sunlight!)
+    blade_stations = [
+        (0.00, 0.009, 0.026, 0.024),
+        (0.28, 0.008, 0.025, 0.022),
+        (0.58, 0.006, 0.021, 0.018),
+        (0.84, 0.004, 0.013, 0.011),
+        (1.00, 0.001, 0.002, 0.002),
     ]
-    b1 = [
-        k_mid + Vector((-0.008,  0.000, 0.0)),
-        k_mid + Vector(( 0.000,  0.022, 0.0)),
-        k_mid + Vector(( 0.008,  0.000, 0.0)),
-        k_mid + Vector(( 0.000, -0.018, 0.0)),
-    ]
-    b2 = [
-        k_tip + Vector((-0.002,  0.000, 0.0)),
-        k_tip + Vector(( 0.000,  0.003, 0.0)),
-        k_tip + Vector(( 0.002,  0.000, 0.0)),
-        k_tip + Vector(( 0.000, -0.003, 0.0)),
-    ]
-    rarm.add_loft([b0, b1, b2], "Accent_BladeWhite", cap_start=True, cap_end=True)
+    b_rings = []
+    for f, hw, h_up, h_dn in blade_stations:
+        c = k_guard.lerp(k_tip, f)
+        b_rings.append([
+            c - k_side * hw,
+            c - k_side * (hw * 0.45) + k_up * (h_up * 0.55),
+            c + k_up * h_up,
+            c + k_side * (hw * 0.45) + k_up * (h_up * 0.55),
+            c + k_side * hw,
+            c - k_up * h_dn,
+        ])
+    rarm.add_loft(b_rings, "Accent_BladeWhite", cap_start=True, cap_end=True)
 
     head = SculptMesh("HeadGroup")
     head_top, _ = build_chiseled_head(head, scale=1.00, gender="male", pitch_deg=3.0, mat=WHITE)

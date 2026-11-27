@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Mat_VibrantSky
+  m_Name: VibrantDaySky
   m_Shader: {fileID: 4800000, guid: 35647eda2cc3646ed8251d204e20ce7e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

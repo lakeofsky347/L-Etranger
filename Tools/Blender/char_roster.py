@@ -532,7 +532,7 @@ def build_raymond():
                         mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
                         stance_x=0.018, shoe_style="oxford")
 
-    # Rolled-up dress shirt sleeves + vivid MAGENTA multi-strip wrap on LEFT hand!
+    # Rolled-up dress shirt sleeves + vivid MAGENTA multi-strip wrap on RIGHT hand (canonical GDD / novel)!
     sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
     el_l = sh_l + Vector((-0.056, -0.28, -0.012))
     wr_l = sh_l + Vector((-0.068, -0.56,  0.038))
@@ -541,13 +541,13 @@ def build_raymond():
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE,
-                    mat_lining=SLATE, hand_pose="relaxed",
-                    hand_wrap_mat="Accent_RaymondMagenta")
+                    mat_lining=SLATE, hand_pose="relaxed")
 
     rarm = SculptMesh("RightArmGroup", pivot_unity=sh_r)
     build_arm_chain(rarm, sh_r, el_r, wr_r, side=1.0, gender="male",
                     sleeve_style="rolled", mat_skin=WHITE, mat_sleeve=WHITE,
-                    mat_lining=SLATE, hand_pose="relaxed")
+                    mat_lining=SLATE, hand_pose="relaxed",
+                    hand_wrap_mat="Accent_RaymondMagenta")
 
     head = SculptMesh("HeadGroup")
     head_top, _ = build_chiseled_head(head, scale=1.02, gender="male", mat=WHITE)
@@ -555,67 +555,132 @@ def build_raymond():
 
 
 # ==============================================================================
-# 6. OLD SALAMANO (Stooped Elderly Posture, TRUE Open-Front Overcoat, Leash Grip)
+# 6. OLD SALAMANO (Deeply Hunched ~1.58m Elder, Bent-Knee Shuffle, Worn Overcoat)
 # ==============================================================================
 
-def build_salamano():
-    pelvis_y = 0.90
-    shoulder_y = 1.43
-    body = SculptMesh("Body")
-    # Distinct weathered forward-stooped posture matching concept_characters_v2!
-    lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=17.0,
-                          mat=SLATE, broad_scale=0.96, waist_scale=1.04, hip_scale=1.02)
+def _build_shuffling_bent_legs(mesh_builder, hip_y=0.80, hip_x=0.092,
+                               mat_leg=WHITE, mat_shoe=SLATE):
+    """
+    Weathered elderly arthritic legs: 14-degree bent knees, slight shuffling stagger,
+    baggy worn trousers (NO crisp young fashion crease!), planted strictly at y = 0.000m.
+    """
+    for side in (-1.0, 1.0):
+        hx = side * hip_x
+        kx = side * (hip_x + 0.014)
+        ax = side * (hip_x + 0.018)
+        # Subtle shuffling stagger (right foot slightly ahead, left trailing)
+        z_stagger = 0.032 if side > 0 else -0.022
+        knee_z = 0.078 + z_stagger * 0.55
+        ankle_z = z_stagger
 
-    # TRUE open-front knee-length tailored overcoat shell revealing inner slate waistcoat & trousers!
+        slices = [
+            (hip_y + 0.04, hx,                  0.000,            0.082, 0.090, 0.003, 0.002),
+            (hip_y * 0.86, hx + side * 0.005,   knee_z * 0.32,    0.077, 0.086, 0.003, 0.002),
+            (hip_y * 0.70, kx - side * 0.002,   knee_z * 0.72,    0.072, 0.080, 0.004, 0.003),
+            (hip_y * 0.55, kx,                  knee_z,           0.068, 0.075, 0.005, 0.003),  # bent arthritic knee!
+            (hip_y * 0.42, kx + side * 0.002,   knee_z * 0.68,    0.065, 0.072, 0.004, 0.003),
+            (hip_y * 0.28, ax - side * 0.002,   knee_z * 0.34,    0.062, 0.068, 0.003, 0.002),
+            (hip_y * 0.16, ax,                  ankle_z + 0.008,  0.058, 0.064, 0.003, 0.002),
+            (0.086,        ax,                  ankle_z + 0.002,  0.056, 0.063, 0.002, 0.002),
+            (0.060,        ax,                  ankle_z + 0.004,  0.059, 0.066, 0.002, 0.002),  # baggy trouser cuff
+        ]
+        rings = [
+            anatomical_ring(x, y, z, rx, rz, n=14, crease_front=cf, crease_back=cb, back_flat=0.06)
+            for (y, x, z, rx, rz, cf, cb) in slices
+        ]
+        mesh_builder.add_loft(rings, mat_leg, cap_start=True, cap_end=True)
+        build_sculpted_shoe(mesh_builder, ax, ankle_z, mat=mat_shoe, style="oxford",
+                            foot_yaw_deg=side * 11.0, mat_skin=mat_leg)
+
+    # Pelvis trouser bridge
+    pb_w = hip_x + 0.074
+    pb_d = 0.108
+    pelv_bridge = [
+        anatomical_ring(0.0, hip_y - 0.07, 0.008, pb_w * 0.68, pb_d * 0.74, n=16, back_flat=0.08),
+        anatomical_ring(0.0, hip_y - 0.02, 0.006, pb_w * 0.90, pb_d * 0.90, n=16, back_flat=0.08),
+        anatomical_ring(0.0, hip_y + 0.03, 0.002, pb_w * 0.96, pb_d * 0.95, n=16, back_flat=0.08),
+        anatomical_ring(0.0, hip_y + 0.08, 0.000, pb_w * 0.92, pb_d * 0.90, n=16, back_flat=0.08),
+    ]
+    mesh_builder.add_loft(pelv_bridge, mat_leg, cap_start=True, cap_end=True)
+
+
+def build_salamano():
+    """
+    Faithful Camusian Old Salamano (~1.58m visual height):
+      - Deeply stooped kyphotic spine (33° forward pitch + sculpted rounded upper-back hunch)
+      - Bent-knee shuffling elderly stance (NOT straight young model legs!)
+      - Dropped-shoulder, worn loose-hanging old overcoat over slate undershirt/waistcoat
+      - Head jutted forward & bowed low; left hand grips canary leash loop at (-0.245, 0.71, 0.140)
+    """
+    pelvis_y = 0.80
+    shoulder_y = 1.29
+    body = SculptMesh("Body")
+    lm = build_torso_core(body, pelvis_y, shoulder_y, gender="male", stoop_deg=33.0,
+                          mat=SLATE, broad_scale=0.88, waist_scale=1.08, hip_scale=1.00)
+
+    # Sculpted kyphotic upper-back hunch ridge (rounded aged back silhouette!)
+    hunch_rings = [
+        anatomical_ring(0.0, 0.99, lm["offset_z"](0.38) - 0.036, 0.148, 0.084, n=14, back_flat=0.02),
+        anatomical_ring(0.0, 1.10, lm["offset_z"](0.62) - 0.056, 0.172, 0.104, n=14, back_flat=0.02),
+        anatomical_ring(0.0, 1.20, lm["offset_z"](0.82) - 0.064, 0.166, 0.106, n=14, back_flat=0.02),
+        anatomical_ring(0.0, 1.28, lm["offset_z"](0.96) - 0.044, 0.132, 0.082, n=14, back_flat=0.02),
+        anatomical_ring(0.0, 1.33, lm["offset_z"](1.02) - 0.018, 0.082, 0.056, n=14, back_flat=0.04),
+    ]
+    body.add_loft(hunch_rings, WHITE, cap_start=True, cap_end=True)
+
+    # Worn, slightly saggy loose-draped old overcoat sloping naturally from stooped shoulders down to knees
     build_pleated_skirt_or_robe(
-        body, shoulder_y - 0.14, 0.50,
-        0.194, 0.132, 0.242, 0.178,
+        body, shoulder_y - 0.03, 0.43,
+        0.184, 0.130, 0.252, 0.198,
         mat=WHITE, mat_lining=SLATE,
-        pleat_amp=0.010, pleat_freq=8, n=22, steps=10,
-        z_top=lm["shoulder_z"] + 0.008, z_hem=0.012,
-        front_split=True, front_split_gap=0.072, hem_thickness=0.016
+        pleat_amp=0.012, pleat_freq=7, n=22, steps=12,
+        z_top=lm["shoulder_z"] - 0.008, z_hem=0.044,
+        front_split=True, front_split_gap=0.078, hem_thickness=0.015
     )
 
-    # Crisp wide notched overcoat lapels framing the open V front!
-    build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
-                                     style="notched", width=0.165, depth_y=0.31,
-                                     mat=WHITE, mat_inner=SLATE, chest_z_offset=0.008)
+    # Draped upper-shoulder worn coat yoke seamlessly uniting stooped back hunch & front lapels
+    yoke_rings = [
+        anatomical_ring(0.0, shoulder_y - 0.08, lm["shoulder_z"] - 0.004, 0.190, 0.128, n=16, back_flat=0.05),
+        anatomical_ring(0.0, shoulder_y - 0.02, lm["shoulder_z"] - 0.006, 0.184, 0.114, n=16, back_flat=0.05),
+        anatomical_ring(0.0, shoulder_y + 0.03, lm["shoulder_z"] + 0.002, 0.140, 0.092, n=16, back_flat=0.06),
+    ]
+    body.add_loft(yoke_rings, WHITE, cap_start=True, cap_end=True)
 
-    # Tailored overcoat side flap pockets & welt breast pocket!
+    # Modest worn soft-rolled old coat collar & drooping lapels (less crisp than Raymond/Boss)
+    build_tailored_collar_and_lapels(body, lm["neck_pos"], lm["chest_front"],
+                                     style="notched", width=0.146, depth_y=0.26,
+                                     mat=WHITE, mat_inner=SLATE, chest_z_offset=0.016)
+
+    # Sagging old side coat pockets
     for side in (-1.0, 1.0):
         body.add_beveled_box(
-            (side * 0.142, 0.93, 0.118), (0.095, 0.032, 0.014), WHITE,
-            rot_euler_deg=(0, side * 32, -side * 6), bevel=0.18
+            (side * 0.148, 0.80, 0.145), (0.098, 0.036, 0.016), WHITE,
+            rot_euler_deg=(6, side * 30, -side * 10), bevel=0.20
         )
-    body.add_beveled_box(
-        (-0.102, 1.24, lm["chest_front"].z + 0.006), (0.072, 0.022, 0.012), WHITE,
-        rot_euler_deg=(0, -20, 4), bevel=0.18
-    )
 
-    # Full trousers visible cleanly through the open front coat vent!
-    build_standing_legs(body, hip_y=0.89, hip_x=0.095, gender="male",
-                        mat_leg=WHITE, mat_shoe=SLATE, trousers=True,
-                        stance_x=0.015, shoe_style="oxford")
+    # Bent-knee shuffling elderly legs & worn shoes
+    _build_shuffling_bent_legs(body, hip_y=pelvis_y, hip_x=0.092, mat_leg=WHITE, mat_shoe=SLATE)
 
-    # Left hand grips CANARY-YELLOW leash handle loop at exact (-0.245, 0.87, 0.085)
-    sh_l, sh_r = lm["shoulder_l"], lm["shoulder_r"]
-    el_l = sh_l + Vector((-0.038, -0.26, 0.030))
-    wr_l = Vector((-0.245, 0.87, 0.085))
-    el_r = sh_r + Vector(( 0.042, -0.26, 0.020))
-    wr_r = sh_r + Vector(( 0.058, -0.53, 0.062))
+    # Dropped slumped shoulders & bent arms; left hand grips CANARY leash loop at (-0.245, 0.71, 0.140)
+    sh_l = lm["shoulder_l"] + Vector(( 0.012, -0.025, 0.018))
+    sh_r = lm["shoulder_r"] + Vector((-0.012, -0.025, 0.018))
+    el_l = sh_l + Vector((-0.044, -0.24, 0.060))
+    wr_l = Vector((-0.245, 0.71, 0.140))
+    el_r = sh_r + Vector(( 0.046, -0.24, 0.055))
+    wr_r = sh_r + Vector(( 0.048, -0.49, 0.118))
 
     build_arm_chain(body, sh_l, el_l, wr_l, side=-1.0, gender="male",
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="grip")
 
-    # Sculpted canary-yellow leash handle loop held cleanly inside Salamano's left grip!
+    # Sculpted canary-yellow leash handle loop gripped cleanly in Salamano's lowered left hand!
     loop_pts = [
-        wr_l + Vector((-0.008, -0.012,  0.016)),
-        wr_l + Vector((-0.026, -0.065,  0.034)),
-        wr_l + Vector((-0.024, -0.125,  0.028)),
-        wr_l + Vector(( 0.000, -0.150,  0.012)),
-        wr_l + Vector(( 0.014, -0.095, -0.006)),
-        wr_l + Vector(( 0.004, -0.020,  0.004)),
+        wr_l + Vector((-0.008, -0.010,  0.016)),
+        wr_l + Vector((-0.024, -0.062,  0.032)),
+        wr_l + Vector((-0.022, -0.118,  0.024)),
+        wr_l + Vector(( 0.000, -0.140,  0.008)),
+        wr_l + Vector(( 0.014, -0.088, -0.006)),
+        wr_l + Vector(( 0.004, -0.018,  0.004)),
     ]
     body.add_tube(loop_pts, [0.0085] * len(loop_pts), "Accent_Canary", n=8)
 
@@ -624,228 +689,261 @@ def build_salamano():
                     sleeve_style="long_tailored", mat_skin=WHITE, mat_sleeve=WHITE,
                     mat_lining=SLATE, hand_pose="relaxed")
 
+    # Gaunt aged head jutted forward & bowed down (28° pitch)
     head = SculptMesh("HeadGroup")
-    head_top, _ = build_chiseled_head(head, scale=1.00, gender="male", pitch_deg=18.0, mat=WHITE)
-    return _finalize_character(body, head, lm["neck_pos"], head_top, rarm, sh_r, wr_r, wr_l)
+    neck_anchor = lm["neck_pos"] + Vector((0.0, -0.018, 0.036))
+    head_top, _ = build_chiseled_head(head, scale=0.96, gender="male", pitch_deg=28.0, mat=WHITE)
+    return _finalize_character(body, head, neck_anchor, head_top, rarm, sh_r, wr_r, wr_l)
 
 
 # ==============================================================================
-# 7. SALAMANO'S DOG (Museum-Grade Lean Faceted Whippet/Greyhound, ~1,800-2,300 tris!)
+# 7. SALAMANO'S DOG (Aged Mangy Bow-Backed Spaniel / Épagneul, ~2,600+ tris!)
 # ==============================================================================
 
-def _dog_ring(cx, cy, cz, rx, ry, n=16, spine_ridge=0.006, brisket_keel=0.008, tuck_flat=0.0):
-    """Anatomical sighthound cross-section ring in X-Y plane at longitudinal coordinate cz."""
+def _spaniel_ring(cx, cy, cz, rx, ry, n=16, spine_knob=0.007, belly_sag=0.008):
+    """Aged bow-backed spaniel cross-section: knobby spine ridge, softer sagging belly, NO sighthound keel."""
     pts = []
     for k in range(n):
         ang = 2.0 * math.pi * k / n
         ca, sa = math.cos(ang), math.sin(ang)
         lx = ca * rx
         ly = sa * ry
-        # Crisp dorsal spine ridge along top (+Y)
-        if sa > 0.45:
-            ly += spine_ridge * ((sa - 0.45) / 0.55) ** 1.4
-            lx *= (1.0 - 0.14 * ((sa - 0.45) / 0.55))
-        # Narrow sculpted sighthound brisket keel along bottom (-Y)
-        if sa < -0.35:
-            f = ((-sa) - 0.35) / 0.65
-            ly -= brisket_keel * (f ** 1.3)
-            lx *= (1.0 - (0.28 + tuck_flat) * f)
+        # Slight bony/knobby elderly dorsal ridge along top (+Y)
+        if sa > 0.50:
+            f = (sa - 0.50) / 0.50
+            ly += spine_knob * (f ** 1.3)
+            lx *= (1.0 - 0.16 * f)
+        # Soft sagging old belly along bottom (-Y)
+        if sa < -0.30:
+            f = ((-sa) - 0.30) / 0.70
+            ly -= belly_sag * (f ** 1.2)
+            lx *= (1.0 - 0.08 * f)
         pts.append((cx + lx, cy + ly, cz))
     return pts
 
 
-def _build_dog_paw(mesh_builder, x, z, mat_paw=WHITE, mat_pads=SLATE, width=0.032):
-    """Sculpted 4-toed greyhound paw planted STRICTLY at y = 0.000m."""
-    # Main metacarpal/metatarsal paw block flush at y = 0.000m
+def _build_dog_paw(mesh_builder, x, z, mat_paw=WHITE, mat_pads=SLATE, width=0.036):
+    """Slightly splayed elderly spaniel paw planted STRICTLY at y = 0.000m."""
     slices = [
-        (z - 0.022, 0.000, 0.036, width * 0.50),
-        (z - 0.004, 0.000, 0.032, width * 0.56),
-        (z + 0.018, 0.000, 0.024, width * 0.54),
-        (z + 0.034, 0.002, 0.014, width * 0.36),
+        (z - 0.022, 0.000, 0.030, width * 0.54),
+        (z - 0.002, 0.000, 0.028, width * 0.62),
+        (z + 0.018, 0.000, 0.022, width * 0.58),
+        (z + 0.034, 0.002, 0.013, width * 0.40),
     ]
     rings = []
     for lz, yb, yt, hw in slices:
         ym = (yb + yt) * 0.52
         rings.append([
-            (x - hw * 0.85, yb, lz),
-            (x + hw * 0.85, yb, lz),
+            (x - hw * 0.88, yb, lz),
+            (x + hw * 0.88, yb, lz),
             (x + hw,        ym, lz),
-            (x + hw * 0.55, yt, lz),
-            (x - hw * 0.55, yt, lz),
+            (x + hw * 0.58, yt, lz),
+            (x - hw * 0.58, yt, lz),
             (x - hw,        ym, lz),
         ])
     mesh_builder.add_loft(rings, mat_paw, cap_start=True, cap_end=True)
-    # 3 distinct arched faceted toe knuckles at front of paw!
-    for tx_off, tz_ext in ((-0.011, 0.036), (0.0, 0.042), (0.011, 0.036)):
+    for tx_off, tz_ext in ((-0.013, 0.035), (0.0, 0.040), (0.013, 0.035)):
         mesh_builder.add_tube(
-            [(x + tx_off, 0.015, z + 0.014),
-             (x + tx_off, 0.013, z + tz_ext * 0.72),
-             (x + tx_off, 0.006, z + tz_ext)],
-            [0.0065, 0.0058, 0.0040], mat_pads, n=6
+            [(x + tx_off, 0.013, z + 0.014),
+             (x + tx_off, 0.011, z + tz_ext * 0.72),
+             (x + tx_off, 0.005, z + tz_ext)],
+            [0.0068, 0.0060, 0.0044], mat_pads, n=6
         )
+
+
+def _add_mange_scab_patch(mesh_builder, center, radii, rot_euler_deg, mat_scab=SLATE):
+    """Sculpt an irregular multi-faceted raised/crusted mange/fur-loss patch on the old spaniel's hide."""
+    cx, cy, cz = center
+    rx, ry, rz = radii
+    ax, ay, az = [math.radians(a) for a in rot_euler_deg]
+    rot = Matrix.Rotation(ay, 3, 'Y') @ Matrix.Rotation(ax, 3, 'X') @ Matrix.Rotation(az, 3, 'Z')
+    c = Vector((cx, cy, cz))
+
+    # Irregular 7-sided rough faceted scab crust (organic asymmetry!)
+    ang_scales = [1.05, 0.82, 1.14, 0.90, 1.18, 0.78, 0.96]
+    rings = []
+    for h_frac, sc in ((-0.35, 0.92), (0.15, 1.00), (0.65, 0.76), (1.00, 0.42)):
+        ring = []
+        for k, asc in enumerate(ang_scales):
+            ang = 2.0 * math.pi * k / len(ang_scales)
+            lx = math.cos(ang) * rx * sc * asc
+            lz = math.sin(ang) * rz * sc * asc
+            ly = h_frac * ry
+            ring.append(c + rot @ Vector((lx, ly, lz)))
+        rings.append(ring)
+    mesh_builder.add_loft(rings, mat_scab, cap_start=True, cap_end=True, closed=True)
 
 
 def build_salamano_dog():
     """
-    Museum-grade lean faceted Whippet/Greyhound faithfully matching concept_characters_v2!
-      - Paws planted strictly at y = 0.000m, facing Unity +Z
-      - Deep barrel ribcage -> razor-sharp tucked greyhound waist -> sweeping muscular hind thighs/hocks
-      - Arched neck, chiseled sighthound skull & snout, delicate folded rose ears
-      - Thick beveled Accent_Canary collar + D-ring + smooth 12-segment curved Accent_Canary leash
-        terminating at (+0.215, 0.87, -0.055) so placing dog at (-0.46, 0, 0.14) connects cleanly to Salamano's grip!
+    Faithful Camusian Aged Mangy Spaniel (épagneul, 8 years old with skin scabs):
+      - Low, hunched, frail posture: shoulder height ~0.36m, paws planted strictly at y = 0.000m
+      - Arched/knobby elderly back + slightly sagging weak belly (ZERO greyhound tuck!)
+      - Short stiff slightly bowed arthritic legs & low tucked drooping tail
+      - Weary downward-hanging head & LONG DROOPING FACETED SPANIEL EARS draping past jaw
+      - Irregular faceted mange/baldness scab patches in Mat_ActorCoolSlate contrasting against Mat_ActorCoolWhite
+      - Sole vivid accent: thick beveled Accent_Canary collar + curved catenary leash connecting cleanly to
+        Salamano's lowered left hand grip at (+0.215, 0.71, 0.000) for Unity offset (-0.46, 0, 0.14)!
     """
     body = SculptMesh("Body")
 
-    # 1) Sculpted Sighthound Torso (13 stations x 16 facets — deep chest, dramatic tucked loin, croup!)
+    # 1) Low, Frail, Hunched Elderly Spaniel Torso (12 stations x 16 facets — shoulder ~0.36m, hunched mid-back!)
     torso_slices = [
-        # (z, cy, rx, ry, spine, keel, tuck)
-        (-0.30, 0.435, 0.026, 0.032, 0.003, 0.000, 0.00),  # tail root croup
-        (-0.26, 0.455, 0.056, 0.062, 0.005, 0.002, 0.05),  # rump
-        (-0.20, 0.470, 0.074, 0.082, 0.007, 0.003, 0.10),  # muscular pelvis/haunch
-        (-0.14, 0.472, 0.064, 0.072, 0.007, 0.003, 0.22),  # tucked flank!
-        (-0.08, 0.468, 0.054, 0.062, 0.008, 0.004, 0.28),  # razor-lean greyhound waist!
-        (-0.02, 0.452, 0.064, 0.084, 0.008, 0.008, 0.16),  # rear ribcage arch
-        ( 0.05, 0.422, 0.080, 0.114, 0.008, 0.014, 0.08),  # deepest barrel ribcage!
-        ( 0.12, 0.418, 0.085, 0.118, 0.007, 0.015, 0.05),  # sternal chest peak!
-        ( 0.18, 0.432, 0.084, 0.106, 0.006, 0.012, 0.04),  # sculpted shoulder blades
-        ( 0.23, 0.452, 0.072, 0.088, 0.005, 0.008, 0.02),  # prosternum brisket point
-        ( 0.27, 0.472, 0.056, 0.066, 0.004, 0.004, 0.00),  # neck transition
-        ( 0.30, 0.490, 0.044, 0.052, 0.002, 0.000, 0.00),  # neck root
+        # (z, cy, rx, ry, spine_knob, belly_sag)
+        (-0.27, 0.255, 0.032, 0.036, 0.004, 0.002),  # drooped croup / tail root
+        (-0.23, 0.285, 0.062, 0.068, 0.007, 0.005),  # weak rump
+        (-0.17, 0.305, 0.078, 0.078, 0.009, 0.008),  # hindquarters
+        (-0.11, 0.316, 0.074, 0.076, 0.011, 0.011),  # hunched loin arch!
+        (-0.04, 0.320, 0.078, 0.082, 0.012, 0.014),  # peak bow-back + soft saggy belly!
+        ( 0.03, 0.314, 0.084, 0.088, 0.011, 0.014),  # ribcage (slightly knobby/scabby)
+        ( 0.10, 0.306, 0.088, 0.090, 0.009, 0.012),  # mid chest
+        ( 0.16, 0.304, 0.086, 0.086, 0.008, 0.008),  # hunched shoulders (~0.36–0.39m top)
+        ( 0.21, 0.300, 0.074, 0.074, 0.006, 0.005),  # brisket front
+        ( 0.25, 0.296, 0.058, 0.060, 0.004, 0.003),  # slumped neck root
     ]
     torso_rings = [
-        _dog_ring(0.0, cy, z, rx, ry, n=16, spine_ridge=sp, brisket_keel=kl, tuck_flat=tk)
-        for (z, cy, rx, ry, sp, kl, tk) in torso_slices
+        _spaniel_ring(0.0, cy, z, rx, ry, n=16, spine_knob=sp, belly_sag=bs)
+        for (z, cy, rx, ry, sp, bs) in torso_slices
     ]
-    body.add_loft(torso_rings, WHITE, cap_start=True, cap_end=True)
+    # Alternate subtle slate patch ring on mid-back for additional mangy coat breakup
+    ring_mats = [WHITE, WHITE, SLATE, WHITE, WHITE, SLATE, WHITE, WHITE, WHITE]
+    body.add_loft(torso_rings, WHITE, cap_start=True, cap_end=True, ring_mats=ring_mats)
 
-    # 2) Slender S-curved whip-like greyhound tail
+    # 1b) Sculpted Irregular Mange / Scabbed Fur-Loss Patches (Mat_ActorCoolSlate on dorsal spine, ribs & flanks!)
+    mange_patches = [
+        (( 0.012, 0.398, -0.02), (0.044, 0.014, 0.058), (  6,  14,  -8)),   # hunched spine scab
+        ((-0.022, 0.390,  0.09), (0.038, 0.013, 0.046), ( -4, -18,  16)),   # shoulder blade bald patch
+        (( 0.074, 0.342,  0.04), (0.030, 0.012, 0.048), (  8,  10, -68)),   # right rib mange crust
+        ((-0.076, 0.338, -0.06), (0.032, 0.012, 0.052), ( -6, -12,  72)),   # left rib mange crust
+        (( 0.062, 0.345, -0.16), (0.034, 0.012, 0.042), ( 12,  22, -55)),   # right rump patch
+        ((-0.060, 0.332, -0.18), (0.028, 0.011, 0.040), ( 14, -20,  58)),   # left haunch patch
+        (( 0.048, 0.352,  0.16), (0.026, 0.011, 0.034), ( -8,  25, -48)),   # front shoulder patch
+        ((-0.052, 0.348,  0.14), (0.028, 0.011, 0.036), ( -6, -24,  52)),   # left shoulder patch
+        (( 0.004, 0.382, -0.14), (0.036, 0.012, 0.044), ( 14,   8,   4)),   # lower back crust
+        (( 0.000, 0.365,  0.20), (0.032, 0.011, 0.030), (-12,   0,   0)),   # nape bald patch
+    ]
+    for p_ctr, p_rad, p_rot in mange_patches:
+        _add_mange_scab_patch(body, p_ctr, p_rad, p_rot, mat_scab=SLATE)
+
+    # 2) Low, Weak, Tucked/Drooping Tail hanging downward between hind legs!
     tail_pts = [
-        (0.0, 0.450, -0.28),
-        (0.0, 0.415, -0.34),
-        (0.0, 0.350, -0.39),
-        (0.0, 0.275, -0.43),
-        (0.0, 0.220, -0.46),
-        (0.0, 0.208, -0.50),
-        (0.0, 0.228, -0.53),
+        (0.0, 0.260, -0.265),
+        (0.0, 0.228, -0.305),
+        (0.0, 0.180, -0.318),
+        (0.0, 0.132, -0.306),
+        (0.0, 0.098, -0.285),
     ]
-    body.add_tube(tail_pts, [0.022, 0.018, 0.015, 0.012, 0.009, 0.007, 0.0045], WHITE, n=8)
+    body.add_tube(tail_pts, [0.020, 0.016, 0.013, 0.010, 0.0065], SLATE, n=8)
 
-    # 3) Muscular sculpted shoulder blades, slender front legs & sweeping angled hind legs!
+    # 3) Short, Stiff, Slightly Bowed Arthritic Spaniel Legs (planted strictly at y = 0.000m!)
     for side in (-1.0, 1.0):
-        # Front leg (left in Body; right in RightArmGroup for hierarchy contract)
+        # Short bowed front leg (left in Body; right in RightArmGroup)
         fl_pts = [
-            (side * 0.058, 0.475, 0.165),  # scapula shoulder blade
-            (side * 0.066, 0.395, 0.190),  # shoulder joint
-            (side * 0.064, 0.315, 0.165),  # elbow angle
-            (side * 0.062, 0.220, 0.174),  # slender forearm
-            (side * 0.061, 0.120, 0.180),  # lower radius
-            (side * 0.061, 0.062, 0.186),  # carpal wrist
-            (side * 0.061, 0.024, 0.200),  # pastern
+            (side * 0.064, 0.310, 0.145),
+            (side * 0.076, 0.245, 0.162),  # slightly bowed-out arthritic elbow!
+            (side * 0.074, 0.175, 0.152),
+            (side * 0.068, 0.105, 0.160),
+            (side * 0.066, 0.052, 0.170),
+            (side * 0.066, 0.022, 0.180),
         ]
         fl_rads = [
-            (0.028, 0.044), (0.028, 0.036), (0.023, 0.028),
-            (0.020, 0.023), (0.016, 0.018), (0.014, 0.016), (0.013, 0.015)
+            (0.028, 0.036), (0.026, 0.030), (0.023, 0.025),
+            (0.019, 0.021), (0.017, 0.018), (0.015, 0.017)
         ]
         if side < 0:
             body.add_tube(fl_pts, fl_rads, WHITE, n=10)
-            _build_dog_paw(body, side * 0.061, 0.208, mat_paw=WHITE, mat_pads=SLATE)
+            _build_dog_paw(body, side * 0.066, 0.186, mat_paw=WHITE, mat_pads=SLATE)
 
-        # Hind leg: broad muscular thigh -> stifle knee -> sweeping tibia -> crisp rear hock -> slender metatarsal -> paw!
+        # Short, slightly crouched arthritic hind leg (dropped weak hock)
         hl_pts = [
-            (side * 0.056, 0.472, -0.195),  # hip / gluteal haunch
-            (side * 0.068, 0.388, -0.155),  # broad upper thigh
-            (side * 0.066, 0.310, -0.138),  # stifle (knee forward!)
-            (side * 0.064, 0.235, -0.195),  # angled muscular gaskin
-            (side * 0.063, 0.168, -0.242),  # sharp sighthound rear hock!
-            (side * 0.062, 0.095, -0.224),  # slender metatarsal
-            (side * 0.062, 0.024, -0.198),  # pastern into paw
+            (side * 0.064, 0.295, -0.175),
+            (side * 0.074, 0.232, -0.145),  # stiff thigh
+            (side * 0.074, 0.175, -0.132),  # bent stifle
+            (side * 0.070, 0.118, -0.176),  # low dropped hock
+            (side * 0.068, 0.064, -0.170),
+            (side * 0.068, 0.022, -0.156),
         ]
         hl_rads = [
-            (0.036, 0.056), (0.034, 0.054), (0.026, 0.038),
-            (0.022, 0.030), (0.017, 0.022), (0.014, 0.017), (0.013, 0.015)
+            (0.032, 0.044), (0.029, 0.040), (0.024, 0.030),
+            (0.020, 0.024), (0.017, 0.019), (0.015, 0.017)
         ]
         body.add_tube(hl_pts, hl_rads, WHITE, n=10)
-        _build_dog_paw(body, side * 0.062, -0.190, mat_paw=WHITE, mat_pads=SLATE)
+        _build_dog_paw(body, side * 0.068, -0.150, mat_paw=WHITE, mat_pads=SLATE)
 
     # Front right leg in RightArmGroup
-    rleg_pivot = Vector((0.058, 0.475, 0.165))
+    rleg_pivot = Vector((0.064, 0.310, 0.145))
     rarm = SculptMesh("RightArmGroup", pivot_unity=rleg_pivot)
     fr_pts = [
-        (0.058, 0.475, 0.165),
-        (0.066, 0.395, 0.190),
-        (0.064, 0.315, 0.165),
-        (0.062, 0.220, 0.174),
-        (0.061, 0.120, 0.180),
-        (0.061, 0.062, 0.186),
-        (0.061, 0.024, 0.200),
+        (0.064, 0.310, 0.145),
+        (0.076, 0.245, 0.162),
+        (0.074, 0.175, 0.152),
+        (0.068, 0.105, 0.160),
+        (0.066, 0.052, 0.170),
+        (0.066, 0.022, 0.180),
     ]
     fr_rads = [
-        (0.028, 0.044), (0.028, 0.036), (0.023, 0.028),
-        (0.020, 0.023), (0.016, 0.018), (0.014, 0.016), (0.013, 0.015)
+        (0.028, 0.036), (0.026, 0.030), (0.023, 0.025),
+        (0.019, 0.021), (0.017, 0.018), (0.015, 0.017)
     ]
     rarm.add_tube(fr_pts, fr_rads, WHITE, n=10)
-    _build_dog_paw(rarm, 0.061, 0.208, mat_paw=WHITE, mat_pads=SLATE)
+    _build_dog_paw(rarm, 0.066, 0.186, mat_paw=WHITE, mat_pads=SLATE)
 
-    # 4) Arched Muscular Neck + Thick Beveled CANARY-YELLOW Collar + Brass D-Ring!
-    neck_pivot = Vector((0.0, 0.475, 0.265))
+    # 4) Low Forward-Slumped Neck + Thick Beveled CANARY-YELLOW Collar + Brass D-Ring!
+    neck_pivot = Vector((0.0, 0.298, 0.228))
     head = SculptMesh("HeadGroup", pivot_unity=neck_pivot)
 
     neck_pts = [
-        (0.0, 0.465, 0.245),
-        (0.0, 0.515, 0.275),
-        (0.0, 0.568, 0.298),
-        (0.0, 0.618, 0.314),
-        (0.0, 0.652, 0.320),
+        (0.0, 0.302, 0.218),
+        (0.0, 0.296, 0.256),
+        (0.0, 0.288, 0.292),
+        (0.0, 0.280, 0.322),
     ]
     head.add_tube(
         neck_pts,
-        [(0.052, 0.062), (0.047, 0.055), (0.042, 0.048), (0.038, 0.044), (0.036, 0.040)],
+        [(0.056, 0.060), (0.052, 0.055), (0.048, 0.050), (0.045, 0.046)],
         WHITE, n=14
     )
 
-    # Thick beveled CANARY-YELLOW leather collar snugly hugging mid-neck!
+    # Thick beveled CANARY-YELLOW collar snugly around the low slumped neck!
     collar_pts = [
-        (0.0, 0.525, 0.278),
-        (0.0, 0.542, 0.286),
-        (0.0, 0.566, 0.296),
-        (0.0, 0.580, 0.302),
+        (0.0, 0.298, 0.246),
+        (0.0, 0.295, 0.264),
+        (0.0, 0.291, 0.284),
+        (0.0, 0.288, 0.296),
     ]
     head.add_tube(
         collar_pts,
-        [(0.050, 0.056), (0.056, 0.062), (0.055, 0.060), (0.048, 0.054)],
+        [(0.055, 0.058), (0.061, 0.065), (0.060, 0.064), (0.053, 0.056)],
         "Accent_Canary", n=16
     )
-    # Sculpted D-ring clasp on collar's upper-right edge connecting to leash!
-    head.add_beveled_box((0.036, 0.566, 0.284), (0.016, 0.022, 0.020), "Accent_SunGold", bevel=0.25)
+    # Brass D-ring clasp on upper-right side of collar
+    head.add_beveled_box((0.042, 0.348, 0.270), (0.016, 0.022, 0.020), "Accent_SunGold", bevel=0.25)
 
-    # Smooth 12-segment gracefully arching CANARY-YELLOW leash from collar D-ring -> Salamano's left hand!
-    # In dog space, Salamano's left hand grip (-0.245, 0.87, 0.085) is (+0.215, 0.87, -0.055)!
-    p_start = Vector((0.038, 0.565, 0.280))
-    p_c1 = Vector((0.095, 0.495, 0.165))
-    p_c2 = Vector((0.185, 0.615, 0.025))
-    p_end = Vector((0.215, 0.855, -0.055))
+    # Smooth 14-segment catenary CANARY-YELLOW leash from low collar D-ring -> Salamano's lowered left grip!
+    # In dog space (placed at (-0.46, 0, 0.14)), Salamano's left grip (-0.245, 0.71, 0.140) is (+0.215, 0.71, 0.000)!
+    p_start = Vector((0.042, 0.352, 0.268))
+    p_c1 = Vector((0.098, 0.305, 0.180))
+    p_c2 = Vector((0.185, 0.455, 0.055))
+    p_end = Vector((0.215, 0.700, 0.000))
     leash_pts = []
-    for i in range(13):
-        t = i / 12.0
+    for i in range(15):
+        t = i / 14.0
         mt = 1.0 - t
-        # Cubic Bezier graceful catenary hang up to Salamano's hand!
         pt = (mt**3) * p_start + 3 * (mt**2) * t * p_c1 + 3 * mt * (t**2) * p_c2 + (t**3) * p_end
         leash_pts.append(pt)
     body.add_tube(leash_pts, [0.0082] * len(leash_pts), "Accent_Canary", n=8)
 
-    # 5) Chiseled Sighthound Skull, Sleek Snout Bridge, Jawline, Nose Tip & Folded Rose Ears!
-    # 11 stations x 14 facets
+    # 5) Weary Downward-Hanging Elderly Spaniel Skull & Softer Blunter Muzzle (sniffing/panting low!)
     skull_slices = [
         # (z, cy, rx, ry, brow_pinch, jaw_taper)
-        (0.250, 0.668, 0.028, 0.030, 0.05, 0.10),  # occiput peak
-        (0.278, 0.678, 0.046, 0.048, 0.08, 0.12),  # back cranium
-        (0.312, 0.680, 0.052, 0.053, 0.12, 0.15),  # broad cranial dome / cheeks
-        (0.346, 0.674, 0.048, 0.047, 0.18, 0.18),  # planar orbital / brow stop
-        (0.376, 0.660, 0.039, 0.038, 0.22, 0.22),  # upper snout bridge
-        (0.412, 0.646, 0.030, 0.030, 0.20, 0.24),  # mid sleek muzzle
-        (0.452, 0.635, 0.023, 0.024, 0.18, 0.24),  # tapered fore-snout
-        (0.486, 0.628, 0.018, 0.019, 0.14, 0.20),  # nostril plane
-        (0.506, 0.626, 0.012, 0.013, 0.10, 0.15),  # nose tip
+        (0.290, 0.292, 0.036, 0.038, 0.04, 0.08),  # back occiput
+        (0.322, 0.298, 0.056, 0.056, 0.06, 0.10),  # rounded spaniel cranium dome
+        (0.356, 0.292, 0.060, 0.056, 0.10, 0.12),  # broad brow & cheeks
+        (0.386, 0.278, 0.050, 0.046, 0.14, 0.14),  # spaniel forehead stop
+        (0.414, 0.258, 0.038, 0.036, 0.12, 0.14),  # upper blunt muzzle
+        (0.444, 0.242, 0.032, 0.032, 0.10, 0.12),  # square-ish drooping spaniel flews/jowls
+        (0.470, 0.232, 0.026, 0.026, 0.08, 0.10),  # fore-snout
+        (0.488, 0.228, 0.018, 0.018, 0.06, 0.08),  # nose tip
     ]
     skull_rings = []
     n_sk = 14
@@ -864,36 +962,38 @@ def build_salamano_dog():
         skull_rings.append(ring)
     head.add_loft(skull_rings, WHITE, cap_start=True, cap_end=True)
 
-    # Crisp dark slate sculpted nose tip
-    head.add_beveled_box((0.0, 0.629, 0.506), (0.022, 0.018, 0.014), SLATE, bevel=0.28)
+    # Dark slate sculpted wet nose tip & small mange patch on crown
+    head.add_beveled_box((0.0, 0.230, 0.490), (0.028, 0.022, 0.016), SLATE, bevel=0.28)
+    _add_mange_scab_patch(head, (-0.016, 0.348, 0.336), (0.022, 0.008, 0.026), (8, -14, 18), mat_scab=SLATE)
 
-    # Sculpted delicate folded greyhound rose ears (swept gracefully back along occiput!)
+    # 6) SIGNATURE LONG DROOPING FACETED SPANIEL EARS (épagneul — hanging heavy & low past jawline!)
     for side in (-1.0, 1.0):
         ear_pts = [
-            (side * 0.042, 0.706, 0.302),
-            (side * 0.062, 0.708, 0.282),
-            (side * 0.072, 0.684, 0.258),
-            (side * 0.066, 0.648, 0.240),
-            (side * 0.056, 0.624, 0.232),
+            (side * 0.050, 0.312, 0.344),  # ear attachment on side of cranium
+            (side * 0.072, 0.292, 0.342),  # outer folded ear shoulder
+            (side * 0.078, 0.244, 0.340),  # mid heavy hanging ear flap
+            (side * 0.074, 0.194, 0.344),  # lower drooping flap past jaw!
+            (side * 0.064, 0.152, 0.350),  # heavy rounded/faceted spaniel ear tip!
         ]
         ear_nrms = [
-            (side * 0.75, 0.55, 0.35),
-            (side * 0.85, 0.42, 0.30),
-            (side * 0.92, 0.15, 0.35),
-            (side * 0.90, -0.10, 0.42),
-            (side * 0.85, -0.20, 0.48),
+            (side * 0.85,  0.45, 0.10),
+            (side * 0.96,  0.18, 0.08),
+            (side * 0.98, -0.05, 0.08),
+            (side * 0.96, -0.15, 0.12),
+            (side * 0.92, -0.24, 0.16),
         ]
         head.add_cloth_strip(
-            ear_pts, ear_nrms, [0.026, 0.036, 0.034, 0.024, 0.012],
-            0.010, WHITE, bevel=0.22
+            ear_pts, ear_nrms, [0.036, 0.054, 0.062, 0.056, 0.032],
+            0.013, WHITE, bevel=0.24
         )
-        # Subtle dark inner ear shadow recess
-        head.add_beveled_box((side * 0.054, 0.678, 0.268), (0.010, 0.032, 0.024), SLATE, bevel=0.2)
+        # Slate inner ear fold & mangy ear-edge scuff
+        head.add_beveled_box((side * 0.062, 0.242, 0.340), (0.010, 0.072, 0.034), SLATE, bevel=0.20)
+        _add_mange_scab_patch(head, (side * 0.081, 0.220, 0.342), (0.016, 0.007, 0.022), (0, 0, -side * 86), mat_scab=SLATE)
 
-    head_top_local = Vector((0.0, 0.735, 0.312)) - neck_pivot
+    head_top_local = Vector((0.0, 0.358, 0.335)) - neck_pivot
     return _finalize_character(
         body, head, neck_pivot, head_top_local,
-        rarm, rleg_pivot, Vector((0.061, 0.062, 0.186)), Vector((-0.061, 0.062, 0.186))
+        rarm, rleg_pivot, Vector((0.066, 0.052, 0.170)), Vector((-0.066, 0.052, 0.170))
     )
 
 

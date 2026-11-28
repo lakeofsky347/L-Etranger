@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using Outstander.Audio;
 using Outstander.Core;
 using Outstander.Gameplay;
@@ -61,6 +62,7 @@ namespace Outstander.Scenes
         public FirstPersonHandsAnimator handsAnimator;
         public WorldInteractor worldInteractor;
         public PhysiologicalAudioDirector audioDirector;
+        public AlgiersScheduleDirector scheduleDirector;
 
         public GameStage CurrentStage { get; private set; } = GameStage.Title;
         public EndingId ResolvedEnding { get; private set; } = EndingId.None;
@@ -116,6 +118,12 @@ namespace Outstander.Scenes
         private bool _prePauseLookAllowed;
         private bool _prePauseInteractorEnabled;
 
+        // Active Algiers dialogue NPC animation/facing restoration
+        private ActorPoseInitializer _activeDialoguePose;
+        private Transform _activeDialogueNpcTransform;
+        private Quaternion _activeDialoguePrevRot;
+        private bool _hasActiveDialogueNpc;
+
         private void Awake()
         {
             ResolveMissingReferences();
@@ -168,6 +176,11 @@ namespace Outstander.Scenes
             if (handsAnimator == null) handsAnimator = FindAnyObjectByType<FirstPersonHandsAnimator>();
             if (worldInteractor == null) worldInteractor = FindAnyObjectByType<WorldInteractor>();
             if (audioDirector == null) audioDirector = FindAnyObjectByType<PhysiologicalAudioDirector>();
+            if (scheduleDirector == null) scheduleDirector = FindAnyObjectByType<AlgiersScheduleDirector>();
+            if (scheduleDirector != null)
+            {
+                scheduleDirector.Initialize(algiersRoot, courtRoot, mainDirectionalLight, daySkyMaterial, nightSkyMaterial);
+            }
         }
 
         private void Update()
@@ -381,6 +394,22 @@ namespace Outstander.Scenes
             vertigoDirector?.SetVertigoTarget(vertigo);
             audioDirector?.SetPhysiologicalState(heat, vertigo, false);
             handsAnimator?.SetTremor(tremor);
+
+            if (handsAnimator != null)
+            {
+                // Shield brow from blinding 42°C sun while walking across beach; raise Revolver when nearing spring or holding Space
+                bool drawRevolver = _holdActionProgress > 0.02f || proximity01 >= 0.62f || Engine.InspectedBeachSpringForSecret;
+                if (drawRevolver)
+                {
+                    if (handsAnimator.CurrentMode != HeldItemMode.Revolver)
+                        handsAnimator.SetHeldItem(HeldItemMode.Revolver);
+                }
+                else if (heat >= 0.45f || vertigo >= 0.45f)
+                {
+                    if (handsAnimator.CurrentMode != HeldItemMode.ShieldSun)
+                        handsAnimator.SetHeldItem(HeldItemMode.ShieldSun);
+                }
+            }
         }
 
         private void UpdateHoldActionInput(Keyboard kb)
@@ -705,6 +734,7 @@ namespace Outstander.Scenes
         {
             CurrentStage = GameStage.PrologueVigil;
             SetZoneActive(vigil: true, algiers: false, beach: false, court: false, prison: false);
+            ApplyZoneAtmosphere(GameStage.PrologueVigil);
 
             if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
             if (mainDirectionalLight != null)
@@ -754,6 +784,7 @@ namespace Outstander.Scenes
                             Engine.DrankCoffeeAtVigil = true;
                             Engine.RefusedCoffinView = true;
                             Engine.AdjustHiddenStats(1, 0, 0);
+                            handsAnimator?.SetHeldItem(HeldItemMode.CoffeeMug);
                             Engine.AddEvidence("E01_VIGIL", "第1日 守灵夜", "在母亲灵前喝了热牛奶咖啡，并平静地说不用打开棺盖", "连生母遗容都不肯看一眼，却端着咖啡神色自若！", "养老院看门人");
                             _vigilStep = 1;
                             AdvanceVigilBeat();
@@ -825,6 +856,7 @@ namespace Outstander.Scenes
                         () =>
                         {
                             Engine.AdjustHiddenStats(0, 0, 1);
+                            handsAnimator?.SetHeldItem(HeldItemMode.None);
                             _vigilStep = 2;
                             AdvanceVigilBeat();
                         })
@@ -921,7 +953,7 @@ namespace Outstander.Scenes
             vertigoDirector?.SetVertigoTarget(0f);
             vertigoDirector?.SetPassiveDesaturation(Engine.ComputePassiveWorldDesaturation());
 
-            handsAnimator?.SetHeldItem(HeldItemMode.Cigarette);
+            handsAnimator?.SetHeldItem(HeldItemMode.None);
             handsAnimator?.SetTremor(0f);
 
             audioDirector?.SetZoneAmbience(AudioZone.Algiers);
@@ -946,6 +978,7 @@ namespace Outstander.Scenes
             }
 
             ApplyAlgiersDaySunlight();
+            scheduleDirector?.RefreshAlgiersWorldForCurrentTime(Engine, _completedTodayEvents, _trackedAlgiersEventId, isEndingReunion: false);
             vertigoDirector?.SetPassiveDesaturation(Engine.ComputePassiveWorldDesaturation());
             audioDirector?.SetPhysiologicalState(Engine.SensoryHeat, 0f, false);
             audioDirector?.PlayCalendarFlip();
@@ -1301,10 +1334,21 @@ namespace Outstander.Scenes
 
         private void RefreshAlgiersEventMarkers()
         {
+            if (scheduleDirector != null)
+            {
+                scheduleDirector.RefreshAlgiersWorldForCurrentTime(Engine, _completedTodayEvents, _trackedAlgiersEventId, isEndingReunion: false);
+            }
+
             foreach (var kv in _algiersMarkers)
             {
                 if (kv.Value == null) continue;
                 bool available = !IsAlgiersEventLocked(kv.Key, out _);
+                if (scheduleDirector != null && string.Equals(kv.Key, "boss", StringComparison.OrdinalIgnoreCase) &&
+                    (scheduleDirector.CurrentTimeOfDay == AlgiersTimeOfDay.SaturdayDusk ||
+                     scheduleDirector.CurrentTimeOfDay == AlgiersTimeOfDay.Day11Night))
+                {
+                    available = false;
+                }
                 kv.Value.SetActive(available);
                 if (kv.Key != _trackedAlgiersEventId)
                 {
@@ -1633,6 +1677,7 @@ namespace Outstander.Scenes
                 _activeSpeakerName = GetAlgiersEventShortTitle(norm);
                 _checkLookAway = true;
                 playerController?.SmoothLookAt(_activeSpeakerWorldPos, 0.42f);
+                BeginNpcDialoguePose(norm);
             }
             else
             {
@@ -2286,6 +2331,7 @@ namespace Outstander.Scenes
 
         private void HandleBalconySleep()
         {
+            handsAnimator?.SetHeldItem(HeldItemMode.Cigarette);
             audioDirector?.PlayCigaretteDraw();
             bool clockwork = Engine.Bonds[NpcId.RobotWoman].phase == RelationshipPhase.ClockworkAssimilation;
 
@@ -2314,6 +2360,9 @@ namespace Outstander.Scenes
             {
                 CheckLookAwayPenalty(Engine.GetDayWeekdayLabel(), _activeSpeakerName);
             }
+
+            EndNpcDialoguePose();
+            handsAnimator?.SetHeldItem(HeldItemMode.None);
 
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
             if (!string.IsNullOrEmpty(norm) && norm != "balcony")
@@ -2422,6 +2471,7 @@ namespace Outstander.Scenes
             DisarmSecretBeachTapQte();
 
             SetZoneActive(vigil: false, algiers: false, beach: true, court: false, prison: false);
+            ApplyZoneAtmosphere(GameStage.BeachClimax);
             if (beachSkyMaterial != null) RenderSettings.skybox = beachSkyMaterial;
             else if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
             if (mainDirectionalLight != null)
@@ -2444,7 +2494,7 @@ namespace Outstander.Scenes
             vertigoDirector?.SetBaseFov(66f);
             vertigoDirector?.SetVertigoImmediate(0.22f, 0.0f);
 
-            handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
+            handsAnimator?.SetHeldItem(HeldItemMode.ShieldSun);
             handsAnimator?.SetTremor(0.48f);
 
             audioDirector?.SetZoneAmbience(AudioZone.Beach);
@@ -2558,8 +2608,16 @@ namespace Outstander.Scenes
 
             audioDirector?.PlayTriggerClick();
             audioDirector?.PlayGunshotEcho();
+            handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
             handsAnimator?.TriggerRecoil();
             handsAnimator?.SetTremor(0.95f);
+
+            // Trigger Musa's collapse animation on gunshot!
+            if (beachRoot != null)
+            {
+                var musaPose = beachRoot.GetComponentInChildren<ActorPoseInitializer>(true);
+                musaPose?.PlayState("Musa_Collapse", 0.12f);
+            }
 
             Engine.AddEvidence(
                 "E12_BEACH_SHOTS",
@@ -2593,6 +2651,8 @@ namespace Outstander.Scenes
             DisarmSecretBeachTapQte();
 
             SetZoneActive(vigil: false, algiers: false, beach: false, court: true, prison: false);
+            ApplyZoneAtmosphere(GameStage.PrisonCollapseAndTrial);
+            scheduleDirector?.ConfigureCourtroomWitnesses(courtRoot, Engine, 0);
             if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
             if (mainDirectionalLight != null)
             {
@@ -2612,7 +2672,7 @@ namespace Outstander.Scenes
             vertigoDirector?.SetBaseFov(62f);
             vertigoDirector?.SetVertigoImmediate(0.0f, 0.0f);
 
-            handsAnimator?.SetHeldItem(HeldItemMode.None);
+            handsAnimator?.SetHeldItem(HeldItemMode.GripDock);
             handsAnimator?.SetTremor(0.18f);
 
             audioDirector?.SetZoneAmbience(AudioZone.Courtroom);
@@ -2712,6 +2772,7 @@ namespace Outstander.Scenes
             // Beat 2: Dynamic Witness Testimony Beat
             if (_trialStep == 2)
             {
+                scheduleDirector?.ConfigureCourtroomWitnesses(courtRoot, Engine, 2);
                 int witnessCount = Engine.CountAuthenticWitnesses();
                 string witnessProse;
                 if (witnessCount >= 3)
@@ -2752,6 +2813,7 @@ namespace Outstander.Scenes
 
             if (_trialStep == 3)
             {
+                scheduleDirector?.ConfigureCourtroomWitnesses(courtRoot, Engine, 3);
                 audioDirector?.PlayGavelStrike();
                 audioDirector?.PlayPuppetSnap();
                 marionetteStage?.SetTheaterActive(true, 1.15f);
@@ -2797,6 +2859,12 @@ namespace Outstander.Scenes
 
             bool hasPrisonZone = prisonRoot != null;
             SetZoneActive(vigil: false, algiers: false, beach: false, court: !hasPrisonZone, prison: hasPrisonZone);
+            ApplyZoneAtmosphere(GameStage.PrisonCellChaplain);
+            if (prisonRoot != null)
+            {
+                var chaplainPose = prisonRoot.GetComponentInChildren<ActorPoseInitializer>(true);
+                chaplainPose?.PlayState("Talk_Restrained", 0.25f);
+            }
 
             if (nightSkyMaterial != null) RenderSettings.skybox = nightSkyMaterial;
             if (mainDirectionalLight != null)
@@ -2878,6 +2946,11 @@ namespace Outstander.Scenes
             DisarmHoldAction();
 
             Engine.BurstAtChaplain = true;
+            if (prisonRoot != null)
+            {
+                var chaplainPose = prisonRoot.GetComponentInChildren<ActorPoseInitializer>(true);
+                chaplainPose?.PlayState("Chaplain_Hands", 0.2f);
+            }
             EndingId resolved = Engine.EvaluateTrialEnding();
 
             // High-Mask Reversal (Mask >= 6): tries to scream, but conditioned politeness & silver strings pull player back into Ending 3C!
@@ -2951,8 +3024,9 @@ namespace Outstander.Scenes
         /// </summary>
         private void TriggerEnding3DReleaseSkyCinematography()
         {
-            // Switch lighting and skybox to crisp, sunlit Mediterranean morning sky and hide enclosed cell roof so the sky fills the camera
+            // Switch lighting and skybox to crisp, sunlit Mediterranean morning sky and arrange ONLY Marie, Celeste & Salamano (+dog) at sunlit steps!
             SetZoneActive(vigil: false, algiers: true, beach: false, court: false, prison: false);
+            scheduleDirector?.RefreshAlgiersWorldForCurrentTime(Engine, null, null, isEndingReunion: true);
             if (balconyPlayerSpawn != null)
             {
                 playerController?.TeleportTo(balconyPlayerSpawn.position, balconyPlayerSpawn.eulerAngles.y, 2f);
@@ -3158,15 +3232,113 @@ namespace Outstander.Scenes
             return null;
         }
 
+        private void BeginNpcDialoguePose(string eventKey)
+        {
+            EndNpcDialoguePose();
+            if (scheduleDirector == null) return;
+            GameObject npcGo = scheduleDirector.GetAlgiersNpcObject(eventKey);
+            if (npcGo == null) return;
+
+            _activeDialogueNpcTransform = npcGo.transform;
+            _activeDialoguePrevRot = npcGo.transform.localRotation;
+            _activeDialoguePose = npcGo.GetComponentInChildren<ActorPoseInitializer>(true);
+            _hasActiveDialogueNpc = true;
+
+            if (_activeDialoguePose != null)
+            {
+                if (!_activeDialoguePose.IsSeated && playerController != null)
+                {
+                    Vector3 toPlayer = playerController.transform.position - npcGo.transform.position;
+                    toPlayer.y = 0f;
+                    if (toPlayer.sqrMagnitude > 0.01f)
+                    {
+                        npcGo.transform.rotation = Quaternion.LookRotation(toPlayer.normalized, Vector3.up);
+                    }
+                    _activeDialoguePose.PlayState("Talk_Restrained", 0.2f);
+                }
+                if (playerCameraPivot != null)
+                {
+                    _activeDialoguePose.SetTemporaryLookTarget(playerCameraPivot);
+                }
+            }
+        }
+
+        private void EndNpcDialoguePose()
+        {
+            if (!_hasActiveDialogueNpc) return;
+            if (_activeDialoguePose != null)
+            {
+                _activeDialoguePose.ClearTemporaryLookTarget();
+                _activeDialoguePose.RevertToInitialState(0.25f);
+            }
+            if (_activeDialogueNpcTransform != null)
+            {
+                _activeDialogueNpcTransform.localRotation = _activeDialoguePrevRot;
+            }
+            _activeDialoguePose = null;
+            _activeDialogueNpcTransform = null;
+            _hasActiveDialogueNpc = false;
+        }
+
+        private void ApplyZoneAtmosphere(GameStage stage)
+        {
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+
+            switch (stage)
+            {
+                case GameStage.PrologueVigil:
+                    RenderSettings.ambientSkyColor = new Color(0.54f, 0.44f, 0.30f);
+                    RenderSettings.ambientEquatorColor = Palette.SaffronWall * 0.44f;
+                    RenderSettings.ambientGroundColor = Palette.UltramarineShadow * 0.56f;
+                    RenderSettings.fogColor = new Color(0.58f, 0.46f, 0.34f);
+                    RenderSettings.fogDensity = 0.011f;
+                    break;
+
+                case GameStage.BeachClimax:
+                    RenderSettings.ambientSkyColor = Palette.BeachSkyTop * 0.68f;
+                    RenderSettings.ambientEquatorColor = Palette.BeachSkyHorizon * 0.58f;
+                    RenderSettings.ambientGroundColor = Palette.CoralTerracotta * 0.48f;
+                    RenderSettings.fogColor = new Color(0.98f, 0.80f, 0.46f);
+                    RenderSettings.fogDensity = 0.0082f;
+                    break;
+
+                case GameStage.PrisonCollapseAndTrial:
+                    RenderSettings.ambientSkyColor = Palette.SaffronWall * 0.48f;
+                    RenderSettings.ambientEquatorColor = Palette.CoralTerracotta * 0.38f;
+                    RenderSettings.ambientGroundColor = Palette.CourtFloorUltramarine * 0.62f;
+                    RenderSettings.fogColor = new Color(0.48f, 0.35f, 0.26f);
+                    RenderSettings.fogDensity = 0.0085f;
+                    break;
+
+                case GameStage.PrisonCellChaplain:
+                    RenderSettings.ambientSkyColor = new Color(0.14f, 0.24f, 0.48f);
+                    RenderSettings.ambientEquatorColor = new Color(0.18f, 0.26f, 0.46f);
+                    RenderSettings.ambientGroundColor = Palette.CellNightBlue * 0.88f;
+                    RenderSettings.fogColor = new Color(0.06f, 0.11f, 0.24f);
+                    RenderSettings.fogDensity = 0.0135f;
+                    break;
+
+                default:
+                    RenderSettings.ambientSkyColor = Palette.CobaltSky * 0.62f;
+                    RenderSettings.ambientEquatorColor = Palette.SaffronWall * 0.45f;
+                    RenderSettings.ambientGroundColor = Palette.UltramarineShadow * 0.52f;
+                    RenderSettings.fogColor = new Color(0.64f, 0.82f, 0.96f);
+                    RenderSettings.fogDensity = 0.0048f;
+                    break;
+            }
+        }
+
         private string CurrentStageLabel()
         {
             switch (CurrentStage)
             {
-                case GameStage.PrologueVigil: return "序章 · 马朗戈养老院 [WASD 移动 · E 观察 · 1/2/3 抉择 · Esc 暂停]";
-                case GameStage.AlgiersBalconyCalendar: return $"第一部 · {Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C [WASD 走近标记按 E · M/Tab 地图 · Esc 暂停]";
-                case GameStage.BeachClimax: return "第18日 · 42°C 马松海滩 [WASD 靠近泉眼按 E · 长按空格或按 1 抉择 · Esc 暂停]";
-                case GameStage.PrisonCollapseAndTrial: return "第二部 · 提线木偶戏法庭 [E 握被告栏 · 1/2 抉择 · Esc 暂停]";
-                case GameStage.PrisonCellChaplain: return "终幕 · 死囚牢房星空 [E 仰望星空 · 长按 空格键 爆发 · Esc 暂停]";
+                case GameStage.PrologueVigil: return "序章 · 马朗戈养老院 [WASD 移动 · 右键拖拽 / F 锁定视角 · E 观察 · 1/2/3 抉择 · Esc 暂停]";
+                case GameStage.AlgiersBalconyCalendar: return $"第一部 · {Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C [WASD 移动 · 右键拖拽 / F 锁定视角 · E 互动 · M/Tab 地图 · Esc 暂停]";
+                case GameStage.BeachClimax: return "第18日 · 42°C 马松海滩 [WASD 移动 · 右键拖拽 / F 锁定视角 · E 观察泉眼 · 长按空格/1 抉择 · Esc 暂停]";
+                case GameStage.PrisonCollapseAndTrial: return "第二部 · 提线木偶戏法庭 [右键拖拽 / F 锁定视角 · E 握被告栏 · 1/2 抉择 · Esc 暂停]";
+                case GameStage.PrisonCellChaplain: return "终幕 · 死囚牢房星空 [WASD 移动 · 右键拖拽 / F 锁定视角 · E 仰望星空 · 长按空格爆发 · Esc 暂停]";
                 default: return "";
             }
         }

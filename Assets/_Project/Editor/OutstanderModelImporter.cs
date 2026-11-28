@@ -15,6 +15,8 @@ namespace Outstander.EditorTools
     {
         public const string ModelsRoot = "Assets/_Project/Models/";
         public const string CharactersRoot = "Assets/_Project/Models/Characters/";
+        public const string ScenesModelsRoot = "Assets/_Project/Models/Scenes/";
+        public const string PropsModelsRoot = "Assets/_Project/Models/Props/";
         public const string SharedMotionsRoot = "Assets/_Project/Animations/SharedMotions/";
         public const string CanonicalMaterialsDir = "Assets/_Project/Materials/Canonical";
         public const string VigilMosaicTexPath = "Assets/_Project/Materials/VigilMosaicFloor.png";
@@ -99,17 +101,24 @@ namespace Outstander.EditorTools
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                 importer.importAnimation = true;
                 importer.resampleCurves = true;
+                importer.generateSecondaryUV = false;
                 return;
             }
 
+            string fileName = Path.GetFileName(assetPath);
+            bool isRiggedFpHand =
+                string.Equals(fileName, "FP_LeftHand.fbx", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, "FP_RightHand.fbx", StringComparison.OrdinalIgnoreCase);
+
             if (assetPath.StartsWith(CharactersRoot, StringComparison.OrdinalIgnoreCase))
             {
-                string fileName = Path.GetFileName(assetPath);
+                importer.generateSecondaryUV = false;
                 if (string.Equals(fileName, "Char_SalamanoDog.fbx", StringComparison.OrdinalIgnoreCase))
                 {
                     importer.animationType = ModelImporterAnimationType.Generic;
                     importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                     importer.importAnimation = true;
+                    importer.resampleCurves = true;
                 }
                 else if (fileName.IndexOf("_Seated", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
@@ -123,10 +132,30 @@ namespace Outstander.EditorTools
                     importer.importAnimation = true;
                 }
             }
+            else if (isRiggedFpHand)
+            {
+                // Preserve the 12-bone Generic skeleton on FP_LeftHand / FP_RightHand for procedural finger articulation
+                importer.animationType = ModelImporterAnimationType.Generic;
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                importer.importAnimation = false;
+                importer.generateSecondaryUV = false;
+            }
             else
             {
                 importer.animationType = ModelImporterAnimationType.None;
                 importer.importAnimation = false;
+
+                bool isStaticSceneOrProp =
+                    assetPath.StartsWith(ScenesModelsRoot, StringComparison.OrdinalIgnoreCase) ||
+                    assetPath.StartsWith(PropsModelsRoot, StringComparison.OrdinalIgnoreCase);
+                importer.generateSecondaryUV = isStaticSceneOrProp;
+                if (isStaticSceneOrProp)
+                {
+                    importer.secondaryUVHardAngle = 88f;
+                    importer.secondaryUVPackMargin = 4f;
+                    importer.secondaryUVAngleDistortion = 8f;
+                    importer.secondaryUVAreaDistortion = 15f;
+                }
             }
         }
 
@@ -139,10 +168,11 @@ namespace Outstander.EditorTools
 
             if (!(assetImporter is ModelImporter importer)) return;
 
-            ModelImporterClipAnimation[] clips = importer.clipAnimations;
+            // Always pull fresh defaultClipAnimations from the FBX so newly exported takes never get masked by stale .meta clip names
+            ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
             if (clips == null || clips.Length == 0)
             {
-                clips = importer.defaultClipAnimations;
+                clips = importer.clipAnimations;
             }
             if (clips == null || clips.Length == 0) return;
 
@@ -151,15 +181,24 @@ namespace Outstander.EditorTools
             {
                 var clip = clips[i];
                 string lower = (fileStem + "_" + clip.name).ToLowerInvariant();
-                bool isOneShot = lower.Contains("collapse") || lower.Contains("fall") || lower.Contains("draw_knife") || lower.Contains("slash");
-                clip.loopTime = !isOneShot;
-                clip.loopPose = !isOneShot;
-                clip.lockRootRotation = true;
-                clip.lockRootHeightY = true;
-                clip.lockRootPositionXZ = true;
-                clip.keepOriginalOrientation = true;
-                clip.keepOriginalPositionY = true;
-                clip.keepOriginalPositionXZ = true;
+                if (isDog)
+                {
+                    // Both Dog_Idle_Breathe and Dog_Walk_Slow loop cleanly on Generic rig
+                    clip.loopTime = true;
+                    clip.loopPose = false;
+                }
+                else
+                {
+                    bool isOneShot = lower.Contains("collapse") || lower.Contains("fall");
+                    clip.loopTime = !isOneShot;
+                    clip.loopPose = !isOneShot;
+                    clip.lockRootRotation = true;
+                    clip.lockRootHeightY = true;
+                    clip.lockRootPositionXZ = true;
+                    clip.keepOriginalOrientation = true;
+                    clip.keepOriginalPositionY = true;
+                    clip.keepOriginalPositionXZ = true;
+                }
                 clips[i] = clip;
             }
             importer.clipAnimations = clips;
@@ -387,21 +426,21 @@ namespace Outstander.EditorTools
             Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(VigilMosaicTexPath);
 
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(VigilMosaicMatPath);
-            Shader litShader = Shader.Find("Universal Render Pipeline/Lit");
-            if (litShader == null)
+            Shader facetedShader = Shader.Find("Outstander/FacetedLowPolyLit");
+            if (facetedShader == null)
             {
-                litShader = Shader.Find("Outstander/FacetedLowPolyLit");
+                facetedShader = Shader.Find("Universal Render Pipeline/Lit");
             }
 
             if (mat == null)
             {
-                mat = new Material(litShader) { name = "Mat_VigilMosaicFloor" };
+                mat = new Material(facetedShader) { name = "Mat_VigilMosaicFloor" };
                 ConfigureMosaicMaterial(mat, tex);
                 AssetDatabase.CreateAsset(mat, VigilMosaicMatPath);
             }
             else
             {
-                if (mat.shader != litShader) mat.shader = litShader;
+                if (mat.shader != facetedShader) mat.shader = facetedShader;
                 ConfigureMosaicMaterial(mat, tex);
                 EditorUtility.SetDirty(mat);
             }
@@ -412,18 +451,36 @@ namespace Outstander.EditorTools
         private static void ConfigureMosaicMaterial(Material mat, Texture2D tex)
         {
             mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_UseBaseMap"))
+            {
+                mat.SetFloat("_UseBaseMap", 1f);
+            }
+            mat.EnableKeyword("_USE_BASEMAP");
+
             if (tex != null && mat.HasProperty("_BaseMap"))
             {
                 mat.SetTexture("_BaseMap", tex);
                 mat.SetTextureScale("_BaseMap", new Vector2(5.5f, 5.0f));
             }
-            if (mat.HasProperty("_Smoothness"))
+            if (mat.HasProperty("_ShadowTint"))
             {
-                mat.SetFloat("_Smoothness", 0.14f);
+                mat.SetColor("_ShadowTint", Palette.UltramarineShadow);
             }
-            if (mat.HasProperty("_Metallic"))
+            if (mat.HasProperty("_OutlineWidth"))
             {
-                mat.SetFloat("_Metallic", 0.0f);
+                mat.SetFloat("_OutlineWidth", 0.0f);
+            }
+            if (mat.HasProperty("_SkewFactor"))
+            {
+                mat.SetFloat("_SkewFactor", 1.0f);
+            }
+            if (mat.HasProperty("_AmbientStrength"))
+            {
+                mat.SetFloat("_AmbientStrength", 0.28f);
+            }
+            if (mat.HasProperty("_FacetContrast"))
+            {
+                mat.SetFloat("_FacetContrast", 0.14f);
             }
         }
 

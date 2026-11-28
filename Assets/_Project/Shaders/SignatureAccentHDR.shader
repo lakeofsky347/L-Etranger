@@ -7,6 +7,7 @@ Shader "Outstander/SignatureAccentHDR"
         _HDRBoost ("Base HDR Boost", Range(0.5, 4.0)) = 1.24
         _RimBoost ("Rim Flare Boost", Range(0.0, 2.0)) = 0.42
         _PulseSpeed ("Vertigo Pulse Speed", Range(0.0, 10.0)) = 2.6
+        _SkewFactor ("Spatial Skew Factor", Range(0, 1)) = 0.40
         _OutlineWidth ("Outline Width", Range(0.0, 0.03)) = 0.0
         _OutlineColor ("Outline Color", Color) = (0.063, 0.188, 0.549, 1)
     }
@@ -19,6 +20,34 @@ Shader "Outstander/SignatureAccentHDR"
             "RenderType" = "Opaque"
             "Queue" = "Geometry+5"
         }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor;
+            half4 _ShadowTint;
+            float _HDRBoost;
+            float _RimBoost;
+            float _PulseSpeed;
+            float _SkewFactor;
+            float _OutlineWidth;
+            half4 _OutlineColor;
+        CBUFFER_END
+
+        float _GlobalVertigoHighlight;
+        float4 _GlobalSpatialSkew;
+
+        // Unified clean perspective shear (zero sine/jelly wave) matching FacetedLowPolyLit.
+        // Default _SkewFactor = 0.40 locks character accents 100% to Mat_ActorCoolWhite character bodies.
+        float3 ApplyGlobalSkew(float3 posWS, float skewFactor)
+        {
+            float3 relPos = posWS - _WorldSpaceCameraPos;
+            posWS.x += _GlobalSpatialSkew.x * relPos.y * skewFactor;
+            posWS.z += _GlobalSpatialSkew.y * relPos.y * skewFactor;
+            return posWS;
+        }
+        ENDHLSL
 
         Pass
         {
@@ -33,14 +62,15 @@ Shader "Outstander/SignatureAccentHDR"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
+            #pragma multi_compile_instancing
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -48,28 +78,19 @@ Shader "Outstander/SignatureAccentHDR"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS   : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
-
-            CBUFFER_START(UnityPerMaterial)
-                half4 _BaseColor;
-                half4 _ShadowTint;
-                float _HDRBoost;
-                float _RimBoost;
-                float _PulseSpeed;
-                float _OutlineWidth;
-                half4 _OutlineColor;
-            CBUFFER_END
-
-            float _GlobalVertigoHighlight;
-            float4 _GlobalSpatialSkew;
 
             Varyings vert(Attributes IN)
             {
-                Varyings OUT;
+                Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
+
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
-                float3 relPos = posWS - _WorldSpaceCameraPos;
-                posWS.x += _GlobalSpatialSkew.x * relPos.y * 0.45;
-                posWS.z += _GlobalSpatialSkew.y * relPos.y * 0.45;
+                posWS = ApplyGlobalSkew(posWS, _SkewFactor);
                 OUT.positionWS = posWS;
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
@@ -78,6 +99,9 @@ Shader "Outstander/SignatureAccentHDR"
 
             half4 frag(Varyings IN) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
+
                 float3 dpdx = ddx(IN.positionWS);
                 float3 dpdy = ddy(IN.positionWS);
                 float3 crossN = cross(dpdy, dpdx);
@@ -114,7 +138,7 @@ Shader "Outstander/SignatureAccentHDR"
                 float combinedLit = saturate(max(litMask, addFactor));
                 half3 facetShade = lerp(_ShadowTint.rgb, _BaseColor.rgb, half(lerp(0.68, 1.0, combinedLit)));
 
-                // Strictly bypasses _GlobalWorldDesaturation and surges dramatically in chroma + HDR radiance during intense emotion!
+                // Strictly bypasses _GlobalWorldDesaturation and surges dramatically in chroma + HDR radiance during intense emotion.
                 half lum = dot(facetShade, half3(0.299h, 0.587h, 0.114h));
                 half3 hyperVivid = max(half3(0.0h, 0.0h, 0.0h), lerp(half3(lum, lum, lum), facetShade, half(1.0 + _GlobalVertigoHighlight * 0.72)));
 
@@ -142,36 +166,29 @@ Shader "Outstander/SignatureAccentHDR"
             #pragma target 3.0
             #pragma vertex vertOutline
             #pragma fragment fragOutline
-
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile_instancing
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
-
-            CBUFFER_START(UnityPerMaterial)
-                half4 _BaseColor;
-                half4 _ShadowTint;
-                float _HDRBoost;
-                float _RimBoost;
-                float _PulseSpeed;
-                float _OutlineWidth;
-                half4 _OutlineColor;
-            CBUFFER_END
-
-            float _GlobalVertigoHighlight;
-            float4 _GlobalSpatialSkew;
 
             Varyings vertOutline(Attributes IN)
             {
-                Varyings OUT;
+                Varyings OUT = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
+
                 if (_OutlineWidth <= 0.0001)
                 {
                     OUT.positionCS = float4(0.0, 0.0, 0.0, 0.0);
@@ -179,9 +196,7 @@ Shader "Outstander/SignatureAccentHDR"
                 }
 
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
-                float3 relPos = posWS - _WorldSpaceCameraPos;
-                posWS.x += _GlobalSpatialSkew.x * relPos.y * 0.45;
-                posWS.z += _GlobalSpatialSkew.y * relPos.y * 0.45;
+                posWS = ApplyGlobalSkew(posWS, _SkewFactor);
 
                 float3 normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
                 float camDist = length(posWS - _WorldSpaceCameraPos);
@@ -193,6 +208,9 @@ Shader "Outstander/SignatureAccentHDR"
 
             half4 fragOutline(Varyings IN) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(IN);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
+
                 if (_OutlineWidth <= 0.0001)
                 {
                     discard;
@@ -202,7 +220,118 @@ Shader "Outstander/SignatureAccentHDR"
             ENDHLSL
         }
 
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex ShadowPassVertex
+            #pragma fragment ShadowPassFragment
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings ShadowPassVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+
+                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                posWS = ApplyGlobalSkew(posWS, _SkewFactor);
+                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                    float3 lightDirectionWS = normalize(_LightPosition - posWS);
+                #else
+                    float3 lightDirectionWS = _LightDirection;
+                #endif
+
+                float4 posCS = TransformWorldToHClip(ApplyShadowBias(posWS, normalWS, lightDirectionWS));
+                output.positionCS = ApplyShadowClamping(posCS);
+                return output;
+            }
+
+            half4 ShadowPassFragment(Varyings input) : SV_TARGET
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ColorMask R
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex DepthOnlyVertex
+            #pragma fragment DepthOnlyFragment
+            #pragma multi_compile_instancing
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings DepthOnlyVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+
+                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                posWS = ApplyGlobalSkew(posWS, _SkewFactor);
+                output.positionCS = TransformWorldToHClip(posWS);
+                return output;
+            }
+
+            half DepthOnlyFragment(Varyings input) : SV_TARGET
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                return input.positionCS.z;
+            }
+            ENDHLSL
+        }
     }
 }

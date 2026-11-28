@@ -18,10 +18,12 @@ namespace Outstander.Gameplay
         public bool IsMouseLookToggled { get; private set; }
 
         private CharacterController _cc;
+        private FirstPersonHandsAnimator _handsAnimator;
         private float _yaw;
         private float _pitch;
         private float _smoothedYaw;
         private float _smoothedPitch;
+        private float _verticalVelocity;
         private float _stepTimer;
         private int _lastStepHalfCycle;
         private Vector3 _basePivotLocalPos;
@@ -48,6 +50,7 @@ namespace Outstander.Gameplay
         {
             _cc = GetComponent<CharacterController>();
             if (ordealController == null) ordealController = GetComponent<OrdealController>();
+            if (handsVisualRoot != null) _handsAnimator = handsVisualRoot.GetComponent<FirstPersonHandsAnimator>();
             if (cameraPivot != null) _basePivotLocalPos = cameraPivot.localPosition;
         }
 
@@ -57,6 +60,7 @@ namespace Outstander.Gameplay
             transform.position = worldPos;
             _yaw = _smoothedYaw = yaw;
             _pitch = _smoothedPitch = pitch;
+            _verticalVelocity = 0f;
             _stepTimer = 0f;
             _lastStepHalfCycle = 0;
             _autoLookActive = false;
@@ -221,6 +225,15 @@ namespace Outstander.Gameplay
                 _smoothedYaw = Mathf.Lerp(_smoothedYaw, _yaw, Time.deltaTime * smoothSpeed);
                 _smoothedPitch = Mathf.Lerp(_smoothedPitch, _pitch, Time.deltaTime * smoothSpeed);
 
+                if (_handsAnimator == null && handsVisualRoot != null)
+                {
+                    _handsAnimator = handsVisualRoot.GetComponent<FirstPersonHandsAnimator>();
+                }
+                if (_handsAnimator != null)
+                {
+                    _handsAnimator.SetLookSway(lookDelta);
+                }
+
                 transform.rotation = Quaternion.Euler(0f, _smoothedYaw, 0f);
                 if (cameraPivot != null)
                 {
@@ -239,7 +252,17 @@ namespace Outstander.Gameplay
                 if (move.sqrMagnitude > 1f) move.Normalize();
                 float mult = ordealController != null ? ordealController.MoveSpeedMultiplier : 1f;
                 Vector3 worldMove = (transform.forward * move.y + transform.right * move.x) * (baseWalkSpeed * mult);
-                worldMove.y = -4.5f;
+
+                // Grounded check + smooth gravity accumulation instead of constant downward shove
+                if (_cc.isGrounded && _verticalVelocity < 0f)
+                {
+                    _verticalVelocity = -1.5f;
+                }
+                else
+                {
+                    _verticalVelocity = Mathf.Max(_verticalVelocity - 18.0f * Time.deltaTime, -20.0f);
+                }
+                worldMove.y = _verticalVelocity;
                 _cc.Move(worldMove * Time.deltaTime);
 
                 if (move.sqrMagnitude > 0.05f)
@@ -263,14 +286,24 @@ namespace Outstander.Gameplay
                             _basePivotLocalPos + new Vector3(0f, offsetY, 0f),
                             Time.deltaTime * 10f);
                     }
+
+                    _handsAnimator?.SetMovementMotion(move.magnitude * mult, _stepTimer);
                 }
-                else if (cameraPivot != null)
+                else
                 {
-                    cameraPivot.localPosition = Vector3.Lerp(
-                        cameraPivot.localPosition,
-                        _basePivotLocalPos,
-                        Time.deltaTime * 6f);
+                    if (cameraPivot != null)
+                    {
+                        cameraPivot.localPosition = Vector3.Lerp(
+                            cameraPivot.localPosition,
+                            _basePivotLocalPos,
+                            Time.deltaTime * 6f);
+                    }
+                    _handsAnimator?.SetMovementMotion(0f, _stepTimer);
                 }
+            }
+            else
+            {
+                _handsAnimator?.SetMovementMotion(0f, _stepTimer);
             }
         }
     }

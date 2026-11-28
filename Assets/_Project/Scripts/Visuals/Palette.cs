@@ -278,37 +278,37 @@ namespace Outstander.Visuals
 
                 // Vivid HDR Signature Accents (13) — Zero black outlines, pure vivid color that blazes in vertigo!
                 case "Accent_BladeWhite":
-                    return BuildFreshSignatureAccentMaterial(slotName, BladeFlareWhite, 1.55f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, BladeFlareWhite, 1.55f, 0f, skewFactor: 0.40f);
                 case "Accent_SunGold":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.48f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.48f, 0f, skewFactor: 1.0f);
                 case "Accent_TramRed":
-                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.22f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.22f, 0f, skewFactor: 1.0f);
                 case "Accent_TramGold":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.22f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunGold, 1.22f, 0f, skewFactor: 1.0f);
                 case "Accent_Canary":
-                    return BuildFreshSignatureAccentMaterial(slotName, AccentCanary, 1.38f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, AccentCanary, 1.38f, 0f, skewFactor: 0.40f);
                 case "Accent_NurseRed":
-                    return BuildFreshSignatureAccentMaterial(slotName, NursePureRed, 1.44f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, NursePureRed, 1.44f, 0f, skewFactor: 0.40f);
                 case "Accent_ProsecutorScarlet":
-                    return BuildFreshSignatureAccentMaterial(slotName, ProsecutorScarlet, 1.44f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, ProsecutorScarlet, 1.44f, 0f, skewFactor: 0.40f);
                 case "Accent_MarieOrange":
-                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeOrange, 1.26f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeOrange, 1.26f, 0f, skewFactor: 0.40f);
                 case "Accent_MarieCrimson":
-                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.28f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, MarieStripeCrimson, 1.28f, 0f, skewFactor: 0.40f);
                 case "Accent_RaymondCobalt":
-                    return BuildFreshSignatureAccentMaterial(slotName, RaymondTieCobalt, 1.34f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, RaymondTieCobalt, 1.34f, 0f, skewFactor: 0.40f);
                 case "Accent_RaymondMagenta":
-                    return BuildFreshSignatureAccentMaterial(slotName, RaymondWrapMagenta, 1.40f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, RaymondWrapMagenta, 1.40f, 0f, skewFactor: 0.40f);
                 case "Accent_SunShaftGold":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.32f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.32f, 0f, skewFactor: 1.0f);
                 case "Accent_WindowGlow":
-                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.48f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.48f, 0f, skewFactor: 1.0f);
                 case "Accent_BossTerracotta":
                     // The patron's terracotta tie on a plaster-white figure.
-                    return BuildFreshSignatureAccentMaterial(slotName, CoralTerracotta, 1.30f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, CoralTerracotta, 1.30f, 0f, skewFactor: 0.40f);
                 case "Accent_MusaCyan":
                     // Musa's turquoise sash on a plaster-white figure.
-                    return BuildFreshSignatureAccentMaterial(slotName, TurquoiseSea, 1.32f, 0f);
+                    return BuildFreshSignatureAccentMaterial(slotName, TurquoiseSea, 1.32f, 0f, skewFactor: 0.40f);
                 default:
                     return null;
             }
@@ -344,7 +344,7 @@ namespace Outstander.Visuals
             return mat;
         }
 
-        private static Material BuildFreshSignatureAccentMaterial(string matName, Color vividColor, float hdrBoost, float outlineWidth = 0f)
+        private static Material BuildFreshSignatureAccentMaterial(string matName, Color vividColor, float hdrBoost, float outlineWidth = 0f, float skewFactor = 0.40f)
         {
             Shader shader = Shader.Find("Outstander/SignatureAccentHDR");
             if (shader == null)
@@ -356,13 +356,25 @@ namespace Outstander.Visuals
             mat.SetColor("_BaseColor", vividColor);
             if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", vividColor * 0.56f);
             if (mat.HasProperty("_HDRBoost")) mat.SetFloat("_HDRBoost", hdrBoost);
+            if (mat.HasProperty("_SkewFactor")) mat.SetFloat("_SkewFactor", skewFactor);
             if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", outlineWidth);
             if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", OutlineUltramarine);
             return mat;
         }
 
-        public static Material CreateVolumetricSunbeamMaterial(string key, Color beamColor)
+        public static Material CreateVolumetricSunbeamMaterial(string key, Color beamColor, float intensity = 1.0f, float edgePower = 1.85f)
         {
+            Shader softShader = Shader.Find("Outstander/SoftVolumetricSunbeam");
+            if (softShader != null)
+            {
+                var softMat = new Material(softShader) { name = $"Mat_Sunbeam_{key}" };
+                softMat.SetColor("_Color", beamColor);
+                if (softMat.HasProperty("_Intensity")) softMat.SetFloat("_Intensity", intensity);
+                if (softMat.HasProperty("_EdgePower")) softMat.SetFloat("_EdgePower", edgePower);
+                softMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                return softMat;
+            }
+
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null) shader = Shader.Find("Sprites/Default");
 

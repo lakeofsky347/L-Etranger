@@ -34,8 +34,16 @@ namespace Outstander.Gameplay
         private const string CharacterModelsDir = "Assets/_Project/Models/Characters";
         private const string SceneModelsDir = "Assets/_Project/Models/Scenes";
         private const string SharedAnimatorPath = "Assets/_Project/Animations/OutstanderActorController.controller";
+        private const string DogAnimatorPath = "Assets/_Project/Animations/DogAnimatorController.controller";
 
-        public static GameObject CreateActor(ActorArchetype archetype, string name, Transform parent, Vector3 localPos, float yawDegrees, bool seated = false)
+        public static GameObject CreateActor(
+            ActorArchetype archetype,
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            float yawDegrees,
+            bool seated = false,
+            string overrideInitialState = null)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
@@ -53,7 +61,7 @@ namespace Outstander.Gameplay
             var bindings = root.AddComponent<MarionetteBindings>();
 
 #if UNITY_EDITOR
-            if (TryBuildFromBlenderFbx(archetype, visualRoot.transform, bindings, seated))
+            if (TryBuildFromBlenderFbx(archetype, visualRoot.transform, bindings, seated, overrideInitialState))
             {
                 return root;
             }
@@ -114,20 +122,44 @@ namespace Outstander.Gameplay
             return seated ? "Idle_Sit" : "Idle_Stand";
         }
 
-        private static void TryAttachSocketProp(string propFbxName, string objName, Transform socket, Vector3 localPos, Vector3 localEuler, Vector3 localScale)
+        private static GameObject TryAttachSocketProp(string propFbxName, string objName, Transform socket, Vector3 localPos, Vector3 localEuler, Vector3 localScale)
         {
-            if (socket == null) return;
+            if (socket == null) return null;
             GameObject propPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{SceneModelsDir}/{propFbxName}");
-            if (propPrefab == null) return;
+            if (propPrefab == null) return null;
 
             GameObject propInst = Object.Instantiate(propPrefab, socket, false);
             propInst.name = objName;
             propInst.transform.localPosition = localPos;
             propInst.transform.localRotation = Quaternion.Euler(localEuler);
             propInst.transform.localScale = localScale;
+            return propInst;
         }
 
-        private static bool TryBuildFromBlenderFbx(ActorArchetype archetype, Transform visualRoot, MarionetteBindings bindings, bool seated)
+        private static Vector3 GetCalibratedSeatOffset(ActorArchetype archetype, bool seated)
+        {
+            if (!seated) return Vector3.zero;
+            switch (archetype)
+            {
+                case ActorArchetype.Judge:
+                    // Elevated chair scaled 1.12x behind JudgeBenchDais
+                    return new Vector3(0f, 0.02f, 0.075f);
+                case ActorArchetype.Caretaker:
+                    return new Vector3(0f, -0.025f, 0.065f);
+                case ActorArchetype.RobotWoman:
+                    return new Vector3(0f, -0.015f, 0.06f);
+                default:
+                    // Vigil wooden chairs & Courtroom gallery benches have seat top y=0.46m, backrest z=-0.22m
+                    return new Vector3(0f, -0.015f, 0.07f);
+            }
+        }
+
+        private static bool TryBuildFromBlenderFbx(
+            ActorArchetype archetype,
+            Transform visualRoot,
+            MarionetteBindings bindings,
+            bool seated,
+            string overrideInitialState)
         {
             string fbxName = GetFbxFilename(archetype, seated);
             string fbxPath = $"{CharacterModelsDir}/{fbxName}";
@@ -143,17 +175,42 @@ namespace Outstander.Gameplay
             instance.transform.localRotation = Quaternion.identity;
             instance.transform.localScale = Vector3.one;
 
-            // Attach Salamano's companion dog cleanly at local offset (-0.46, 0, 0.14)
+            // Attach Salamano's companion dog cleanly on his RIGHT side (+0.46, 0, 0.14) matching the yellow leash coils on his right wrist!
+            GameObject dogInst = null;
             if (archetype == ActorArchetype.Salamano)
             {
                 GameObject dogPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharacterModelsDir}/Char_SalamanoDog.fbx");
                 if (dogPrefab != null)
                 {
-                    GameObject dogInst = Object.Instantiate(dogPrefab, visualRoot, false);
+                    dogInst = Object.Instantiate(dogPrefab, visualRoot, false);
                     dogInst.name = "Char_SalamanoDog";
-                    dogInst.transform.localPosition = new Vector3(-0.46f, 0f, 0.14f);
+                    dogInst.transform.localPosition = new Vector3(0.46f, 0f, 0.14f);
                     dogInst.transform.localRotation = Quaternion.identity;
                     dogInst.transform.localScale = Vector3.one;
+
+                    Animator dogAnim = dogInst.GetComponentInChildren<Animator>(true);
+                    if (dogAnim == null)
+                    {
+                        dogAnim = dogInst.AddComponent<Animator>();
+                    }
+                    RuntimeAnimatorController dogCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(DogAnimatorPath);
+                    if (dogCtrl != null)
+                    {
+                        dogAnim.runtimeAnimatorController = dogCtrl;
+                        dogAnim.applyRootMotion = false;
+                    }
+                }
+
+                // Low wooden stool/chair activated on Day 11+ when Salamano sits grieving in Mourn_Sob (flush on Algiers SidewalkLeft y=0.03)
+                GameObject griefChairPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{SceneModelsDir}/Vigil_WoodenChair.fbx");
+                if (griefChairPrefab != null)
+                {
+                    GameObject griefChair = Object.Instantiate(griefChairPrefab, visualRoot, false);
+                    griefChair.name = "SalamanoGriefChair";
+                    griefChair.transform.localPosition = new Vector3(0f, 0.03f, -0.10f);
+                    griefChair.transform.localRotation = Quaternion.identity;
+                    griefChair.transform.localScale = Vector3.one;
+                    griefChair.SetActive(false);
                 }
             }
 
@@ -182,8 +239,36 @@ namespace Outstander.Gameplay
                 }
                 anim.applyRootMotion = false;
 
+                string initState = !string.IsNullOrEmpty(overrideInitialState)
+                    ? overrideInitialState
+                    : GetInitialPoseState(archetype, seated);
+                Vector3 seatOffset = GetCalibratedSeatOffset(archetype, seated);
+                bool allowHeadLook = archetype != ActorArchetype.Prosecutor && archetype != ActorArchetype.Judge;
+
                 var poseInit = visualRoot.gameObject.AddComponent<ActorPoseInitializer>();
-                poseInit.Configure(GetInitialPoseState(archetype, seated));
+                poseInit.Configure(initState, normalizedPhase: -1f, speed: 1f, seated: seated, seatLocalOffset: seatOffset, headLookAt: allowHeadLook);
+
+                // Wire dynamic yellow leash connecting Salamano's RightHand bone to Char_SalamanoDog's collar bone
+                if (archetype == ActorArchetype.Salamano && dogInst != null && rightHand != null)
+                {
+                    Transform collarBone = FindChildContains(dogInst.transform, "Neck")
+                        ?? FindChildContains(dogInst.transform, "Head")
+                        ?? FindChildContains(dogInst.transform, "Spine");
+                    if (collarBone == null)
+                    {
+                        var collarGo = new GameObject("DogCollarAnchor");
+                        collarGo.transform.SetParent(dogInst.transform, false);
+                        collarGo.transform.localPosition = new Vector3(0f, 0.34f, 0.16f);
+                        collarBone = collarGo.transform;
+                    }
+
+                    var leashGo = new GameObject("SalamanoDynamicLeash");
+                    leashGo.transform.SetParent(visualRoot, false);
+                    Material leashMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Canonical/Accent_Canary.mat")
+                        ?? Palette.GetSignatureAccentMaterial("SalamanoLeash", Palette.AccentCanary, 1.36f);
+                    var leash = leashGo.AddComponent<DynamicLeashRenderer>();
+                    leash.Configure(rightHand, collarBone, dogInst, leashMat);
+                }
 
                 // RobotWoman retains her iconic mechanical stepped rotation tick even on Humanoid rig
                 if (archetype == ActorArchetype.RobotWoman)
@@ -192,23 +277,39 @@ namespace Outstander.Gameplay
                     breather.Configure(true);
                 }
 
-                // Attach detached hero props onto verified Humanoid bone sockets (if generated)
+                // Attach calibrated hero props onto verified Humanoid bone sockets (Judge toque rests on Court_JudgeBench desktop!)
                 switch (archetype)
                 {
                     case ActorArchetype.Caretaker:
-                        TryAttachSocketProp("Prop_CanaryMug.fbx", "Socket_CanaryMug", rightHand, new Vector3(0.01f, 0.05f, 0.02f), new Vector3(0f, 0f, -90f), Vector3.one * 0.92f);
+                        TryAttachSocketProp("Prop_CanaryMug.fbx", "Socket_CanaryMug", rightHand, new Vector3(0.015f, 0.065f, 0.025f), new Vector3(0f, 0f, -90f), Vector3.one * 0.85f);
                         break;
                     case ActorArchetype.MusaArab:
-                        TryAttachSocketProp("Prop_MusaKnife.fbx", "Socket_MusaKnife", rightHand, new Vector3(0f, 0.05f, 0.04f), new Vector3(0f, 90f, 0f), Vector3.one);
+                    {
+                        GameObject knifeGo = TryAttachSocketProp("Prop_MusaKnife.fbx", "Socket_MusaKnife", rightHand, new Vector3(0.005f, 0.06f, 0.025f), new Vector3(0f, 90f, -90f), Vector3.one);
+                        if (knifeGo != null)
+                        {
+                            // Razor-sharp HDR blade glint tightly anchored at the tip of Prop_MusaKnife (never blocks Musa's torso)
+                            var starMat = Palette.GetSignatureAccentMaterial("BladeStarburst", Palette.BladeFlareWhite, 2.4f);
+                            Mesh starMesh = FacetedMeshFactory.CreateFacetedStarMesh("BladeStarburstCrystal", 0.095f, 0.016f);
+                            Vector3 tipLocal = new Vector3(0f, 0.012f, 0.086f);
+                            BuildPart("BladeStarburst", knifeGo.transform, tipLocal, Vector3.one, new Vector3(12f, 18f, 15f), starMat, starMesh);
+                            Mesh flareBar = FacetedMeshFactory.CreateTaperedPrism("BladeFlareBar", 4, 0.5f, 0.5f, 0.5f, 0.5f, 1f);
+                            BuildPart("BladeFlareH", knifeGo.transform, tipLocal, new Vector3(0.24f, 0.008f, 0.008f), new Vector3(0f, 0f, 10f), starMat, flareBar);
+                            BuildPart("BladeFlareV", knifeGo.transform, tipLocal, new Vector3(0.008f, 0.24f, 0.008f), new Vector3(0f, 0f, 10f), starMat, flareBar);
+                        }
                         break;
+                    }
                     case ActorArchetype.RobotWoman:
-                        TryAttachSocketProp("Prop_RadioBooklet.fbx", "Socket_RadioBooklet", leftHand, new Vector3(0f, 0.06f, 0.03f), new Vector3(0f, 0f, 90f), Vector3.one * 0.90f);
+                        TryAttachSocketProp("Prop_RadioBooklet.fbx", "Socket_RadioBooklet", leftHand, new Vector3(0.01f, 0.065f, 0.03f), new Vector3(82f, 0f, 90f), Vector3.one * 0.84f);
                         break;
                     case ActorArchetype.Perez:
-                        TryAttachSocketProp("Prop_PerezHat.fbx", "Socket_PerezHat", leftHand, new Vector3(0.02f, 0.06f, 0.02f), new Vector3(0f, 0f, 80f), Vector3.one * 0.88f);
+                        TryAttachSocketProp("Prop_PerezHat.fbx", "Socket_PerezHat", leftHand, new Vector3(0.015f, 0.06f, 0.03f), new Vector3(12f, 0f, 82f), Vector3.one * 0.68f);
+                        break;
+                    case ActorArchetype.Raymond:
+                        TryAttachSocketProp("Prop_RaymondBoater.fbx", "Socket_RaymondBoater", headBone, new Vector3(0f, 0.115f, 0.005f), new Vector3(-5f, 0f, -4f), Vector3.one * 0.96f);
                         break;
                     case ActorArchetype.Judge:
-                        TryAttachSocketProp("Prop_JudgeToque.fbx", "Socket_JudgeToque", headBone, new Vector3(0f, 0.105f, 0f), Vector3.zero, Vector3.one * 0.95f);
+                        // Prop_JudgeToque is placed cleanly on Court_JudgeBench desktop in OutstanderSceneBuilder
                         break;
                 }
 
@@ -270,6 +371,20 @@ namespace Outstander.Gameplay
                 if (child.name == targetName) return child;
                 Transform found = FindChildRecursive(child, targetName);
                 if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static Transform FindChildContains(Transform parent, string token)
+        {
+            if (parent == null || string.IsNullOrEmpty(token)) return null;
+            var all = parent.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != parent && all[i].name.IndexOf(token, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return all[i];
+                }
             }
             return null;
         }

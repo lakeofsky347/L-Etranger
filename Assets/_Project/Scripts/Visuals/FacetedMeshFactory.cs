@@ -299,8 +299,49 @@ namespace Outstander.Visuals
         }
 
         /// <summary>
-        /// Creates a chiseled low-poly revolver mesh oriented pointing along +Z, grip extending down (-Y, -Z).
+        /// Creates a solid semicircular arched wall backing panel matching CreateArchFrameMesh's inner opening
+        /// (rests on Y=0, width along X, total height along Y, zero protruding top corners!).
         /// </summary>
+        public static Mesh CreateArchPanelMesh(string name, float width, float height, float depth)
+        {
+            string cacheKey = $"ArchPanel_{name}_{width:F2}_{height:F2}_{depth:F2}";
+            if (TryGetCached(cacheKey, out Mesh cached)) return cached;
+
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+
+            float halfW = width * 0.5f;
+            float archSpringY = Mathf.Max(0.05f, height - halfW);
+            float halfD = depth * 0.5f;
+
+            // Rectangular lower portion [0, archSpringY]
+            AppendBox(verts, tris, new Vector3(0f, archSpringY * 0.5f, 0f), new Vector3(width, archSpringY, depth));
+
+            // Semicircular upper dome fan [archSpringY, height] matching CreateArchFrameMesh's 8 segments
+            const int segs = 8;
+            Vector3 frontCenter = new Vector3(0f, archSpringY, -halfD);
+            Vector3 backCenter = new Vector3(0f, archSpringY, halfD);
+
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = Mathf.PI * (i / (float)segs);
+                float a1 = Mathf.PI * ((i + 1) / (float)segs);
+
+                Vector3 f0 = new Vector3(-Mathf.Cos(a0) * halfW, archSpringY + Mathf.Sin(a0) * halfW, -halfD);
+                Vector3 f1 = new Vector3(-Mathf.Cos(a1) * halfW, archSpringY + Mathf.Sin(a1) * halfW, -halfD);
+                Vector3 b0 = new Vector3(f0.x, f0.y, halfD);
+                Vector3 b1 = new Vector3(f1.x, f1.y, halfD);
+
+                // Front face (-Z)
+                AddFlatTri(verts, tris, frontCenter, f0, f1);
+                // Back face (+Z)
+                AddFlatTri(verts, tris, backCenter, b1, b0);
+                // Outer arched rim
+                AddFlatQuad(verts, tris, f0, b0, b1, f1);
+            }
+
+            return BuildAndCache(cacheKey, name, verts, tris);
+        }
         public static Mesh CreateRevolverMesh(string name = "FacetedRevolver")
         {
             string cacheKey = $"Revolver_{name}";

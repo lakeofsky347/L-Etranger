@@ -8,6 +8,7 @@ from scene_common import FacetedBuilder, add_cup, arch_profile, rectangular_ring
 WOOD = "Mat_MahoganyWood"
 AMBER = "Mat_AmberCoffin"
 BRASS = "Mat_BrassGold"
+IRON = "Mat_WroughtIron"
 COBALT = "Mat_CobaltShutter"
 CORAL = "Mat_CoralTerracotta"
 SAFFRON = "Mat_SaffronWall"
@@ -15,29 +16,61 @@ SAFFRON = "Mat_SaffronWall"
 
 def build_vigil_coffin_assembly(out_dir):
     b = FacetedBuilder("Vigil_CoffinAssembly")
+    # Twin A-frame mahogany trestles firmly grounded at y = 0.000
     for x in (-0.64, 0.64):
         for side in (-1, 1):
-            b.loft([rectangular_ring(0.13, 0.13, 0, x, side*0.395, 0.012),
+            b.loft([rectangular_ring(0.13, 0.13, 0.0, x, side*0.395, 0.012),
                     rectangular_ring(0.106, 0.11, 0.53, x, side*0.14, 0.010)], WOOD)
         b.box(x-.077, x+.077, .51, .61, -.407, .407, WOOD, bevel=.012)
         b.box(x-.051, x+.051, .177, .244, -.329, .329, AMBER, bevel=.007)
 
-    # The shoulder breaks actually form a six-sided plan.
+    # Classic French hexagonal coffin plan (wider at shoulders x=-0.43, tapering toward head & foot)
     plan = [(-1.056, -.194), (-.43, -.435), (1.056, -.245),
             (1.056, .245), (-.43, .435), (-1.056, .194)]
-    levels = [(.61,.89), (.635,.965), (.666,.965), (.690,.91),
-              (1.00,.967), (1.019,1), (1.068,1), (1.205,.78)]
+    levels = [(.610, .890), (.635, .965), (.666, .965), (.690, .910),
+              (1.000, .967), (1.022, 1.005), (1.072, 1.005), (1.205, .785)]
     b.loft([[(x*s, y, z*s) for x, z in plan] for y, s in levels],
            [AMBER, AMBER, AMBER, AMBER, AMBER, WOOD, AMBER, AMBER, AMBER])
-    for x, z in ((-.74,.29), (-.43,.405), (.76,.244)):
-        for side in (-1, 1):
-            b.turn([(.022, 1.057), (.022, 1.078), (.014, 1.091)],
-                   [BRASS, BRASS, BRASS, "Accent_BladeWhite"], (x, 0, z*side), sides=6)
+
+    # Crisp brass side carry handles along the tapered flanks (2 per side)
+    for side in (-1, 1):
+        for x, z_hull, yaw in ((-0.74, 0.305, -0.34), (0.36, 0.338, 0.12)):
+            dx = 0.095 * math.cos(yaw)
+            dz = 0.095 * math.sin(yaw) * side
+            p0 = (x - dx, 0.855, side * z_hull - dz)
+            p1 = (x + dx, 0.855, side * z_hull + dz)
+            off = side * 0.042
+            q0 = (p0[0], 0.840, p0[2] + off)
+            q1 = (p1[0], 0.840, p1[2] + off)
+            b.rod(p0, q0, 0.011, BRASS, sides=6)
+            b.rod(p1, q1, 0.011, BRASS, sides=6)
+            b.rod(q0, q1, 0.013, BRASS, sides=6)
+
+    # 4 unmistakably visible, slightly unscrewed raised brass/silver lid screws
+    # (Camus: "the shiny screws, not yet driven home")
+    # Placed squarely on the upper lid deck (2 shoulder corners + 2 foot corners)
+    for x, z in ((-0.36, 0.255), (-0.36, -0.255), (0.66, 0.145), (0.66, -0.145)):
+        # Dark recessed washer collar seated flush on lid top (y=1.205)
+        b.turn([(0.042, 1.202), (0.040, 1.214), (0.026, 1.217)], IRON, (x, 0, z), sides=8)
+        # Exposed threaded brass shank standing ~4.8 cm proud above lid (clearly unscrewed!)
+        b.turn([
+            (0.015, 1.213), (0.019, 1.221), (0.014, 1.228),
+            (0.019, 1.236), (0.014, 1.243), (0.019, 1.251), (0.016, 1.258),
+        ], BRASS, (x, 0, z), sides=6)
+        # Prominent hexagonal brass flange + bright silver-white slotted screw head
+        b.turn([
+            (0.038, 1.256), (0.040, 1.267), (0.036, 1.286), (0.029, 1.294),
+        ], [BRASS, BRASS, "Accent_BladeWhite", "Accent_BladeWhite", "Accent_BladeWhite"], (x, 0, z), sides=6)
+        # Twin raised crown cheeks forming a deep, unmistakable slotted screw groove across the top
+        for sz in (-0.014, 0.014):
+            b.box(x - 0.024, x + 0.024, 1.289, 1.301, z + sz - 0.007, z + sz + 0.007, "Accent_BladeWhite")
+
     return b.export(out_dir)
 
 
 def build_vigil_geodesic_lamp(out_dir):
     b = FacetedBuilder("Vigil_GeodesicLamp")
+    # CRITICAL: Ceiling canopy anchored at exact y = 0.000; cord & 20-face icosahedron hang DOWNWARD to y = -1.160
     phi = (1 + math.sqrt(5)) / 2
     raw = [(0, a, c*phi) for a in (-1, 1) for c in (-1, 1)]
     raw += [(a, c*phi, 0) for a in (-1, 1) for c in (-1, 1)]
@@ -46,18 +79,23 @@ def build_vigil_geodesic_lamp(out_dir):
         (i, j) for i, j in itertools.combinations(range(12), 2)
         if math.isclose(math.dist(raw[i], raw[j]), 2)
     }
-    points = [(-.015 + .275*x/phi, -.832 + .284*y/phi, .275*z/phi) for x, y, z in raw]
+    # Centered on x=0, z=0, icosahedron spans y in [-1.125, -0.555]
+    points = [(0.285*x/phi, -0.840 + 0.285*y/phi, 0.285*z/phi) for x, y, z in raw]
     faces = [face for face in itertools.combinations(range(12), 3)
              if all(edge in edges for edge in itertools.combinations(face, 2))]
     b.add_mesh(points, faces, [
-        "Accent_SunShaftGold" if .4 < sum(raw[i][1] for i in face)/3 < .85 else "Accent_WindowGlow"
+        "Accent_SunShaftGold" if .35 < sum(raw[i][1] for i in face)/3 < .90 else "Accent_WindowGlow"
         for face in faces
     ])
     for a, c in sorted(edges):
-        b.rod(points[a], points[c], .0055, BRASS, sides=4)
-    b.turn([(.107, 0), (.107, -.022), (.058, -.040), (.025, -.057)], BRASS)
-    b.rod((0,-.054,0), (-.015,-.565,0), .014, BRASS)
-    b.turn([(.033,-1.105), (.036,-1.127), (.011,-1.158)], BRASS, (-.015,0,0))
+        b.rod(points[a], points[c], .0075, BRASS, sides=4)
+    # Ceiling canopy top flush at exact y = 0.000
+    b.turn([(.115, 0.0), (.115, -.024), (.062, -.044), (.026, -.062)], BRASS, sides=10)
+    # Brass pendant downrod hanging downward to icosahedron crown
+    b.rod((0, -.058, 0), (0, -.565, 0), .015, BRASS, sides=8)
+    b.turn([(.044, -.545), (.046, -.568), (.024, -.582)], BRASS, sides=8)
+    # Bottom brass finial terminating at exact y = -1.160
+    b.turn([(.038, -1.102), (.040, -1.126), (.014, -1.160)], BRASS, sides=8)
     return b.export(out_dir)
 
 

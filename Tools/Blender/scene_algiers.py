@@ -177,8 +177,26 @@ def build_algiers_streetcar(out_dir):
            [red,red,gold,CREAM,CREAM])
     b.box(-.46,.46,2.60,2.744,-1.95,1.95,red,bevel=.031)
     b.box(-.445,.445,2.737,2.79,-1.98,1.98,gold,bevel=.017)
-    b.rod((0,2.77,-.84),(0,3.059,.25),.028,IRON)
-    b.box(-.20,.20,3.053,3.104,.18,.40,IRON,bevel=.008)
+
+    # 1940s diamond-frame pantograph rising to exact overhead contact wire height y = 3.850m
+    b.box(-.34, .34, 2.785, 2.845, -.46, .46, IRON, bevel=.010)
+    for sx in (-.26, .26):
+        for sz in (-.34, .34):
+            b.turn([(.032, 2.785), (.026, 2.860)], BRASS, (sx, 0, sz), sides=6)
+        # Lower diamond struts -> mid-knuckle (y = 3.34m, z = ±0.72m)
+        b.rod((sx, 2.845, -.34), (sx, 3.340, -.72), .018, IRON, sides=6)
+        b.rod((sx, 2.845,  .34), (sx, 3.340,  .72), .018, IRON, sides=6)
+        # Upper diamond struts -> collector pivot (y = 3.810m, z = 0)
+        b.rod((sx, 3.340, -.72), (sx, 3.810, 0.0), .016, IRON, sides=6)
+        b.rod((sx, 3.340,  .72), (sx, 3.810, 0.0), .016, IRON, sides=6)
+    # Cross-bracing at mid-knuckles
+    b.rod((-.26, 3.340, -.72), (.26, 3.340, -.72), .014, IRON, sides=6)
+    b.rod((-.26, 3.340,  .72), (.26, 3.340,  .72), .014, IRON, sides=6)
+    # Top collector bow & brass contact shoe aligned to exact y = 3.850m (zero air gap with Algiers_CatenaryArch!)
+    b.box(-.46, .46, 3.806, 3.844, -.052, .052, IRON, bevel=.006)
+    b.box(-.42, .42, 3.840, 3.850, -.024, .024, BRASS)
+    for sx in (-1, 1):
+        b.rod((sx*.45, 3.828, 0.0), (sx*.58, 3.740, 0.0), .014, IRON, sides=6)
     return b.export(out_dir)
 
 
@@ -284,17 +302,33 @@ def build_algiers_street_lamp(out_dir):
 
 def build_algiers_catenary_arch(out_dir):
     b = FacetedBuilder("Algiers_CatenaryArch")
-    for x in (-6.955,6.955):
-        b.turn([(.105,0),(.105,.082),(.074,.118),(.053,.33),(.047,6.30)],
-               IRON,(x,0,0),aspect=.32/.105)
-        b.turn([(.060,6.22),(.070,6.28),(.027,6.40)],BRASS,(x,0,0))
-    points = [(-6.955,6.19,0),(-4.6,5.89,0),(-2.3,5.72,0),
-              (0,5.665,0),(2.3,5.72,0),(4.6,5.89,0),(6.955,6.19,0)]
-    for p,q in zip(points,points[1:]):
-        b.rod(p,q,.012,IRON,sides=4)
-    for x,y in ((-2.6,5.74),(2.6,5.74)):
-        b.rod((x,y,0),(x,5.48,0),.010,IRON,sides=4)
-        b.rod((x,5.48,-.32),(x,5.48,.32),.015,IRON,sides=4)
+    # Twin fluted wrought-iron poles at x = ±6.955 with brass finials
+    for x in (-6.955, 6.955):
+        b.turn([(.105, 0), (.105, .082), (.074, .118), (.053, .33), (.047, 5.45)],
+               IRON, (x, 0, 0), aspect=.32/.105)
+        b.turn([(.060, 5.38), (.070, 5.45), (.027, 5.58)], BRASS, (x, 0, 0))
+
+    # Upper catenary messenger cable arching smoothly across street
+    upper_pts = [
+        (-6.955, 5.26, 0), (-4.6, 4.92, 0), (-2.6, 4.74, 0),
+        (0, 4.66, 0), (2.6, 4.74, 0), (4.6, 4.92, 0), (6.955, 5.26, 0),
+    ]
+    for p, q in zip(upper_pts, upper_pts[1:]):
+        b.rod(p, q, .014, IRON, sides=4)
+
+    # Lower horizontal steady span wire anchored to poles and aligned at exact y = 3.850m over tram lanes
+    lower_pts = [
+        (-6.955, 4.05, 0), (-2.60, 3.850, 0), (2.60, 3.850, 0), (6.955, 4.05, 0),
+    ]
+    for p, q in zip(lower_pts, lower_pts[1:]):
+        b.rod(p, q, .012, IRON, sides=4)
+
+    # Vertical droppers + brass insulator frogs + longitudinal overhead contact wire at EXACT y = 3.850m
+    # (Arch S at z=103.5 & Arch N at z=111.5 -> ±4.3m wire spans continuously over tram at x=-2.6, z=110.5!)
+    for x in (-2.60, 2.60):
+        b.rod((x, 4.74, 0), (x, 3.850, 0), .011, IRON, sides=4)
+        b.turn([(.034, 3.852), (.038, 3.890), (.024, 3.930)], BRASS, (x, 0, 0), sides=6)
+        b.rod((x, 3.850, -4.30), (x, 3.850, 4.30), .014, IRON, sides=4)
     return b.export(out_dir)
 
 

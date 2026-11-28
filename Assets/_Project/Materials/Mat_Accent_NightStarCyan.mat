@@ -25,10 +25,11 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _HDRBoost: 1.9
+    - _HDRBoost: 1.8
     - _OutlineWidth: 0
     - _PulseSpeed: 2.6
     - _RimBoost: 0.42
+    - _SkewFactor: 0.4
     m_Colors:
     - _BaseColor: {r: 0, g: 0.73333335, b: 0.8392157, a: 1}
     - _OutlineColor: {r: 0.0627451, g: 0.15686275, b: 0.4392157, a: 1}

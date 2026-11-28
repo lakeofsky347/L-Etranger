@@ -29,6 +29,7 @@ Material:
     - _OutlineWidth: 0
     - _PulseSpeed: 2.6
     - _RimBoost: 0.42
+    - _SkewFactor: 0.4
     m_Colors:
     - _BaseColor: {r: 0.9607843, g: 0.47843137, b: 0.101960786, a: 1}
     - _OutlineColor: {r: 0.0627451, g: 0.15686275, b: 0.4392157, a: 1}

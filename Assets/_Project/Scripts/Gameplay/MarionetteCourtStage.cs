@@ -136,9 +136,9 @@ namespace Outstander.Gameplay
             float paddleHeight = bindings.name.Contains("Judge") ? 4.35f : 3.95f;
             var paddle = new GameObject($"CrossPaddle_{bindings.name}");
             paddle.transform.SetParent(stageRoot, false);
-            Vector3 actorPos = bindings.transform.position;
-            paddle.transform.position = new Vector3(actorPos.x, paddleHeight, actorPos.z);
-            paddle.transform.rotation = bindings.transform.rotation;
+            Vector3 localActorPos = stageRoot.InverseTransformPoint(bindings.transform.position);
+            paddle.transform.localPosition = new Vector3(localActorPos.x, paddleHeight, localActorPos.z);
+            paddle.transform.localRotation = Quaternion.Inverse(stageRoot.rotation) * bindings.transform.rotation;
             crossPaddles.Add(paddle.transform);
 
             var woodMat = Palette.GetFacetedWorldMaterial("PuppetPaddleWood", Palette.MahoganyWood, skewFactor: 0.5f);
@@ -149,10 +149,10 @@ namespace Outstander.Gameplay
             CreateMeshBar(paddle.transform, "BarCross", Vector3.zero, new Vector3(0.09f, 0.065f, 0.72f), woodMat, barMesh);
             CreateMeshBar(paddle.transform, "CenterPeg", new Vector3(0f, 0.07f, 0f), new Vector3(0.06f, 0.14f, 0.06f), woodMat, barMesh);
 
-            // Suspension cord up to rigging beam at y = 4.95
+            // Suspension cord up to rigging beam at y = 4.95 (in stageRoot local space)
             var ceilingAnchor = new GameObject($"CeilingTie_{bindings.name}").transform;
             ceilingAnchor.SetParent(stageRoot, false);
-            ceilingAnchor.position = new Vector3(actorPos.x, 4.95f, actorPos.z);
+            ceilingAnchor.localPosition = new Vector3(localActorPos.x, 4.95f, localActorPos.z);
             AddString(paddle.transform, new Vector3(0f, 0.10f, 0f), ceilingAnchor, 0.015f, 0.015f);
 
             // Taut silver HDR strings to Head, Left Wrist, Right Wrist
@@ -242,20 +242,24 @@ namespace Outstander.Gameplay
             for (int i = 0; i < actors.Count; i++)
             {
                 var actor = actors[i];
-                if (actor == null) continue;
+                if (actor == null || !actor.gameObject.activeInHierarchy) continue;
                 float phase = i * 0.55f;
 
                 if (actor.headAnchor != null)
                 {
-                    float headRoll = Mathf.Sin(stepped * 2.9f + phase) * 19f * _dramaIntensity;
-                    float headYaw = Mathf.Cos(stepped * 1.7f + phase) * 11f * _dramaIntensity;
+                    float headRoll = Mathf.Sin(stepped * 2.9f + phase) * 11f * _dramaIntensity;
+                    float headYaw = Mathf.Cos(stepped * 1.7f + phase) * 9f * _dramaIntensity;
                     if (actor.isHumanoidRig)
                     {
-                        actor.headAnchor.localRotation *= Quaternion.Euler(6f, headYaw, headRoll);
+                        // Constrained additive offset harmonizes cleanly with Judge_Sit_WipeBrow & Prosecutor_Accuse_Point
+                        actor.headAnchor.localRotation *= Quaternion.Euler(
+                            Mathf.Clamp(3f * _dramaIntensity, -6f, 6f),
+                            Mathf.Clamp(headYaw, -10f, 10f),
+                            Mathf.Clamp(headRoll, -12f, 12f));
                     }
                     else
                     {
-                        actor.headAnchor.localRotation = Quaternion.Euler(8f, headYaw, headRoll);
+                        actor.headAnchor.localRotation = Quaternion.Euler(6f, headYaw, headRoll);
                     }
                 }
 
@@ -263,10 +267,10 @@ namespace Outstander.Gameplay
                 {
                     if (actor.name.Contains("Prosecutor"))
                     {
-                        float jab = Mathf.Sin(stepped * 4.4f) * 20f * _dramaIntensity;
+                        float jab = Mathf.Clamp(Mathf.Sin(stepped * 4.4f) * 12f * _dramaIntensity, -12f, 12f);
                         if (actor.isHumanoidRig)
                         {
-                            actor.rightArmPivot.localRotation *= Quaternion.Euler(jab * 0.75f, 0f, 0f);
+                            actor.rightArmPivot.localRotation *= Quaternion.Euler(jab, 0f, 0f);
                         }
                         else
                         {
@@ -275,10 +279,10 @@ namespace Outstander.Gameplay
                     }
                     else if (actor.name.Contains("Judge"))
                     {
-                        float gavel = Mathf.Abs(Mathf.Sin(stepped * 2.2f)) * 28f * _dramaIntensity;
+                        float gavel = Mathf.Clamp(Mathf.Abs(Mathf.Sin(stepped * 2.2f)) * 14f * _dramaIntensity, 0f, 14f);
                         if (actor.isHumanoidRig)
                         {
-                            actor.rightArmPivot.localRotation *= Quaternion.Euler(-gavel * 0.85f, 0f, 0f);
+                            actor.rightArmPivot.localRotation *= Quaternion.Euler(-gavel, 0f, 0f);
                         }
                         else
                         {
@@ -292,6 +296,9 @@ namespace Outstander.Gameplay
             {
                 var link = links[i];
                 if (link.line == null || link.topPaddlePoint == null || link.bodyAnchor == null) continue;
+                bool visible = link.bodyAnchor.gameObject.activeInHierarchy;
+                link.line.enabled = visible;
+                if (!visible) continue;
                 link.line.SetPosition(0, link.topPaddlePoint.position);
                 link.line.SetPosition(1, link.bodyAnchor.position);
             }

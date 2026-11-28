@@ -68,8 +68,11 @@ def verify_reimported_fbx(fbx_path: str):
     bpy.ops.import_scene.fbx(filepath=fbx_path)
 
     mesh_objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    arm_objs = [o for o in bpy.context.scene.objects if o.type == 'ARMATURE']
     if not mesh_objs:
         return None, [f"REIMPORT FAILED (no mesh objects): {os.path.basename(fbx_path)}"]
+
+    bone_count = sum(len(a.data.bones) for a in arm_objs)
 
     errors = []
     total_verts = 0
@@ -154,6 +157,7 @@ def verify_reimported_fbx(fbx_path: str):
         "file": os.path.basename(fbx_path),
         "verts": total_verts,
         "tris": total_tris,
+        "bones": bone_count,
         "materials": mats,
         "unity_min": umin,
         "unity_max": umax,
@@ -202,7 +206,7 @@ def main():
                 errors.append(f"NON-CANONICAL MATERIAL in {fname}: {m}")
 
         total_tris_all += re_info["tris"]
-        inv_flag = f"INV={re_info['inverted']} Z={re_info['zero_area']}"
+        inv_flag = f"INV={re_info['inverted']} Z={re_info['zero_area']} B={re_info['bones']}"
         print(
             f"  {fname:32s} | {fbytes:7d} B | "
             f"V={re_info['verts']:5d} T={re_info['tris']:5d} | {inv_flag} | "

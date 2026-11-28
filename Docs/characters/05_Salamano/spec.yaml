@@ -1,0 +1,53 @@
+id: 05_Salamano
+name_zh: 老萨拉马诺
+name_fr: Le vieux Salamano
+role: 孤僻老邻居（第一部楼梯间遛狗与失犬、第二部法庭作证）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.7
+  seat_height_m: 0.46
+  head_ratio: 8.6 头身（枯瘦佝偻、颈部前探）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 24
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4600
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Salamano.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_Canary
+  detached_props: []
+motions:
+- clip: Salamano_Walk_Stooped
+  scene: 第一部 · 公寓楼梯与街角遛狗
+  preset_motion_type: 24
+  duration_s: 5
+  hy_motion_prompt: 一名驼背枯瘦的老人微曲双膝缓缓拖步前行，颈部前探，右手微向前下垂牵着狗绳，步态僵硬迟缓。
+  unity_notes: Loop；与 Char_SalamanoDog 步频同步，RightHand 连接动态狗绳。
+- clip: Salamano_Idle_Grief
+  scene: 第一部 · 失犬后的楼道敲门
+  preset_motion_type: 14
+  duration_s: 5
+  hy_motion_prompt: 佝偻老人低头站立，双肩内收微微颤抖，双手局促地搓动并垂在身前，神态孤立失落。
+  unity_notes: Loop；失犬后空手无牵绳状态。

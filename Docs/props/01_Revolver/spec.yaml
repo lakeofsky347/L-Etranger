@@ -1,0 +1,29 @@
+id: 01_Revolver
+name_zh: 1930s 烤蓝左轮手枪
+art_route: Route A — 野兽派无面石膏剧场（零描边硬切面）
+dimensions:
+  height_m: 0.14
+hunyuan3d:
+  model: '3.1'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 30000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+    top: views/top.png
+  note: Model 3.1 原生支持 top 顶视图；若改用 Model 3.0 将自动使用 front/left/[right]/back。
+rigging_and_skinning:
+  rig_type: None
+  attach_socket: Meursault FP_RightHand / Raymond RightHand
+  unity_animation_type: None
+blender_postprocess:
+  target_tris: 2400
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Scenes/FP_Revolver.fbx
+  base_material_slot: Mat_Gunmetal
+  accent_material_slots:
+  - Mat_RevolverGrip
+lore: 加缪 I.6：雷蒙在海滩交给默尔索的左轮手枪，冷峻烤蓝金属与胡桃木握把，海滩五声枪响的核心叙事物件。

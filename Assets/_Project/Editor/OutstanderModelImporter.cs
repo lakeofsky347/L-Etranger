@@ -14,6 +14,8 @@ namespace Outstander.EditorTools
     public class OutstanderModelImporter : AssetPostprocessor
     {
         public const string ModelsRoot = "Assets/_Project/Models/";
+        public const string CharactersRoot = "Assets/_Project/Models/Characters/";
+        public const string SharedMotionsRoot = "Assets/_Project/Animations/SharedMotions/";
         public const string CanonicalMaterialsDir = "Assets/_Project/Materials/Canonical";
         public const string VigilMosaicTexPath = "Assets/_Project/Materials/VigilMosaicFloor.png";
         public const string VigilMosaicMatPath = "Assets/_Project/Materials/Mat_VigilMosaicFloor.mat";
@@ -59,13 +61,21 @@ namespace Outstander.EditorTools
             "Accent_RaymondCobalt",
             "Accent_RaymondMagenta",
             "Accent_SunShaftGold",
-            "Accent_WindowGlow"
+            "Accent_WindowGlow",
+            "Accent_BossTerracotta",
+            "Accent_MusaCyan"
         };
 
         private void OnPreprocessModel()
         {
-            if (string.IsNullOrEmpty(assetPath) ||
-                !assetPath.StartsWith(ModelsRoot, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return;
+            }
+
+            bool isModelAsset = assetPath.StartsWith(ModelsRoot, StringComparison.OrdinalIgnoreCase);
+            bool isSharedMotion = assetPath.StartsWith(SharedMotionsRoot, StringComparison.OrdinalIgnoreCase);
+            if (!isModelAsset && !isSharedMotion)
             {
                 return;
             }
@@ -77,12 +87,82 @@ namespace Outstander.EditorTools
             importer.importBlendShapes = false;
             importer.importCameras = false;
             importer.importLights = false;
-            importer.importAnimation = false;
             importer.importNormals = ModelImporterNormals.Import;
             importer.normalSmoothingAngle = 0f;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
             importer.materialSearch = ModelImporterMaterialSearch.Local;
             importer.isReadable = true;
+
+            if (isSharedMotion)
+            {
+                importer.animationType = ModelImporterAnimationType.Human;
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                importer.importAnimation = true;
+                importer.resampleCurves = true;
+                return;
+            }
+
+            if (assetPath.StartsWith(CharactersRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                string fileName = Path.GetFileName(assetPath);
+                if (string.Equals(fileName, "Char_SalamanoDog.fbx", StringComparison.OrdinalIgnoreCase))
+                {
+                    importer.animationType = ModelImporterAnimationType.Generic;
+                    importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    importer.importAnimation = true;
+                }
+                else if (fileName.IndexOf("_Seated", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    importer.animationType = ModelImporterAnimationType.None;
+                    importer.importAnimation = false;
+                }
+                else
+                {
+                    importer.animationType = ModelImporterAnimationType.Human;
+                    importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    importer.importAnimation = true;
+                }
+            }
+            else
+            {
+                importer.animationType = ModelImporterAnimationType.None;
+                importer.importAnimation = false;
+            }
+        }
+
+        private void OnPreprocessAnimation()
+        {
+            if (string.IsNullOrEmpty(assetPath)) return;
+            bool isSharedMotion = assetPath.StartsWith(SharedMotionsRoot, StringComparison.OrdinalIgnoreCase);
+            bool isDog = assetPath.EndsWith("Char_SalamanoDog.fbx", StringComparison.OrdinalIgnoreCase);
+            if (!isSharedMotion && !isDog) return;
+
+            if (!(assetImporter is ModelImporter importer)) return;
+
+            ModelImporterClipAnimation[] clips = importer.clipAnimations;
+            if (clips == null || clips.Length == 0)
+            {
+                clips = importer.defaultClipAnimations;
+            }
+            if (clips == null || clips.Length == 0) return;
+
+            string fileStem = Path.GetFileNameWithoutExtension(assetPath);
+            for (int i = 0; i < clips.Length; i++)
+            {
+                var clip = clips[i];
+                string lower = (fileStem + "_" + clip.name).ToLowerInvariant();
+                bool isOneShot = lower.Contains("collapse") || lower.Contains("fall") || lower.Contains("draw_knife") || lower.Contains("slash");
+                clip.loopTime = !isOneShot;
+                clip.loopPose = !isOneShot;
+                clip.lockRootRotation = true;
+                clip.lockRootHeightY = true;
+                clip.lockRootPositionXZ = true;
+                clip.keepOriginalOrientation = true;
+                clip.keepOriginalPositionY = true;
+                clip.keepOriginalPositionXZ = true;
+                clips[i] = clip;
+            }
+            importer.clipAnimations = clips;
         }
 
         private Material OnAssignMaterialModel(Material material, Renderer renderer)

@@ -1,0 +1,54 @@
+id: 14_Juror
+name_zh: 陪审员
+name_fr: Un juré
+role: 第二部陪审席与旁听席群演母型（同质化审视者）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.76
+  seat_height_m: 0.46
+  head_ratio: 8.6 头身（瘦长对称、去个性化）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4200
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Juror.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_RaymondCobalt
+  detached_props: []
+motions:
+- clip: Juror_Sit_Stare
+  scene: 第二部 · 陪审团席位
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 普通西装男子端坐长椅上，双手规矩垂放膝头，上身微倾一动不动地凝视正前方，偶有整齐划一的轻微偏头。
+  unity_notes: 坐面 0.46m；实例间给 0.1–0.4s 相位差 + 法庭提线同步齐转头。
+- clip: Juror_Sit_Whisper
+  scene: 第二部 · 陪审席窃窃私语
+  preset_motion_type: null
+  duration_s: 4
+  hy_motion_prompt: 坐着的西装男子将头小幅度侧向邻座低声倾听两秒，随即迅速转回正前方继续冷漠凝视。
+  unity_notes: 配合法庭窃语音效触发。

@@ -1,0 +1,61 @@
+id: 03_Raymond
+name_zh: 雷蒙 · 桑泰斯
+name_fr: Raymond Sintès
+role: 同楼邻居（第一部公寓/台球吧/海滩事件导火索、第二部法庭作证）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.7
+  seat_height_m: 0.46
+  head_ratio: 8.4 头身（紧凑宽方肩、粗颈、扁平拳击手鼻）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 27
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4800
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Raymond.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_RaymondCobalt
+  - Accent_RaymondMagenta
+  detached_props:
+  - 05_RaymondBoater
+motions:
+- clip: Raymond_Idle_Brooding
+  scene: 第一部 · 楼道与公寓
+  preset_motion_type: 27
+  duration_s: 5
+  hy_motion_prompt: 宽肩男子双脚微开站立，微微仰头打量对方，包扎着的右手自然护在腰侧，左手轻插裤袋，神态紧绷而自负。
+  unity_notes: Loop；注意保护生理右手绷带不被躯干遮挡。
+- clip: Raymond_Talk_Gesture
+  scene: 第一部 · 公寓托写信 / 台球吧
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 宽肩男子向前倾身低声交谈，左手摊开比划说服对方，随后拍了拍胸口再收回，动作短促有力带有街头气。
+  unity_notes: One-shot；交谈循环片段。
+- clip: Raymond_HandOver_Revolver
+  scene: 第一部 · 海滩交枪
+  preset_motion_type: null
+  duration_s: 4
+  hy_motion_prompt: 男子面朝前方，将右手缓缓平伸出去递交一件小物件，停顿一秒后缓缓垂下手臂，肩部略显紧张。
+  unity_notes: 配合 RightHand Socket 挂载/移交 Prop_Revolver。

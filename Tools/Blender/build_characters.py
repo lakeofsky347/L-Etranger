@@ -21,8 +21,8 @@ sys.dont_write_bytecode = True
 
 from char_roster import CHARACTER_REGISTRY, DOG_OFFSET, SALAMANO_GRIP, SEAT, build, fbx_name
 from char_sculpt import (
-    BLADE, CANARY, COBALT, CRIMSON, GOLD, MAGENTA, ORANGE, RED, SCARLET, SLATE, SWATCHES,
-    WHITE, WOOD, b2u, u2b,
+    BLADE, CANARY, COBALT, CRIMSON, CYAN, GOLD, MAGENTA, ORANGE, RED, SCARLET, SLATE, SWATCHES,
+    TERRACOTTA, WHITE, WOOD, b2u, u2b,
 )
 
 OUT_DIR = SCRIPT_DIR.parents[1] / "Assets" / "_Project" / "Models" / "Characters"
@@ -31,10 +31,13 @@ REQUIRED_PARENTS = {
     "RightArmGroup": None, "RightWristAnchor": "RightArmGroup", "LeftWristAnchor": None,
 }
 SIGNATURES = {
-    "Caretaker": {CANARY}, "Chaplain": {GOLD}, "Judge": {WOOD}, "Marie": {ORANGE, CRIMSON},
-    "Musa": {BLADE}, "Nurse": {RED}, "Perez": {COBALT}, "Prosecutor": {SCARLET},
-    "Raymond": {COBALT, MAGENTA}, "RobotWoman": {CANARY}, "SalamanoDog": {CANARY},
+    "Boss": {TERRACOTTA}, "Caretaker": {CANARY}, "Celeste": {GOLD}, "Chaplain": {GOLD},
+    "Judge": {WOOD}, "Marie": {ORANGE, CRIMSON}, "Musa": {BLADE, CYAN}, "Nurse": {RED},
+    "Perez": {COBALT}, "Prosecutor": {SCARLET}, "Raymond": {COBALT, MAGENTA},
+    "RobotWoman": {CANARY}, "Salamano": {CANARY}, "SalamanoDog": {CANARY},
 }
+# Plaster-white aesthetic: the cool slate is retired from every figure.
+PLASTER = True
 
 
 def clear_scene():
@@ -89,7 +92,7 @@ def inspect_geometry(objects):
     return triangles, degenerate, smooth, invalid_edges, slots, lows, highs
 
 
-def check_actor(actor, label, source=None):
+def check_actor(actor, label, source=None, record=None):
     bpy.context.view_layer.update()
     objects = bpy.context.scene.objects
     tris, degen, smooth, bad_edges, slots, lows, highs = inspect_geometry(objects)
@@ -101,13 +104,14 @@ def check_actor(actor, label, source=None):
         obj = objects.get(name)
         if obj and (obj.parent.name if obj.parent else None) != parent:
             errors.append(f"{name} must be parented to {parent}")
-    expected_slots = {WHITE, SLATE} | SIGNATURES.get(actor.name, set())
-    if slots != expected_slots or not slots <= SWATCHES.keys():
-        errors.append(f"slots {sorted(slots)} differ from {sorted(expected_slots)}")
+    required = {WHITE} | SIGNATURES.get(actor.name, set())
+    allowed = required if PLASTER else required | {SLATE}
+    if not required <= slots <= allowed or not slots <= SWATCHES.keys():
+        errors.append(f"slots {sorted(slots)} must contain {sorted(required)} within {sorted(allowed)}")
     if degen or smooth or bad_edges:
         errors.append(f"degenerate polygons/triangles={degen}, smooth faces={smooth}, invalid edges={bad_edges}")
-    if not 800 <= tris <= 2200:
-        errors.append(f"{tris} triangles outside 800–2200")
+    if not 1200 <= tris <= 4000:
+        errors.append(f"{tris} triangles outside 1200–4000")
     if abs(lows.y) > .002 or min(highs - lows) <= 0:
         errors.append(f"invalid bounds with ground y={lows.y:+.4f}m")
 
@@ -143,8 +147,13 @@ def check_actor(actor, label, source=None):
             errors.append("leash end misses Salamano's right grip at the Unity dog offset")
         details = f" | shoulder={shoulder_height:.3f}m"
     else:
-        if abs(highs.y - actor.height) > .003:
-            errors.append(f"height={highs.y:.3f}m expected {actor.height:.3f}m")
+        head = actor.stature / 8
+        crown = positions["HeadAnchor"].y
+        details += f" | crown={crown:.3f}m top={highs.y:.3f}m | {crown / head:.2f} heads"
+        if not actor.seated and actor.name != "Salamano" and not 7.6 <= crown / head <= 8.05:
+            errors.append(f"upright crown {crown:.3f}m is {crown / head:.2f} heads, outside the 8-head canon")
+        if record and abs(record["crown"] - crown) > .003:
+            errors.append("HeadAnchor is not on the crown")
         if actor.name == "Salamano":
             grip = positions.get("RightGripAnchor")
             if grip is None or objects["RightGripAnchor"].parent != objects.get("RightArmGroup"):
@@ -176,16 +185,17 @@ def check_actor(actor, label, source=None):
     return tris, lows, highs, positions
 
 
-def build_all(verify):
+def build_all(verify, out_dir=OUT_DIR):
     # Stage the full batch before replacing the Unity assets.
     with tempfile.TemporaryDirectory(prefix="outstander-characters-") as temp:
         stage = Path(temp)
         source = {}
         for actor in CHARACTER_REGISTRY:
             clear_scene()
-            build(actor)
+            record = {}
+            build(actor, record)
             name = fbx_name(actor)
-            source[name] = check_actor(actor, "BUILD")
+            source[name] = check_actor(actor, "BUILD", record=record)
             export_fbx(stage / name)
 
         if verify:
@@ -201,10 +211,10 @@ def build_all(verify):
             if errors:
                 raise RuntimeError("FBX verification failed:\n" + "\n".join(errors))
 
-        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        out_dir.mkdir(parents=True, exist_ok=True)
         for name in source:
-            os.replace(stage / name, OUT_DIR / name)
-        print(f"Exported {len(source)}/{len(CHARACTER_REGISTRY)} FBXs to {OUT_DIR}", flush=True)
+            os.replace(stage / name, out_dir / name)
+        print(f"Exported {len(source)}/{len(CHARACTER_REGISTRY)} FBXs to {out_dir}", flush=True)
         if verify:
             print(f"VERIFIED {len(source)}/{len(CHARACTER_REGISTRY)} FBXs | 0 errors | "
                   "0 missing nodes | 0 degenerate faces", flush=True)
@@ -296,7 +306,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify-fbx", action="store_true")
     parser.add_argument("--render-qa", metavar="PNG")
+    parser.add_argument("--out", metavar="DIR", help="stage FBXs here instead of the Unity folder")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    build_all(args.verify_fbx)
+    build_all(args.verify_fbx, Path(args.out).resolve() if args.out else OUT_DIR)
     if args.render_qa:
         render_qa(args.render_qa)

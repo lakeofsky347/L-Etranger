@@ -1,0 +1,61 @@
+id: 04_Musa
+name_zh: 海滩上的阿拉伯男子
+name_fr: L'homme de la plage
+role: 第一部海滩高潮核心对峙人物（原著无名，工程代号 Musa）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.82
+  seat_height_m: 0.46
+  head_ratio: 8.8 头身（高挑清瘦、沉静克制）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4600
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Musa.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_MusaCyan
+  detached_props:
+  - 04_MusaKnife
+motions:
+- clip: Musa_Idle_Confront
+  scene: 第一部高潮 · 灼目海滩岩荫
+  preset_motion_type: 26
+  duration_s: 5
+  hy_motion_prompt: 高瘦男子在烈日下沉静站立，面向前方保持戒备距离，双手自然垂于身侧，重心稳固，沉默凝视不动。
+  unity_notes: Loop；开枪前的静默对峙态。
+- clip: Musa_Draw_Knife
+  scene: 第一部高潮 · 刀光闪耀瞬间
+  preset_motion_type: null
+  duration_s: 4
+  hy_motion_prompt: 男子右手缓慢从腰侧探出并略微抬至胸腹高度亮出手中折刀，动作克制防卫而非猛扑，随即定格保持不动。
+  unity_notes: RightHand Socket 挂载 Prop_MusaKnife + 触发 BladeStarburst 闪光。
+- clip: Musa_Collapse
+  scene: 第一部高潮 · 枪响倒地
+  preset_motion_type: 11
+  duration_s: 4
+  hy_motion_prompt: 站立男子受冲击后向后踉跄半步，膝盖发软缓慢跪倒并侧身倒在沙地上，四肢松弛静止。
+  unity_notes: One-shot；不可过于血腥夸张，保持雕塑倒塌般的悲剧静止感。

@@ -1,0 +1,60 @@
+id: 15_Chaplain
+name_zh: 监狱神甫
+name_fr: L'aumônier
+role: 终章星夜牢房探访者（存在主义终极对峙）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.84
+  seat_height_m: 0.46
+  head_ratio: 8.9 头身（高瘦溜肩、修长有力双手）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4800
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Chaplain.fbx
+  base_material_slot: Mat_ActorCoolSlate
+  secondary_material_slots:
+  - Mat_ActorCoolWhite
+  accent_material_slots:
+  - Accent_SunGold
+  detached_props: []
+motions:
+- clip: Chaplain_Stand_Vigil
+  scene: 终章 · 牢房星夜静立
+  preset_motion_type: 26
+  duration_s: 5
+  hy_motion_prompt: 身穿深色及踝法衣的高瘦神甫安静站立，修长双手在腹前轻轻合拢交握，头颅微低，气场沉静哀悯。
+  unity_notes: Loop；牢房开场站在铁窗光柱边缘。
+- clip: Chaplain_Sit_LookAtHands
+  scene: 终章 · 坐于铁床边交谈
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 高瘦法衣男子坐在低床边，前臂搭在双膝上，低头安静端详自己修长合拢的双手，再缓缓抬头望向对方。
+  unity_notes: 还原原著 II.5 经典身体观察细节。
+- clip: Chaplain_Recoil_Shock
+  scene: 终章 · 默尔索爆发怒吼
+  preset_motion_type: 7
+  duration_s: 4
+  hy_motion_prompt: 高瘦神甫面对情绪爆发略微向后退避半步，双手微抬护于胸前安抚，肩背显出克制的震动与哀痛。
+  unity_notes: 终章高潮情绪触发。

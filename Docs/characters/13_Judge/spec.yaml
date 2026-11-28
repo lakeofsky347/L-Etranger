@@ -1,0 +1,55 @@
+id: 13_Judge
+name_zh: 庭长
+name_fr: Le président de la cour
+role: 第二部法庭主审官（高台端坐，威严而闷热疲惫）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.78
+  seat_height_m: 0.46
+  head_ratio: 8.4 头身（厚重宽袖法袍、小圆光头）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 5000
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Judge.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_ProsecutorScarlet
+  detached_props:
+  - 08_JudgeToque
+motions:
+- clip: Judge_Sit_Preside
+  scene: 第二部 · 审判高台端坐
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 穿宽袖法袍的男子端坐高台后方，双手平放在桌面，头部缓慢左右环视法庭，姿态庄严冷漠。
+  unity_notes: 坐面 0.46m；Prop_JudgeToque 置放于桌面一侧。
+- clip: Judge_Sit_WipeBrow
+  scene: 第二部 · 酷热擦汗 / 敲槌宣判
+  preset_motion_type: null
+  duration_s: 5
+  hy_motion_prompt: 端坐法袍男子缓慢抬起右手轻擦额头与光头顶部，稍作停顿后干脆落下手臂轻敲桌面。
+  unity_notes: 结合原著擦汗细节与法庭敲槌节点。

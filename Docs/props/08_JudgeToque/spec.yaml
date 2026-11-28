@@ -1,0 +1,29 @@
+id: 08_JudgeToque
+name_zh: 庭长无檐法帽（Toque）
+art_route: Route A — 野兽派无面石膏剧场（零描边硬切面）
+dimensions:
+  height_m: 0.12
+hunyuan3d:
+  model: '3.1'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 30000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+    top: views/top.png
+  note: Model 3.1 原生支持 top 顶视图；若改用 Model 3.0 将自动使用 front/left/[right]/back。
+rigging_and_skinning:
+  rig_type: None
+  attach_socket: Courtroom Judge Bench Desk
+  unity_animation_type: None
+blender_postprocess:
+  target_tris: 1100
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Scenes/Prop_JudgeToque.fbx
+  base_material_slot: Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_ProsecutorScarlet
+lore: 加缪 II.3：酷暑开庭时庭长摘下放在案头的法式无檐柱形法帽，配深猩红司法底边。

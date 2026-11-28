@@ -1,0 +1,66 @@
+id: 01_Marie
+name_zh: 玛丽 · 卡尔多纳
+name_fr: Marie Cardona
+role: 打字员旧识 / 默尔索恋人（第一部街区约会、海滩、第二部法庭旁听与作证）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.68
+  seat_height_m: 0.46
+  head_ratio: 8.6 头身（瘦长轻盈泳者体态）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4800
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Marie.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_MarieOrange
+  - Accent_MarieCrimson
+  detached_props: []
+motions:
+- clip: Marie_Idle_Stand
+  scene: 第一部 · 阿尔及尔街区与海滨
+  preset_motion_type: 26
+  duration_s: 5
+  hy_motion_prompt: 一名身材修长的年轻女子自然站立待机，微微侧头倾听，重心轻移，双臂自然垂放偶有轻抬理发动作，气质安静舒展。
+  unity_notes: Loop；挂接 ActorIdleBreathing；用于街区相遇与海滩对话。
+- clip: Marie_Walk_Casual
+  scene: 第一部 · 阿尔及尔街区漫步
+  preset_motion_type: 23
+  duration_s: 4
+  hy_motion_prompt: 年轻女子穿着夏裙轻快自然地向前漫步，步幅匀称，双臂柔和摆动，姿态松弛明朗。
+  unity_notes: Loop；Root Motion 可选。
+- clip: Marie_Sit_CourtGallery
+  scene: 第二部 · 提线木偶法庭旁听席
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 一名女子端坐在木长椅上，双手交叠轻放于膝前，身体微向前倾，神情专注压抑，偶有克制地抬头张望。
+  unity_notes: 坐面高度 0.46m；LateUpdate 叠加 MarionetteBindings 头部提线定格。
+- clip: Marie_Testify_Restrained
+  scene: 第二部 · 法庭作证
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 女子站在证人席面向前方说话，右手克制地微抬示意随即收回胸前，试图辩解却被压制，最后微微低头。
+  unity_notes: One-shot + Idle 过渡；避免夸张戏剧化挥臂。

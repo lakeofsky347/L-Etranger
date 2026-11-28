@@ -303,6 +303,12 @@ namespace Outstander.Visuals
                     return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.32f, 0f);
                 case "Accent_WindowGlow":
                     return BuildFreshSignatureAccentMaterial(slotName, SunShaftGold, 1.48f, 0f);
+                case "Accent_BossTerracotta":
+                    // The patron's terracotta tie on a plaster-white figure.
+                    return BuildFreshSignatureAccentMaterial(slotName, CoralTerracotta, 1.30f, 0f);
+                case "Accent_MusaCyan":
+                    // Musa's turquoise sash on a plaster-white figure.
+                    return BuildFreshSignatureAccentMaterial(slotName, TurquoiseSea, 1.32f, 0f);
                 default:
                     return null;
             }

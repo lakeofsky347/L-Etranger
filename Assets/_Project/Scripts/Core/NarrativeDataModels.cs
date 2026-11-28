@@ -44,8 +44,8 @@ namespace Outstander.Core
     }
 
     /// <summary>
-    /// Original, terse Camusian zero-degree Chinese literary prose bank.
-    /// Cool, tactile, sensory, stripped of melodrama.
+    /// Original, terse Camusian zero-degree Chinese literary prose bank (V2.3 · 18-Day Canonical Edition).
+    /// Cool, tactile, sensory, natural Chinese literary voice stripped of melodrama.
     /// </summary>
     public static class CamusNarrativeBank
     {
@@ -86,25 +86,51 @@ namespace Outstander.Core
 
         public static string GetDayTransitionSubline(int day, int tempC)
         {
-            if (day <= 4) return "海风还带一点凉意，街道刚从午休里醒来。";
-            if (day <= 10) return "热气从石板缝里渗出来，树影缩在墙根下。";
-            if (day <= 16) return "百叶窗缝里的日光发白，蝉鸣把午后拉得很长。";
-            if (day < 23) return $"气温逼近 {tempC}°C，空气像一块烘热的铁皮。";
-            return "四十二度。海面与天空之间没有一丝风。";
+            switch (day)
+            {
+                case 3: return "睡足了十二个小时，地中海的晨风还带着一点清凉。";
+                case 4: return "玛丽一早去探望姑妈了。房间安静，漫长的星期天刚刚开始。";
+                case 5: return "又到周一。货运行吊机轰鸣，中午和埃马纽埃尔追着卡车跑去吃饭。";
+                case 6: return "热气从石板缝里一点点渗出来，街道刚从午休里醒来。";
+                case 7: return "海港货轮拉响低沉的汽笛，树影缩在珊瑚色墙根下。";
+                case 8: return "午后起了一阵干热的风，蝉鸣在法桐枝叶间断断续续。";
+                case 9: return "周五傍晚，街角飘来手风琴声与油炸沙丁鱼的味道。";
+                case 10: return "盛夏周末。不用核对提单，今天白天和傍晚都有空闲。";
+                case 11: return "气温升至 37°C，正午的砖墙晒得发烫，楼道里隐约传来争吵声。";
+                case 12: return "电话里约好了本周日去马松的海边木屋——距离周日还有六天。";
+                case 13: return "街坊们还在低声议论周日警车停在楼下的事。";
+                case 14: return "百叶窗缝里的日光发白，空气沉得像沾了水。";
+                case 15: return "四十度。空气像一块烘热的铁皮压在屋顶上。";
+                case 16: return "海面与天空之间没有一丝风，蝉鸣把午后拉得很长。";
+                case 17: return "明天就是周日。气温逼近 41°C，今天全城的人似乎都在外头走动。";
+                default: return $"气温达到 {tempC}°C，海面与天空之间没有一丝风。";
+            }
         }
 
-        public static string GetBalconySolitudeLine(int day)
+        public static string GetBalconySolitudeLine(int day, bool clockworkAssimilated = false)
         {
-            int idx = Mathf.Abs(day) % 3;
-            switch (idx)
+            if (clockworkAssimilated)
             {
-                case 0:
-                    return "【阳台独处】\n你把椅子反过来坐，手臂搭在微烫的铁艺栏杆上。两辆红黄电车空着开过去，街灯亮起时，房间里已经完全黑了。";
-                case 1:
-                    return "【阳台独处】\n你剪下一段旧报纸里的轶事夹进笔记本，抽完两支烟。楼下饭菜的气味散掉后，你和衣躺到凉席上睡着了。";
-                default:
-                    return "【阳台独处】\n热风贴着砖墙往上爬。人们沿着人行道散步，又成群走回来，你一直看到最后一家店铺拉下卷帘门。";
+                return "【阳台 · 广播时刻表】\n你端正地坐在木椅上，用削尖的铅笔在节目表上逐行画钩：十八点轻音乐，十九点新闻，二十点半熄灯。太阳照在墙上，却不再觉得刺眼。";
             }
+
+            if (day <= 6)
+            {
+                return "【阳台独处 · 微风与电车】\n你把木椅反过来坐，手臂搭在微烫的铁艺栏杆上。两辆红黄电车叮当驶过珊瑚色街面，街灯亮起时，房间里已经完全黑了。";
+            }
+            if (day <= 10)
+            {
+                return "【阳台独处 · 旧报与香烟】\n你剪下一段旧报纸里的浴盐广告夹进笔记本，慢慢抽完两支烟。楼下饭菜和茴香酒的气味散掉后，天色转成深紫。";
+            }
+            if (day <= 13)
+            {
+                return "【阳台独处 · 傍晚街影】\n人行道上散步的家庭成群走过，又成群折返。你一直看到最后一家杂货铺哗啦拉下卷帘门，海风才带来一丝凉意。";
+            }
+            if (day <= 16)
+            {
+                return "【阳台独处 · 酷暑热浪】\n热风贴着砖墙往上爬，栏杆晒得烫手。楼下卖冰水的小贩扯着沙哑嗓子走过，街影被午后三点的太阳压成一条细线。";
+            }
+            return "【阳台独处 · 决断前夜】\n四十一度的余热久久不散。远处海港的灯火在水面上晃成碎片，明天就是周日了。";
         }
 
         public static bool TryGetInspection(string interactId, int currentDay, int tempC, bool canTrueEnding, out WorldInspectionData data)
@@ -132,7 +158,7 @@ namespace Outstander.Core
                     data = new WorldInspectionData
                     {
                         interactId = interactId,
-                        sensoryLine = "【物理观察 · 亮黄热咖啡杯】\n搪瓷杯壁烫手，表面浮着一层薄薄的奶皮。你抿了一口，温热顺着喉咙滑下去，刚才长途颠簸带来的困意稍稍退了些。",
+                        sensoryLine = "【物理观察 · 亮黄热咖啡杯】\n搪瓷杯壁烫手，表面浮着一层薄薄的奶皮。你抿了一口，温热顺着喉咙滑下去，长途颠簸带来的困意稍稍退了些。",
                         evidenceId = "INSP_VIGIL_COFFEE",
                         evidenceDay = "第1日 守灵夜",
                         objectiveAction = "端起看门人的黄色搪瓷杯喝了一口热牛奶咖啡",
@@ -201,7 +227,7 @@ namespace Outstander.Core
                     {
                         interactId = interactId,
                         sensoryLine = canTrueEnding
-                            ? "【海滩泉眼 · 阴影中的面孔】\n赤红礁石后滴落着清凉的泉水。刺眼反光退去一寸，你看清石影里坐着的正是老城港口见过的青年穆萨——他不是模糊的剪影，而是一个活生生的人。"
+                            ? "【海滩泉眼 · 煤油灯下的记忆】\n滚烫的空气压得胸口发紧，可就在白光即将吞没视线的一瞬，老城港口那盏摇晃的煤油灯从记忆深处浮了上来——阴影里那个眼神戒备的年轻人不是模糊剪影，而是那晚替老萨拉马诺照亮石阶的穆萨！"
                             : "【海滩泉眼 · 白金刀芒】\n你只想到那块礁石后的阴凉与泉水。刚迈出一步，对面青年抽出折刀，四十二度的烈日瞬间在刀刃上炸成一根刺进瞳孔的白刃。",
                         startsBeachConfrontation = true
                     };
@@ -242,6 +268,7 @@ namespace Outstander.Core
             {
                 case RelationshipPhase.Initial: return "擦肩未深交";
                 case RelationshipPhase.Familiar: return "日常相熟";
+                case RelationshipPhase.IntimateFriction: return "暗流渐起";
                 case RelationshipPhase.MilestoneUnlocked: return "临近转折";
                 case RelationshipPhase.AuthenticBond: return "真实羁绊";
                 case RelationshipPhase.FalseEngagement: return "违心敷衍（假面裂痕）";
@@ -251,6 +278,7 @@ namespace Outstander.Core
                 case RelationshipPhase.NumbBystander: return "麻木旁观";
                 case RelationshipPhase.ClockworkAssimilation: return "发条同化（时间表囚徒）";
                 case RelationshipPhase.RegimeConformity: return "顺从体制（巴黎假面）";
+                case RelationshipPhase.PoliteDistance: return "礼貌疏离（客套止步）";
                 default: return phase.ToString();
             }
         }
@@ -270,9 +298,11 @@ namespace Outstander.Core
                 case EndingId.IsolatedScapegoat_3B:
                     return "你没有撒谎，也没有向任何人伸手。庭审像一场与你无关的戏迅速落幕，唯有石墙与黎明前的脚步声陪你走到尽头。";
                 case EndingId.MarionetteMask_3C:
-                    return "当你按着他们的剧本落泪忏悔，两根银白提线从穹顶垂下，精准扣住你的手腕。掌声响起，你终于成了他们满意的同类。";
+                    return "当你按着他们的剧本顺从落泪，两根银白提线从穹顶垂下，精准扣住你的手腕。掌声响起，你终于成了他们满意的同类。";
+                case EndingId.ThreeYearsLight_3D:
+                    return "三位亲友笨拙而诚恳的证词终究撬动了那台生锈的机器。三年后清晨的铁门缓缓打开，海风、玛丽、塞莱斯特与老萨拉马诺等在阳光里——你仰头望向澄澈的地中海晴空，旧日已付清代价，人生重新开始。";
                 case EndingId.InvincibleSummer_4:
-                    return "四十二度的热浪被一声清朗的呼吸劈开。你认出了石影中具体的穆萨，垂下左轮，沿着海风走回人群——在隆冬与酷暑深处，你摸到了不可战胜的夏天。";
+                    return "你扛过了整整二十五秒令人窒息的四十二度热浪。你认出了石影中具体的穆萨，压下发颤的手腕垂下左轮，走回海风、玛丽与阿尔及尔的人群——在盛夏最灼热的深处，你亲手触碰到了不可战胜的夏天。";
                 default:
                     return "卷宗尚未归档。";
             }

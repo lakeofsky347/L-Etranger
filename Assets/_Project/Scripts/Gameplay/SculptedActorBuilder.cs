@@ -32,6 +32,8 @@ namespace Outstander.Gameplay
     public static class SculptedActorBuilder
     {
         private const string CharacterModelsDir = "Assets/_Project/Models/Characters";
+        private const string SceneModelsDir = "Assets/_Project/Models/Scenes";
+        private const string SharedAnimatorPath = "Assets/_Project/Animations/OutstanderActorController.controller";
 
         public static GameObject CreateActor(ActorArchetype archetype, string name, Transform parent, Vector3 localPos, float yawDegrees, bool seated = false)
         {
@@ -64,39 +66,65 @@ namespace Outstander.Gameplay
 #if UNITY_EDITOR
         private static string GetFbxFilename(ActorArchetype archetype, bool seated)
         {
+            string unified;
             switch (archetype)
             {
-                case ActorArchetype.Nurse:
-                    return seated ? "Char_Nurse_Seated.fbx" : "Char_Nurse.fbx";
-                case ActorArchetype.Marie:
-                    return seated ? "Char_Marie_Seated.fbx" : "Char_Marie.fbx";
-                case ActorArchetype.RobotWoman:
-                    return seated ? "Char_RobotWoman_Seated.fbx" : "Char_RobotWoman.fbx";
-                case ActorArchetype.Caretaker:
-                    return "Char_Caretaker_Seated.fbx";
-                case ActorArchetype.Perez:
-                    return "Char_Perez_Seated.fbx";
-                case ActorArchetype.Judge:
-                    return "Char_Judge_Seated.fbx";
-                case ActorArchetype.Juror:
-                    return "Char_Juror_Seated.fbx";
-                case ActorArchetype.Raymond:
-                    return "Char_Raymond.fbx";
-                case ActorArchetype.Salamano:
-                    return "Char_Salamano.fbx";
-                case ActorArchetype.Prosecutor:
-                    return "Char_Prosecutor.fbx";
-                case ActorArchetype.Celeste:
-                    return "Char_Celeste.fbx";
-                case ActorArchetype.Boss:
-                    return "Char_Boss.fbx";
-                case ActorArchetype.Chaplain:
-                    return "Char_Chaplain.fbx";
-                case ActorArchetype.MusaArab:
-                    return "Char_Musa.fbx";
-                default:
-                    return "Char_Juror_Seated.fbx";
+                case ActorArchetype.Nurse:      unified = "Char_Nurse.fbx"; break;
+                case ActorArchetype.Marie:      unified = "Char_Marie.fbx"; break;
+                case ActorArchetype.RobotWoman: unified = "Char_RobotWoman.fbx"; break;
+                case ActorArchetype.Caretaker:  unified = "Char_Caretaker.fbx"; break;
+                case ActorArchetype.Perez:      unified = "Char_Perez.fbx"; break;
+                case ActorArchetype.Judge:      unified = "Char_Judge.fbx"; break;
+                case ActorArchetype.Juror:      unified = "Char_Juror.fbx"; break;
+                case ActorArchetype.Raymond:    unified = "Char_Raymond.fbx"; break;
+                case ActorArchetype.Salamano:   unified = "Char_Salamano.fbx"; break;
+                case ActorArchetype.Prosecutor: unified = "Char_Prosecutor.fbx"; break;
+                case ActorArchetype.Celeste:    unified = "Char_Celeste.fbx"; break;
+                case ActorArchetype.Boss:       unified = "Char_Boss.fbx"; break;
+                case ActorArchetype.Chaplain:   unified = "Char_Chaplain.fbx"; break;
+                case ActorArchetype.MusaArab:   unified = "Char_Musa.fbx"; break;
+                default:                        unified = "Char_Juror.fbx"; break;
             }
+
+            if (AssetDatabase.LoadAssetAtPath<GameObject>($"{CharacterModelsDir}/{unified}") != null)
+            {
+                return unified;
+            }
+
+            // Legacy static seated fallback if a unified Humanoid FBX has not been generated yet
+            if (seated)
+            {
+                string seatedLegacy = unified.Replace(".fbx", "_Seated.fbx");
+                if (AssetDatabase.LoadAssetAtPath<GameObject>($"{CharacterModelsDir}/{seatedLegacy}") != null)
+                {
+                    return seatedLegacy;
+                }
+            }
+            return unified;
+        }
+
+        private static string GetInitialPoseState(ActorArchetype archetype, bool seated)
+        {
+            if (archetype == ActorArchetype.Prosecutor && !seated) return "Prosecutor_Accuse";
+            if (archetype == ActorArchetype.Caretaker && seated) return "Caretaker_Coffee";
+            if (archetype == ActorArchetype.Judge && seated) return "Judge_WipeBrow";
+            if (archetype == ActorArchetype.Chaplain) return seated ? "Chaplain_Hands" : "Idle_Stand";
+            if (archetype == ActorArchetype.Perez && seated) return "Idle_Sit";
+            if (archetype == ActorArchetype.MusaArab && !seated) return "Musa_Threat";
+            return seated ? "Idle_Sit" : "Idle_Stand";
+        }
+
+        private static void TryAttachSocketProp(string propFbxName, string objName, Transform socket, Vector3 localPos, Vector3 localEuler, Vector3 localScale)
+        {
+            if (socket == null) return;
+            GameObject propPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{SceneModelsDir}/{propFbxName}");
+            if (propPrefab == null) return;
+
+            GameObject propInst = Object.Instantiate(propPrefab, socket, false);
+            propInst.name = objName;
+            propInst.transform.localPosition = localPos;
+            propInst.transform.localRotation = Quaternion.Euler(localEuler);
+            propInst.transform.localScale = localScale;
         }
 
         private static bool TryBuildFromBlenderFbx(ActorArchetype archetype, Transform visualRoot, MarionetteBindings bindings, bool seated)
@@ -115,7 +143,7 @@ namespace Outstander.Gameplay
             instance.transform.localRotation = Quaternion.identity;
             instance.transform.localScale = Vector3.one;
 
-            // Attach Salamano's companion dog + arched canary leash cleanly at local offset (-0.46, 0, 0.14)
+            // Attach Salamano's companion dog cleanly at local offset (-0.46, 0, 0.14)
             if (archetype == ActorArchetype.Salamano)
             {
                 GameObject dogPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharacterModelsDir}/Char_SalamanoDog.fbx");
@@ -129,27 +157,81 @@ namespace Outstander.Gameplay
                 }
             }
 
-            // Subtle breathing / mechanical tick on VisualRoot (keep RobotWoman mechanical tick crisp)
-            var breather = visualRoot.gameObject.AddComponent<ActorIdleBreathing>();
-            breather.Configure(archetype == ActorArchetype.RobotWoman);
+            Animator anim = instance.GetComponentInChildren<Animator>(true);
+            if (anim != null && anim.isHuman)
+            {
+                bindings.isHumanoidRig = true;
+                Transform headBone = anim.GetBoneTransform(HumanBodyBones.Head);
+                Transform leftHand = anim.GetBoneTransform(HumanBodyBones.LeftHand) ?? anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                Transform rightHand = anim.GetBoneTransform(HumanBodyBones.RightHand) ?? anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+                Transform leftArm = anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                Transform rightArm = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
 
-            // Wire MarionetteBindings to mandatory Blender hierarchy children
+                bindings.headAnchor = headBone != null ? headBone : instance.transform;
+                bindings.leftWristAnchor = leftHand;
+                bindings.rightWristAnchor = rightHand;
+                bindings.leftShoulderAnchor = leftArm;
+                bindings.rightShoulderAnchor = rightArm;
+                bindings.leftArmPivot = leftArm;
+                bindings.rightArmPivot = rightArm;
+
+                RuntimeAnimatorController sharedCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(SharedAnimatorPath);
+                if (sharedCtrl != null)
+                {
+                    anim.runtimeAnimatorController = sharedCtrl;
+                }
+                anim.applyRootMotion = false;
+
+                var poseInit = visualRoot.gameObject.AddComponent<ActorPoseInitializer>();
+                poseInit.Configure(GetInitialPoseState(archetype, seated));
+
+                // RobotWoman retains her iconic mechanical stepped rotation tick even on Humanoid rig
+                if (archetype == ActorArchetype.RobotWoman)
+                {
+                    var breather = visualRoot.gameObject.AddComponent<ActorIdleBreathing>();
+                    breather.Configure(true);
+                }
+
+                // Attach detached hero props onto verified Humanoid bone sockets (if generated)
+                switch (archetype)
+                {
+                    case ActorArchetype.Caretaker:
+                        TryAttachSocketProp("Prop_CanaryMug.fbx", "Socket_CanaryMug", rightHand, new Vector3(0.01f, 0.05f, 0.02f), new Vector3(0f, 0f, -90f), Vector3.one * 0.92f);
+                        break;
+                    case ActorArchetype.MusaArab:
+                        TryAttachSocketProp("Prop_MusaKnife.fbx", "Socket_MusaKnife", rightHand, new Vector3(0f, 0.05f, 0.04f), new Vector3(0f, 90f, 0f), Vector3.one);
+                        break;
+                    case ActorArchetype.RobotWoman:
+                        TryAttachSocketProp("Prop_RadioBooklet.fbx", "Socket_RadioBooklet", leftHand, new Vector3(0f, 0.06f, 0.03f), new Vector3(0f, 0f, 90f), Vector3.one * 0.90f);
+                        break;
+                    case ActorArchetype.Perez:
+                        TryAttachSocketProp("Prop_PerezHat.fbx", "Socket_PerezHat", leftHand, new Vector3(0.02f, 0.06f, 0.02f), new Vector3(0f, 0f, 80f), Vector3.one * 0.88f);
+                        break;
+                    case ActorArchetype.Judge:
+                        TryAttachSocketProp("Prop_JudgeToque.fbx", "Socket_JudgeToque", headBone, new Vector3(0f, 0.105f, 0f), Vector3.zero, Vector3.one * 0.95f);
+                        break;
+                }
+
+                return true;
+            }
+
+            // Legacy static rigid hierarchy path
+            bindings.isHumanoidRig = false;
+            var legacyBreather = visualRoot.gameObject.AddComponent<ActorIdleBreathing>();
+            legacyBreather.Configure(archetype == ActorArchetype.RobotWoman);
+
             Transform headGroup = FindChildRecursive(instance.transform, "HeadGroup");
             Transform headAnchor = FindChildRecursive(instance.transform, "HeadAnchor");
             Transform rightArmGroup = FindChildRecursive(instance.transform, "RightArmGroup");
             Transform leftWristAnchor = FindChildRecursive(instance.transform, "LeftWristAnchor");
             Transform rightWristAnchor = FindChildRecursive(instance.transform, "RightWristAnchor");
 
-            // HeadGroup is pivoted at the neck base so stop-motion marionette head jerks rotate the entire head + hat/bandage
             bindings.headAnchor = headGroup != null ? headGroup : (headAnchor != null ? headAnchor : instance.transform);
             bindings.leftWristAnchor = leftWristAnchor;
             bindings.rightWristAnchor = rightWristAnchor;
 
             if (rightArmGroup != null)
             {
-                // Prosecutor & Judge FBX arms are sculpted in their iconic raised poses at localRotation (0,0,0).
-                // Wrap with a zero-visual-offset compensation pivot so MarionetteCourtStage's jab/gavel angles
-                // animate naturally AROUND the sculpted pose without flipping the arm!
                 if (archetype == ActorArchetype.Prosecutor || archetype == ActorArchetype.Judge)
                 {
                     Vector3 baseStageEuler = archetype == ActorArchetype.Prosecutor

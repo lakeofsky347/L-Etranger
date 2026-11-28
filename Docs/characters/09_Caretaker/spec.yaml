@@ -1,0 +1,54 @@
+id: 09_Caretaker
+name_zh: 养老院门房
+name_fr: Le concierge
+role: 马朗戈养老院 64 岁门房（序章递咖啡抽烟、第二部法庭作证）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.72
+  seat_height_m: 0.46
+  head_ratio: 8.7 头身（瘦直勤务体态、细白小胡）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4600
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Caretaker.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_Canary
+  detached_props:
+  - 02_CanaryMug
+motions:
+- clip: Caretaker_Sit_OfferCoffee
+  scene: 序章 · 马朗戈守灵室
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 一名清瘦老门房端坐椅上，右手握杯从腰侧缓缓向前举起递送，停留片刻后收回胸前轻啜一口。
+  unity_notes: 坐面 0.46m；RightHand Socket 挂载 Prop_CanaryMug。
+- clip: Caretaker_Sit_Idle
+  scene: 序章 / 法庭证人席
+  preset_motion_type: null
+  duration_s: 5
+  hy_motion_prompt: 清瘦老人端坐在木椅上，身体略微前倾，右手轻搭膝头，偶有轻微抬头打量前方，神态拘谨健谈。
+  unity_notes: Loop；配合守灵室凝视与法庭作证。

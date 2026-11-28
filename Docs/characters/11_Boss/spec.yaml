@@ -1,0 +1,54 @@
+id: 11_Boss
+name_zh: 货运行老板
+name_fr: Le patron
+role: 默尔索的上司（第一部办公室请假与巴黎调职谈话）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.8
+  seat_height_m: 0.46
+  head_ratio: 8.8 头身（高挺刻板、双排扣窄肩轮廓）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4600
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Boss.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_BossTerracotta
+  detached_props: []
+motions:
+- clip: Boss_Idle_Formal
+  scene: 第一部 · 货运行办公室
+  preset_motion_type: 26
+  duration_s: 5
+  hy_motion_prompt: 身穿双排扣西装的高瘦中年男子笔直站立，双手背在身后，肩颈僵直，缓慢审视前方，气场疏离克制。
+  unity_notes: Loop；办公室对峙站姿。
+- clip: Boss_Offer_Paris
+  scene: 第一部 · 谈及巴黎差事
+  preset_motion_type: null
+  duration_s: 5
+  hy_motion_prompt: 西装男子将右手从身后移至胸前平稳抬掌示意提议，见无回应后略显不耐地收回手臂并微微转头。
+  unity_notes: One-shot；克制商务手势。

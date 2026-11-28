@@ -1,0 +1,30 @@
+id: 03_FrenchCoffin
+name_zh: 法式六角木棺与支架
+art_route: Route A — 野兽派无面石膏剧场（零描边硬切面）
+dimensions:
+  height_m: 0.92
+hunyuan3d:
+  model: '3.1'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 30000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+    top: views/top.png
+  note: Model 3.1 原生支持 top 顶视图；若改用 Model 3.0 将自动使用 front/left/[right]/back。
+rigging_and_skinning:
+  rig_type: None
+  attach_socket: Vigil Room Centerpiece (Static World)
+  unity_animation_type: None
+blender_postprocess:
+  target_tris: 3200
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Scenes/Vigil_CoffinAssembly.fbx
+  base_material_slot: Mat_AmberCoffin
+  accent_material_slots:
+  - Mat_BrassGold
+  - Mat_MahoganyWood
+lore: 加缪 I.1：马朗戈养老院守灵室正中的琥珀色法式六角木棺，盖面嵌有亮黄铜螺丝，眩晕高潮下高抗抽色。

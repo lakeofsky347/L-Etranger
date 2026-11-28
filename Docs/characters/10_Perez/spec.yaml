@@ -1,0 +1,54 @@
+id: 10_Perez
+name_zh: 托马 · 佩雷斯
+name_fr: Thomas Pérez
+role: 母亲生前挚友 / 送葬老人（序章守灵出殡、第二部法庭作证）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.64
+  seat_height_m: 0.46
+  head_ratio: 8.5 头身（孱弱窄肩、垂耳微驼）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 14
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4800
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Perez.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_RaymondCobalt
+  detached_props:
+  - 06_PerezHat
+motions:
+- clip: Perez_Sit_Mourn
+  scene: 序章 · 守灵室哭泣
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 瘦弱老人低垂着头坐在椅上，双肩微耸沉重呼吸，右手缓慢抬起拿着手帕轻拭脸颊后缓缓落回膝头。
+  unity_notes: 坐面 0.46m；RightHand 可挂钴蓝手帕，膝头可放置 Prop_PerezHat。
+- clip: Perez_Walk_Exhausted
+  scene: 序章 · 酷暑送葬
+  preset_motion_type: 24
+  duration_s: 5
+  hy_motion_prompt: 虚弱老人跛行般缓慢向前挪步，上半身疲惫前倾，左手垂于身侧，走几步微微停顿喘息。
+  unity_notes: Loop；表现烈日下送葬昏厥前的体弱感。

@@ -46,3 +46,8 @@ crashlytics-build.properties
 Tools/Blender/references/
 __pycache__/
 *.pyc
+
+# Tencent Hunyuan 3D local secrets, venv & intermediate outputs
+Tools/Hunyuan3D/.env
+Tools/Hunyuan3D/.venv/
+Tools/Hunyuan3D/output/

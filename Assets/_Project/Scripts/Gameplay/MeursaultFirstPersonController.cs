@@ -29,6 +29,7 @@ namespace Outstander.Gameplay
         private bool _lookEnabled = true;
 
         private bool _autoLookActive;
+        private bool _cinematicSkyTiltActive;
         private float _autoLookTargetYaw;
         private float _autoLookTargetPitch;
         private float _autoLookRemaining;
@@ -59,6 +60,7 @@ namespace Outstander.Gameplay
             _stepTimer = 0f;
             _lastStepHalfCycle = 0;
             _autoLookActive = false;
+            _cinematicSkyTiltActive = false;
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             if (cameraPivot != null)
             {
@@ -103,6 +105,21 @@ namespace Outstander.Gameplay
             _autoLookDuration = Mathf.Max(0.1f, duration);
             _autoLookRemaining = _autoLookDuration;
             _autoLookActive = true;
+            _cinematicSkyTiltActive = false;
+        }
+
+        /// <summary>
+        /// Cinematic film-style upward camera tilt toward the open Mediterranean sky (used by Ending 3D).
+        /// Smoothly overrides pitch up to -76 degrees even when manual look input is locked.
+        /// </summary>
+        public void SmoothTiltToSky(float targetPitch = -70f, float duration = 3.4f)
+        {
+            _autoLookTargetYaw = _yaw;
+            _autoLookTargetPitch = Mathf.Clamp(targetPitch, -78f, -20f);
+            _autoLookDuration = Mathf.Max(0.5f, duration);
+            _autoLookRemaining = _autoLookDuration;
+            _autoLookActive = true;
+            _cinematicSkyTiltActive = true;
         }
 
         public void SetControlMode(bool allowMove, bool allowLook)
@@ -134,6 +151,23 @@ namespace Outstander.Gameplay
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
+
+            if (_cinematicSkyTiltActive)
+            {
+                _autoLookRemaining = Mathf.Max(0f, _autoLookRemaining - Time.deltaTime);
+                float t = 1f - (_autoLookRemaining / Mathf.Max(0.1f, _autoLookDuration));
+                float easeSpeed = Mathf.Lerp(1.1f, 2.2f, t);
+                _pitch = Mathf.Lerp(_pitch, _autoLookTargetPitch, Time.deltaTime * easeSpeed);
+                _smoothedPitch = Mathf.Lerp(_smoothedPitch, _pitch, Time.deltaTime * 6f);
+                _smoothedYaw = Mathf.LerpAngle(_smoothedYaw, _autoLookTargetYaw, Time.deltaTime * 3f);
+
+                transform.rotation = Quaternion.Euler(0f, _smoothedYaw, 0f);
+                if (cameraPivot != null)
+                {
+                    cameraPivot.localRotation = Quaternion.Euler(_smoothedPitch, 0f, 0f);
+                }
+                return;
+            }
 
             if (_lookEnabled)
             {

@@ -22,12 +22,13 @@ namespace Outstander.Scenes
     }
 
     /// <summary>
-    /// Central Vertical-Slice Director orchestrating:
-    /// Prologue Vigil (3D Inspection + Funeral Vertigo) ->
-    /// 21-Day Algiers Street Hub (Persona 5 Event Map + Physical Walk-Up [E] Interaction + Detroit-Style Dialogue) ->
-    /// 42°C Blinding Beach (Hold-Space Embodied Confrontation) ->
-    /// Collapsed Prison Calendar -> Marionette Courtroom -> Prison Cell Chaplain Catharsis ->
-    /// Post-Game Judicial Dossier.
+    /// Central Narrative Director (V2.3 · 18-Day Canonical Summer Edition):
+    /// - Prologue Vigil & Funeral (Day 1-2)
+    /// - 18-Day Algiers Street Hub (Day 3-4 Forced Story Days + Day 5-17 Free Schedule [15 slots] + P5 Weekly NPC Roster + Day 11 Incident + Day 12 Beach Countdown)
+    /// - 42°C Blinding Beach (Normal Hold-Space Gunshot vs. Ultra-Hardcore Secret 25s Rapid-Tap QTE Easter-Egg True Ending 4)
+    /// - Collapsed Prison Calendar -> Marionette Courtroom (with Dynamic Authentic Witness Testimony Beat)
+    /// - Prison Cell Chaplain Catharsis (High-Mask 3C Reversal / Canonical 3A / Isolated 3B / Regular Good Ending 3D with Sky Tilt-Up Cinematography)
+    /// - Post-Game Judicial Dossier.
     /// </summary>
     public class OutstanderGameDirector : MonoBehaviour
     {
@@ -71,7 +72,7 @@ namespace Outstander.Scenes
         private bool _calendarOpen;
         private bool _prisonCalendarOpen;
         private bool _algiersEventActive;
-        private bool _day23EndingPending;
+        private bool _day18EndingPending;
         private bool _beachResolved;
         private bool _chaplainResolved;
         private bool _pauseOpen;
@@ -79,9 +80,10 @@ namespace Outstander.Scenes
 
         // Look-away tracking
         private Vector3 _activeSpeakerWorldPos;
+        private string _activeSpeakerName;
         private bool _checkLookAway;
 
-        // Current subtitle/choices cache so physical world inspections can refresh prose without losing active dialogue choices
+        // Current subtitle/choices cache
         private List<ChoiceSpec> _activeChoices;
         private float _activeSilenceDuration;
         private Action _activeOnSilence;
@@ -93,12 +95,21 @@ namespace Outstander.Scenes
         private string _trackedAlgiersEventId;
         private Transform _beachSpringAnchor;
 
-        // Embodied Hold-Space action (42°C Beach trigger / lowering & Prison Cell Chaplain burst)
+        // Embodied Hold-Space action (Normal Beach trigger & Prison Cell Chaplain burst)
         private bool _holdActionArmed;
         private string _holdActionLabel;
         private float _holdActionProgress;
         private bool _holdMidClickPlayed;
         private Action _holdActionOnComplete;
+
+        // Ultra-hardcore Easter-Egg 25s Rapid-Tap [Space] QTE on 42°C Beach
+        private const float SecretBeachQteDuration = 25.0f;
+        private bool _tapQteArmed;
+        private bool _tapQteStarted;
+        private float _tapQteElapsed;
+        private float _tapQteWillpower; // 0..1; falls steadily under heat, rises only on discrete Space presses
+        private int _tapQtePhaseIndex;
+        private int _tapQteTapCount;
 
         // Restore player movement/look state cleanly after closing Esc Pause Menu
         private bool _prePauseMoveAllowed;
@@ -164,7 +175,6 @@ namespace Outstander.Scenes
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
-            // Esc Pause Menu during active gameplay stages
             if (kb != null && kb.escapeKey.wasPressedThisFrame &&
                 CurrentStage != GameStage.Title &&
                 CurrentStage != GameStage.JudicialDossier)
@@ -206,8 +216,6 @@ namespace Outstander.Scenes
             UpdateWorldInteractPrompt();
             UpdateBeachProximityTension();
 
-            // While a torn-paper rip or physical card-to-subtitle flight is playing,
-            // allow Space / Left Click to fast-advance the card-hold phase and block competing inputs.
             if (ui != null && ui.IsChoiceTransitioning)
             {
                 if ((kb != null && kb.spaceKey.wasPressedThisFrame) ||
@@ -218,13 +226,20 @@ namespace Outstander.Scenes
                 return;
             }
 
-            UpdateHoldActionInput(kb);
+            if (_tapQteArmed)
+            {
+                UpdateSecretBeachTapQte(kb);
+            }
+            else
+            {
+                UpdateHoldActionInput(kb);
+            }
+
             UpdateTrackedMarkerPulse();
 
             if (kb == null) return;
 
-            // Toggle Persona 5 Algiers Event Map with [M] or [Tab] when exploring Algiers street hub
-            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive && !_day23EndingPending)
+            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive && !_day18EndingPending)
             {
                 if (kb.mKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame)
                 {
@@ -234,7 +249,6 @@ namespace Outstander.Scenes
                 }
             }
 
-            // Keyboard 1/2/3/4 shortcuts for dialogue choices (when P5 map is closed)
             if (!_calendarOpen && !_prisonCalendarOpen)
             {
                 if (kb.digit1Key.wasPressedThisFrame) ui?.TriggerChoiceByIndex(0);
@@ -250,7 +264,6 @@ namespace Outstander.Scenes
 
             if (paused)
             {
-                // Capture live control state BEFORE setting _pauseOpen = true
                 _prePauseMoveAllowed = IsMovementAllowedForCurrentState();
                 _prePauseLookAllowed = IsLookAllowedForCurrentState();
                 _prePauseInteractorEnabled = worldInteractor != null && worldInteractor.InteractionEnabled;
@@ -280,12 +293,12 @@ namespace Outstander.Scenes
 
         private bool IsMovementAllowedForCurrentState()
         {
-            if (_calendarOpen || _prisonCalendarOpen || _pauseOpen || _day23EndingPending) return false;
+            if (_calendarOpen || _prisonCalendarOpen || _pauseOpen || _day18EndingPending) return false;
             switch (CurrentStage)
             {
                 case GameStage.PrologueVigil: return true;
                 case GameStage.AlgiersBalconyCalendar: return !_algiersEventActive;
-                case GameStage.BeachClimax: return !_beachResolved;
+                case GameStage.BeachClimax: return !_beachResolved && !_tapQteStarted;
                 case GameStage.PrisonCellChaplain: return !_chaplainResolved;
                 default: return false;
             }
@@ -321,7 +334,7 @@ namespace Outstander.Scenes
         private void UpdateWorldInteractPrompt()
         {
             if (ui == null) return;
-            if (_calendarOpen || _pauseOpen || _algiersEventActive ||
+            if (_calendarOpen || _pauseOpen || _algiersEventActive || _tapQteStarted ||
                 CurrentStage == GameStage.Title || CurrentStage == GameStage.JudicialDossier)
             {
                 ui.HideInteractPrompt();
@@ -342,6 +355,17 @@ namespace Outstander.Scenes
         {
             if (CurrentStage != GameStage.BeachClimax || _beachResolved || _catharsisActive) return;
 
+            if (_tapQteArmed && _tapQteStarted)
+            {
+                float progress01 = Mathf.Clamp01(_tapQteElapsed / SecretBeachQteDuration);
+                float strain = Mathf.Clamp01(0.55f + progress01 * 0.45f - (_tapQteWillpower - 0.5f) * 0.25f);
+                Engine.SensoryHeat = Mathf.Lerp(0.85f, 1.0f, progress01);
+                vertigoDirector?.SetVertigoTarget(strain);
+                audioDirector?.SetPhysiologicalState(Engine.SensoryHeat, strain, false);
+                handsAnimator?.SetTremor(Mathf.Clamp01(0.52f + progress01 * 0.48f));
+                return;
+            }
+
             float proximity01 = 0.45f;
             if (_beachSpringAnchor != null && playerController != null)
             {
@@ -350,7 +374,6 @@ namespace Outstander.Scenes
             }
 
             float heat = Mathf.Lerp(0.62f, 1.0f, proximity01);
-            // Normal beach stays blazing vivid golden-orange; emotional vertigo & selective desaturation surge as player approaches Musa or holds [Space]!
             float vertigo = Mathf.Clamp01(Mathf.Lerp(0.22f, 0.92f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 1.0f, proximity01))) + _holdActionProgress * 0.55f);
             float tremor = Mathf.Clamp01(Mathf.Lerp(0.24f, 0.78f, proximity01) + _holdActionProgress * 0.35f);
 
@@ -364,7 +387,7 @@ namespace Outstander.Scenes
         {
             if (!_holdActionArmed || _calendarOpen || _pauseOpen)
             {
-                ui?.SetHoldActionPrompt(false);
+                if (!_tapQteArmed) ui?.SetHoldActionPrompt(false);
                 return;
             }
 
@@ -378,7 +401,7 @@ namespace Outstander.Scenes
                 if (CurrentStage == GameStage.BeachClimax)
                 {
                     handsAnimator?.SetTremor(Mathf.Clamp01(0.55f + _holdActionProgress * 0.45f));
-                    if (!_holdMidClickPlayed && _holdActionProgress >= 0.52f && !Engine.CanReachTrueEndingOnBeach())
+                    if (!_holdMidClickPlayed && _holdActionProgress >= 0.52f)
                     {
                         _holdMidClickPlayed = true;
                         audioDirector?.PlayTriggerClick();
@@ -406,8 +429,124 @@ namespace Outstander.Scenes
             ui?.SetHoldActionPrompt(true, _holdActionLabel, _holdActionProgress);
         }
 
+        /// <summary>
+        /// Ultra-hardcore Easter-Egg 25-second discrete rapid-tap [Space] QTE against 42°C Mediterranean heat.
+        /// Holding Space does NOTHING; only discrete presses keep willpower above 0 for the full 25 seconds.
+        /// </summary>
+        private void UpdateSecretBeachTapQte(Keyboard kb)
+        {
+            if (!_tapQteArmed || _beachResolved || _calendarOpen || _pauseOpen)
+            {
+                ui?.SetHoldActionPrompt(false);
+                return;
+            }
+
+            bool tapped = kb != null && kb.spaceKey.wasPressedThisFrame;
+
+            if (!_tapQteStarted)
+            {
+                ui?.SetHoldActionPrompt(true, "[连续敲击 空格键] 压住发颤的手指，对抗 42°C 热浪", _tapQteWillpower);
+                if (tapped)
+                {
+                    _tapQteStarted = true;
+                    _tapQteElapsed = 0f;
+                    _tapQteWillpower = 0.52f;
+                    _tapQtePhaseIndex = 0;
+                    _tapQteTapCount = 1;
+                    playerController?.SetControlMode(false, true);
+                    worldInteractor?.SetEnabled(false);
+                    audioDirector?.PlayUiTick();
+                }
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            _tapQteElapsed += dt;
+
+            // Escalating 3-phase heat drag across 25 seconds (0-10s / 10-18s / 18-25s)
+            float decayPerSec;
+            string phasePrompt;
+            if (_tapQteElapsed < 10f)
+            {
+                decayPerSec = 0.26f;
+                phasePrompt = "[连续敲击 空格键] 热浪涌了上来……稳住手臂，别扣下去！";
+            }
+            else if (_tapQteElapsed < 18f)
+            {
+                decayPerSec = 0.33f;
+                phasePrompt = "[连续敲击 空格键] 刀锋白芒刺进眼睛！不要停——稳住！";
+                if (_tapQtePhaseIndex < 1)
+                {
+                    _tapQtePhaseIndex = 1;
+                    audioDirector?.PlayTriggerClick();
+                    ui?.UpdateSubtitleTextOnly("【42°C 热浪反扑】\n汗水蜇得睁不开眼，刀锋反光像一根白金长针扎进眉心。你的手指正在不受控制地往扳机上滑——别停下来！");
+                }
+            }
+            else
+            {
+                decayPerSec = 0.39f;
+                phasePrompt = "[急促敲击 空格键] 撑住最后这股眩晕……认出他是穆萨！";
+                if (_tapQtePhaseIndex < 2)
+                {
+                    _tapQtePhaseIndex = 2;
+                    audioDirector?.PlayTriggerClick();
+                    ui?.UpdateSubtitleTextOnly("【极限阻尼 · 最后的拉锯】\n耳鸣吞没了海浪，滚烫的空气像要把肺压扁。老城那盏煤油灯就在白光后面——再撑一会儿，压下这把枪！");
+                }
+            }
+
+            if (tapped)
+            {
+                _tapQteTapCount++;
+                _tapQteWillpower = Mathf.Min(1f, _tapQteWillpower + 0.095f);
+                audioDirector?.PlayUiTick();
+            }
+
+            _tapQteWillpower -= decayPerSec * dt;
+
+            // If willpower collapses to 0 before 25s -> instinctive gunshot into Trial
+            if (_tapQteWillpower <= 0f)
+            {
+                DisarmSecretBeachTapQte();
+                TriggerBeachGunshotAndArrest();
+                return;
+            }
+
+            // Survived full 25 seconds of discrete tapping -> Easter-Egg True Ending 4!
+            if (_tapQteElapsed >= SecretBeachQteDuration)
+            {
+                DisarmSecretBeachTapQte();
+                TriggerBeachTrueEnding();
+                return;
+            }
+
+            ui?.SetHoldActionPrompt(true, phasePrompt, Mathf.Clamp01(_tapQteWillpower));
+        }
+
+        private void ArmSecretBeachTapQte()
+        {
+            DisarmHoldAction();
+            _tapQteArmed = true;
+            _tapQteStarted = false;
+            _tapQteElapsed = 0f;
+            _tapQteWillpower = 0.42f;
+            _tapQtePhaseIndex = 0;
+            _tapQteTapCount = 0;
+            ui?.SetHoldActionPrompt(true, "[连续敲击 空格键] 压住发颤的手指，对抗 42°C 热浪", _tapQteWillpower);
+        }
+
+        private void DisarmSecretBeachTapQte()
+        {
+            _tapQteArmed = false;
+            _tapQteStarted = false;
+            _tapQteElapsed = 0f;
+            _tapQteWillpower = 0f;
+            _tapQtePhaseIndex = 0;
+            ui?.SetHoldActionPrompt(false);
+        }
+
         private void ArmHoldAction(string label, Action onComplete)
         {
+            DisarmSecretBeachTapQte();
             _holdActionArmed = true;
             _holdActionLabel = label;
             _holdActionProgress = 0f;
@@ -423,7 +562,7 @@ namespace Outstander.Scenes
             _holdActionProgress = 0f;
             _holdMidClickPlayed = false;
             _holdActionOnComplete = null;
-            ui?.SetHoldActionPrompt(false);
+            if (!_tapQteArmed) ui?.SetHoldActionPrompt(false);
         }
 
         private void HandlePlayerFootstep()
@@ -453,9 +592,10 @@ namespace Outstander.Scenes
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
-            _day23EndingPending = false;
+            _day18EndingPending = false;
             _catharsisActive = false;
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             Engine.ResetAll();
             Palette.ResetGlobalVisualState();
@@ -518,9 +658,10 @@ namespace Outstander.Scenes
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
-            _day23EndingPending = false;
+            _day18EndingPending = false;
             _catharsisActive = false;
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
             playerController?.SetHandsVisible(true);
             ui?.CancelActiveChoiceTransition();
             ui?.SetPauseMenuVisible(false);
@@ -557,7 +698,7 @@ namespace Outstander.Scenes
         }
 
         // =========================================================================
-        // STAGE 1: PROLOGUE — MARENGO VIGIL ROOM & FUNERAL SUN-GLARE VERTIGO
+        // STAGE 1: PROLOGUE — MARENGO VIGIL ROOM & FUNERAL SUN-GLARE VERTIGO (DAY 1-2)
         // =========================================================================
 
         private void StartVigilStage()
@@ -586,7 +727,7 @@ namespace Outstander.Scenes
 
             audioDirector?.SetZoneAmbience(AudioZone.Vigil);
             audioDirector?.SetPhysiologicalState(0.28f, 0.18f, false);
-            ui?.ShowDayTransition("周四 · 马朗戈养老院", 32, "白炽灯与松木漆味。可自由走动并按 [E] 观察室内物件。");
+            ui?.ShowDayTransition("第 1 日 · 周四 · 马朗戈养老院", 32, "白炽灯与松木漆味。可自由走动并按 [E] 观察室内物件。");
 
             _vigilStep = 0;
             AdvanceVigilBeat();
@@ -595,6 +736,7 @@ namespace Outstander.Scenes
         private void AdvanceVigilBeat()
         {
             _activeSpeakerWorldPos = vigilNurseTransform != null ? vigilNurseTransform.position : Vector3.zero;
+            _activeSpeakerName = "看门人与守灵护士";
             _checkLookAway = true;
 
             if (_vigilStep == 0)
@@ -605,19 +747,19 @@ namespace Outstander.Scenes
                 var choices = new List<ChoiceSpec>
                 {
                     MakeChoice(
-                        "接过热牛奶咖啡，平静拒绝拧开棺盖",
+                        "接过热牛奶咖啡，平静地说不用打开棺盖",
                         isMask: false,
                         () =>
                         {
                             Engine.DrankCoffeeAtVigil = true;
                             Engine.RefusedCoffinView = true;
                             Engine.AdjustHiddenStats(1, 0, 0);
-                            Engine.AddEvidence("E01_VIGIL", "第1日 守灵夜", "在母亲灵前喝了热牛奶咖啡，并平静拒绝拧开棺盖", "连生母遗容都不肯看一眼，却端着咖啡神色自若！", "养老院看门人");
+                            Engine.AddEvidence("E01_VIGIL", "第1日 守灵夜", "在母亲灵前喝了热牛奶咖啡，并平静地说不用打开棺盖", "连生母遗容都不肯看一眼，却端着咖啡神色自若！", "养老院看门人");
                             _vigilStep = 1;
                             AdvanceVigilBeat();
                         }),
                     MakeChoice(
-                        "压低声音说很悲痛，请他拧开螺丝鞠躬",
+                        "压低声音说心里太难受，请他揭开棺盖鞠个躬",
                         isMask: true,
                         () =>
                         {
@@ -626,18 +768,29 @@ namespace Outstander.Scenes
                             Engine.AddEvidence("E01_VIGIL_MASK", "第1日 守灵夜", "迎合看门人目光勉强表演哀悼礼节", "在众人注视下勉强做出了应有的悲伤姿态", "养老院看门人");
                             _vigilStep = 1;
                             AdvanceVigilBeat();
+                        }),
+                    MakeChoice(
+                        "摇头谢绝咖啡，只说路上颠簸得眼睛发干，不必打开了",
+                        isMask: false,
+                        () =>
+                        {
+                            Engine.RefusedCoffinView = true;
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            Engine.AddEvidence("E01_VIGIL_TIRED", "第1日 守灵夜", "因长途劳顿婉拒开棺，态度平淡", "推说劳累连生母最后一面都不愿看，冷漠至极！", "养老院看门人");
+                            _vigilStep = 1;
+                            AdvanceVigilBeat();
                         })
                 };
 
                 ShowDialogueBeat(
-                    "【序章 · 马朗戈养老院守灵室】\n松木棺停在屋子中央，四枚银色螺丝还未拧紧。看门人端来亮黄搪瓷杯：『先生，夜长，喝杯热牛奶咖啡吗？要我把盖子掀开让你再看一眼吗？』（可走近物件按 [E] 观察）",
+                    "【序章 · 马朗戈养老院守灵室】\n松木棺停在屋子中央，四枚银色螺丝还未拧紧。看门人端着一只亮黄搪瓷杯走过来：『先生，夜还很长，要来杯热牛奶咖啡吗？或者需要我帮您把棺盖打开，您再看老夫人一眼吗？』（可走近物件按 [E] 观察）",
                     choices,
                     Engine.SensoryHeat,
                     silenceSeconds: 11.0f,
                     onSilence: () =>
                     {
                         Engine.RefusedCoffinView = true;
-                        Engine.RecordSilence("第1日 守灵夜", "面对是否开棺的询问保持了长久沉默", "对生母后事毫无波动的冷漠缄默", "养老院看门人");
+                        Engine.RecordSilence("第1日 守灵夜", "面对是否打开棺盖的询问保持了长久沉默", "对生母后事毫无波动的冷漠缄默", "养老院看门人");
                         _vigilStep = 1;
                         AdvanceVigilBeat();
                     },
@@ -654,7 +807,7 @@ namespace Outstander.Scenes
                 var choices = new List<ChoiceSpec>
                 {
                     MakeChoice(
-                        "问看门人是否介意，然后点燃一支烟慢慢抽完",
+                        "轻声问看门人介不介意，掏出烟盒分他一支慢慢抽完",
                         isMask: false,
                         () =>
                         {
@@ -667,7 +820,7 @@ namespace Outstander.Scenes
                             AdvanceVigilBeat();
                         }),
                     MakeChoice(
-                        "把烟盒按回口袋，直挺挺坐着等天亮",
+                        "把烟盒按回口袋，刻意挺直脊背盯着棺木等天亮",
                         isMask: true,
                         () =>
                         {
@@ -699,7 +852,7 @@ namespace Outstander.Scenes
                 vertigoDirector?.SetVertigoTarget(0.88f);
                 ordealController?.SetOrdealState(true, 0.35f, 0.78f, 0.08f, 1.4f);
                 audioDirector?.SetPhysiologicalState(0.88f, 0.88f, false);
-                ui?.ShowDayTransition("周五 · 烈日出殡", 37, "黑柏油晒软了，黏在鞋底。");
+                ui?.ShowDayTransition("第 2 日 · 周五 · 烈日出殡", 37, "黑柏油晒软了，黏在鞋底。");
 
                 var choices = new List<ChoiceSpec>
                 {
@@ -713,7 +866,7 @@ namespace Outstander.Scenes
                             EnterAlgiersAfterPrologue();
                         }),
                     MakeChoice(
-                        "拿手帕按住眼角，假装被烈日和悲伤逼出了眼泪",
+                        "拿手帕按住眼角，假装被悲伤和汗水逼出了眼泪",
                         isMask: true,
                         () =>
                         {
@@ -723,7 +876,7 @@ namespace Outstander.Scenes
                 };
 
                 ShowDialogueBeat(
-                    "【第 2 日 · 黑柏油路烈日出殡】\n日光把路面晒成发亮的软泥，脚步像被热沥青拖住。正红绷带护士在前方低声说：『走慢了会中暑，走快了汗湿了进教堂又会着凉。』——横竖没有退路。",
+                    "【第 2 日 · 黑柏油路烈日出殡】\n日光把黑柏油晒成发亮的软泥，脚步像被滚烫的沥青拖住。佩雷斯老人在身后热得晕倒。正红绷带护士在前方低声说：『走慢了会中暑，走快了汗湿了进教堂又会着凉。』——横竖没有退路。",
                     choices,
                     0.88f,
                     silenceSeconds: 8.5f,
@@ -743,7 +896,7 @@ namespace Outstander.Scenes
         }
 
         // =========================================================================
-        // STAGE 2: ALGIERS STREET HUB — P5 EVENT MAP + PHYSICAL WALK-UP [E]
+        // STAGE 2: 18-DAY ALGIERS STREET HUB — FORCED CANONICAL DAYS + 15 FREE SLOTS
         // =========================================================================
 
         private void StartAlgiersStage()
@@ -763,8 +916,6 @@ namespace Outstander.Scenes
                 playerController?.TeleportTo(balconyPlayerSpawn.position, balconyPlayerSpawn.eulerAngles.y, 4f);
             }
 
-            playerController?.SetControlMode(true, true);
-            worldInteractor?.SetEnabled(true);
             ordealController?.SetOrdealState(false);
             vertigoDirector?.SetBaseFov(62f);
             vertigoDirector?.SetVertigoTarget(0f);
@@ -778,23 +929,323 @@ namespace Outstander.Scenes
             audioDirector?.PlayCalendarFlip();
 
             DiscoverAlgiersEventSpots();
-            RefreshAlgiersEventMarkers();
-
             ui?.HideCalendar();
+
+            BeginCurrentAlgiersDay();
+        }
+
+        private void BeginCurrentAlgiersDay()
+        {
+            _completedTodayEvents.Clear();
+            _trackedAlgiersEventId = null;
+
+            if (Engine.CurrentDay >= 18)
+            {
+                ResolveDay18Gate();
+                return;
+            }
+
+            ApplyAlgiersDaySunlight();
+            vertigoDirector?.SetPassiveDesaturation(Engine.ComputePassiveWorldDesaturation());
+            audioDirector?.SetPhysiologicalState(Engine.SensoryHeat, 0f, false);
+            audioDirector?.PlayCalendarFlip();
+
+            ui?.SetHudDayInfo(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, Engine.RemainingSlotsToday);
             ui?.ShowDayTransition(
                 Engine.GetDayWeekdayLabel(),
                 Engine.CurrentTemperatureC,
                 CamusNarrativeBank.GetDayTransitionSubline(Engine.CurrentDay, Engine.CurrentTemperatureC));
 
-            ShowAlgiersStreetExplorationHint();
+            // Canonical forced story anchor days
+            if (Engine.CurrentDay == 3)
+            {
+                PlayForcedDay3MarieSwim();
+                return;
+            }
+            if (Engine.CurrentDay == 4)
+            {
+                PlayForcedDay4EmptySunday();
+                return;
+            }
+            if (Engine.CurrentDay == 11 && !Engine.Day11IncidentResolved)
+            {
+                PlayForcedDay11Incident();
+                return;
+            }
+            if (Engine.CurrentDay == 12 && !Engine.Day12InviteReceived)
+            {
+                PlayForcedDay12BeachInvite();
+                return;
+            }
+
+            EnterAlgiersFreeExploration();
+        }
+
+        private void EnterAlgiersFreeExploration(string customHint = null)
+        {
+            _algiersEventActive = false;
+            _checkLookAway = false;
+            RefreshAlgiersEventMarkers();
+            ui?.SetHudDayInfo(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, Engine.RemainingSlotsToday);
+            playerController?.SetControlMode(true, true);
+            worldInteractor?.SetEnabled(true);
+            ShowAlgiersStreetExplorationHint(customHint);
+        }
+
+        // --- FORCED STORY DAY 3: MARIE SWIM & COMEDY FILM (AUTO RANK 1) ---
+
+        private void PlayForcedDay3MarieSwim()
+        {
+            _algiersEventActive = true;
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+
+            var choices = new List<ChoiceSpec>
+            {
+                MakeChoice(
+                    "『那不是我的错。这会儿海水温度正好，游去浮标吗？』",
+                    false,
+                    () =>
+                    {
+                        Engine.AdjustHiddenStats(1, 1, 0);
+                        Engine.AddEvidence("E04_MARIE_DATE", "第3日 周六", "母亲下葬次日便与玛丽下海游泳、看费尔南德尔滑稽电影", "母丧未寒便与女子戏水看喜剧，道德败坏至极！", "玛丽");
+                        PlayForcedDay3Part2Cinema();
+                    }),
+                MakeChoice(
+                    "『对不起，不该扫了你的兴，我其实心里挺难受的。』",
+                    true,
+                    () =>
+                    {
+                        Engine.AdjustHiddenStats(0, 1, 1);
+                        Engine.AddEvidence("E04_MARIE_DATE", "第3日 周六", "母亲下葬次日与玛丽下海游泳并看滑稽电影", "嘴上说着难过，转头便与女子戏水看喜剧！", "玛丽");
+                        PlayForcedDay3Part2Cinema();
+                    })
+            };
+
+            ShowDialogueBeat(
+                "【第 3 日 · 周六 · 海滨浴场重逢玛丽】\n昨晚你一觉睡了十二个小时。清晨的地中海亮得发蓝，你在浴场木筏旁认出了以前公司的打字员玛丽·卡多纳。她穿着红橙条纹泳衣，笑着把湿发甩在阳光里。你顺口提了一句，妈妈是昨天刚下葬的。她微微一怔，却什么也没说。",
+                choices,
+                Engine.SensoryHeat,
+                silenceSeconds: 9.0f,
+                onSilence: () =>
+                {
+                    Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                    Engine.RecordSilence("第3日 周六", "提起母亲下葬后仰面浮在水上沉默晒太阳", "谈及母丧却漠然漂浮晒太阳", "玛丽");
+                    Engine.AddEvidence("E04_MARIE_DATE", "第3日 周六", "母亲下葬次日与玛丽游泳并去看滑稽电影", "母丧次日即寻欢作乐！", "玛丽");
+                    PlayForcedDay3Part2Cinema();
+                });
+        }
+
+        private void PlayForcedDay3Part2Cinema()
+        {
+            ShowDialogueBeat(
+                "【第 3 日夜 · 滑稽影院与海风窗帘】\n傍晚你们去看了费尔南德尔的滑稽电影。黑暗里她的腿贴着你的腿，影院里笑声起伏。散场后她跟你回了公寓，海风吹鼓白色的窗帘。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice(
+                        "把手臂垫在她颈下，记住她皮肤上的盐味与微热",
+                        false,
+                        () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie); // Rank 1 achieved
+                            Engine.AdjustHiddenStats(0, 1, 0);
+                            AdvanceDayFromForcedBeat();
+                        }),
+                    MakeChoice(
+                        "熄灯前点燃一支烟，看着天花板上晃动的路灯光斑",
+                        false,
+                        () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie); // Rank 1 achieved
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            audioDirector?.PlayCigaretteDraw();
+                            AdvanceDayFromForcedBeat();
+                        })
+                },
+                Engine.SensoryHeat);
+        }
+
+        // --- FORCED STORY DAY 4: CANONICAL EMPTY BALCONY SUNDAY ---
+
+        private void PlayForcedDay4EmptySunday()
+        {
+            _algiersEventActive = true;
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+
+            ShowDialogueBeat(
+                "【第 4 日 · 周日 · 漫长而空洞的星期天】\n醒来时玛丽已经走了，她说要去探望姑妈。房间里只剩温热的空气。你赖在床上抽完半包烟，平底锅里煎了两个鸡蛋，就着面包端着锅吃掉，又从旧报纸上剪下一则浴盐广告贴进本子。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice(
+                        "把木椅反过来搬到铁艺阳台，手臂搭着椅背看一整天街景",
+                        false,
+                        () =>
+                        {
+                            Engine.AdjustHiddenStats(1, 0, 0, avoidanceDelta: 1);
+                            PlayForcedDay4Evening();
+                        }),
+                    MakeChoice(
+                        "去洗把冷水脸，听着楼下空荡的脚步声发呆",
+                        false,
+                        () =>
+                        {
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            PlayForcedDay4Evening();
+                        })
+                },
+                Engine.SensoryHeat);
+        }
+
+        private void PlayForcedDay4Evening()
+        {
+            ShowDialogueBeat(
+                "【第 4 日黄昏 · 红黄电车与街灯】\n下午四点，红黄电车叮当驶过珊瑚色的墙面。天色转紫时街灯一盏盏亮起来，散步的人成群折返。你忽然觉得，又熬过了一个星期天——妈妈已经下葬，明天还要上班，一切其实什么也没有改变。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice(
+                        "『什么也没有改变，但此刻傍晚的风吹在脸上很凉。』",
+                        false,
+                        () =>
+                        {
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            AdvanceDayFromForcedBeat();
+                        }),
+                    MakeChoice(
+                        "连灯也懒得开，和衣倒在凉席上等周一到来",
+                        false,
+                        () =>
+                        {
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            AdvanceDayFromForcedBeat();
+                        })
+                },
+                Engine.SensoryHeat);
+        }
+
+        // --- FORCED STORY DAY 11: RAYMOND POLICE INCIDENT + SALAMANO LOST DOG ---
+
+        private void PlayForcedDay11Incident()
+        {
+            _algiersEventActive = true;
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+
+            bool helpedRaymondWrite = Engine.Bonds[NpcId.Raymond].phase == RelationshipPhase.ViolentComplicity;
+
+            if (helpedRaymondWrite)
+            {
+                ShowDialogueBeat(
+                    "【第 11 日 · 周日正午 · 公寓风波】\n楼道尽头雷蒙屋里突然爆出女人的尖叫和巴掌声，警察很快推门冲了进去。警察登记姓名时，雷蒙抹着嘴角扭头冲你喊：『默尔索！你替我写的信、你也看见那女人怎么耍我的——回头去警局给我作个证，行不行？』",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice(
+                            "『没什么不可以的，我说我看见的就行。』",
+                            false,
+                            () =>
+                            {
+                                Engine.HelpedRaymondAtPolice = true;
+                                Engine.AdjustHiddenStats(-1, 0, 0);
+                                Engine.AddEvidence("E09_POLICE_WITNESS", "第11日 周日", "答应替殴打情妇的雷蒙向警方作证开脱", "与暴徒狼狈为奸，主动为施暴者作伪证开脱！", "阿尔及尔警官");
+                                PlayForcedDay11LostDog();
+                            }),
+                        MakeChoice(
+                            "『我只写了信，屋里发生了什么我没看见。』",
+                            false,
+                            () =>
+                            {
+                                Engine.AdjustHiddenStats(1, 0, 0);
+                                PlayForcedDay11LostDog();
+                            })
+                    },
+                    Engine.SensoryHeat,
+                    presentation: ChoicePresentation.TornPaper);
+            }
+            else
+            {
+                ShowDialogueBeat(
+                    "【第 11 日 · 周日正午 · 公寓风波】\n楼道尽头雷蒙屋里突然爆出女人的尖叫与争执，很快引来了警察。警察站在楼梯口打量围观的邻居，问你平时认不认识楼里这个男人。",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice(
+                            "『他是我的邻居，仅此而已。』",
+                            false,
+                            () =>
+                            {
+                                Engine.AdjustHiddenStats(1, 0, 0);
+                                PlayForcedDay11LostDog();
+                            }),
+                        MakeChoice(
+                            "『警官先生，我对这种粗鲁行径深感愤慨，平日从不与他来往。』",
+                            true,
+                            () =>
+                            {
+                                Engine.AdjustHiddenStats(0, 0, 1);
+                                PlayForcedDay11LostDog();
+                            })
+                    },
+                    Engine.SensoryHeat);
+            }
+        }
+
+        private void PlayForcedDay11LostDog()
+        {
+            ShowDialogueBeat(
+                "【第 11 日傍晚 · 空荡的柠檬黄狗绳】\n警车开走后，楼道重归死寂。傍晚你刚上二楼，老萨拉马诺攥着一根空荡荡的柠檬黄狗绳站在门前——他的老猎犬在练兵场挣脱跑丢了。老人嘴唇哆嗦，关上门后，隔着薄木板传来一阵压抑、像孩子一样的抽泣。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice(
+                        "站在昏黄的楼道灯光下听了一会儿（今晚剩余 1 行动，可自由走动）",
+                        false,
+                        () =>
+                        {
+                            Engine.Day11IncidentResolved = true;
+                            EnterAlgiersFreeExploration("【第 11 日夜 · 37°C · 余 1 行动】\n老萨拉马诺的房门静静虚掩着（若此前已与他相熟两回，今晚即可触发「失狗之夜」）。按 [M]/[Tab] 查看事件地图。");
+                        })
+                },
+                Engine.SensoryHeat);
+        }
+
+        // --- FORCED STORY DAY 12: BEACH INVITE & 6-DAY COUNTDOWN ---
+
+        private void PlayForcedDay12BeachInvite()
+        {
+            _algiersEventActive = true;
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+
+            string inviter = Engine.Bonds[NpcId.Raymond].phase == RelationshipPhase.ColdRupture
+                ? "货运行同事转来口信，说雷蒙在海边有个叫马松的朋友，仍托人邀你和玛丽本周日去海边木屋避暑"
+                : "桌上的黑电话响了，雷蒙在听筒里兴冲冲地说，他在海边有个叫马松的朋友有一栋木屋，邀你和玛丽本周日去海滩避暑";
+
+            ShowDialogueBeat(
+                $"【第 12 日 · 周一晨间 · 周日海滩邀约】\n刚在货运行坐下，{inviter}。你挂断电话，窗外阿尔及尔的阳光白得发晃——距离周日的马松海滩，还有 6 天。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice(
+                        "合上提单簿，迎来下班后的傍晚（今日余 1 行动）",
+                        false,
+                        () =>
+                        {
+                            Engine.Day12InviteReceived = true;
+                            EnterAlgiersFreeExploration();
+                        })
+                },
+                Engine.SensoryHeat);
+        }
+
+        private void AdvanceDayFromForcedBeat()
+        {
+            Engine.AdvanceToNextDay(1);
+            BeginCurrentAlgiersDay();
         }
 
         private void ApplyAlgiersDaySunlight()
         {
             if (mainDirectionalLight == null) return;
-            float t = Mathf.InverseLerp(3f, 23f, Engine.CurrentDay);
-            mainDirectionalLight.color = Color.Lerp(new Color(1f, 0.94f, 0.80f), new Color(1f, 0.80f, 0.46f), t);
-            mainDirectionalLight.intensity = Mathf.Lerp(1.42f, 1.82f, t);
+            float t = Mathf.InverseLerp(3f, 18f, Engine.CurrentDay);
+            mainDirectionalLight.color = Color.Lerp(new Color(1f, 0.94f, 0.80f), new Color(1f, 0.78f, 0.44f), t);
+            mainDirectionalLight.intensity = Mathf.Lerp(1.42f, 1.85f, t);
             mainDirectionalLight.transform.rotation = Quaternion.Euler(Mathf.Lerp(48f, 70f, t), Mathf.Lerp(-42f, -22f, t), 0f);
         }
 
@@ -891,11 +1342,11 @@ namespace Outstander.Scenes
             {
                 if (!string.IsNullOrEmpty(_trackedAlgiersEventId))
                 {
-                    line = $"【{Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C · 余 {Engine.RemainingSlotsToday} 行动】\n已标定目标：{GetAlgiersEventShortTitle(_trackedAlgiersEventId)} — 沿街道走近发光标记按 [E] 互动（按 [M]/[Tab] 随时重开事件地图）。";
+                    line = $"【{Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C · 余 {Engine.RemainingSlotsToday} 行动】\n已标定目标：{GetAlgiersEventShortTitle(_trackedAlgiersEventId)} — 沿街道走近发光标记按 [E] 互动（按 [M]/[Tab] 重开事件地图）。";
                 }
                 else
                 {
-                    line = $"【{Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C · 余 {Engine.RemainingSlotsToday} 行动】\n按 [M] / [Tab] 打开阿尔及尔事件地图查看可触发日程，或直接走向街道上发光的标记按 [E] 互动。";
+                    line = $"【{Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C · 余 {Engine.RemainingSlotsToday} 行动】\n按 [M] / [Tab] 查看今日在场的街区人物，或直接走向发光标记按 [E] 互动。";
                 }
             }
 
@@ -905,7 +1356,7 @@ namespace Outstander.Scenes
 
         public void OpenAlgiersCalendar()
         {
-            if (CurrentStage != GameStage.AlgiersBalconyCalendar || _algiersEventActive || _day23EndingPending || _pauseOpen) return;
+            if (CurrentStage != GameStage.AlgiersBalconyCalendar || _algiersEventActive || _day18EndingPending || _pauseOpen) return;
             _calendarOpen = true;
             _prisonCalendarOpen = false;
             audioDirector?.PlayCalendarFlip();
@@ -924,7 +1375,7 @@ namespace Outstander.Scenes
             audioDirector?.PlayUiTick();
             ui?.HideCalendar();
 
-            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive && !_day23EndingPending && !_pauseOpen)
+            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive && !_day18EndingPending && !_pauseOpen)
             {
                 playerController?.SetControlMode(true, true);
                 worldInteractor?.SetEnabled(true);
@@ -936,76 +1387,57 @@ namespace Outstander.Scenes
         {
             reason = "";
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(id);
-            if (_completedTodayEvents.Contains(norm) && norm != "balcony")
+            if (norm == "balcony") return false;
+
+            if (_completedTodayEvents.Contains(norm))
             {
                 reason = "今日已来过此处。";
                 return true;
             }
 
+            if (!TryMapEventIdToNpc(norm, out NpcId npc)) return false;
+
+            var bond = Engine.Bonds[npc];
+            if (bond.IsFinalized)
+            {
+                reason = GetFinalizedLockReason(npc);
+                return true;
+            }
+
+            if (!Engine.IsNpcAvailableOnDay(npc, Engine.CurrentDay, out string scheduleReason))
+            {
+                reason = scheduleReason;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryMapEventIdToNpc(string norm, out NpcId npc)
+        {
             switch (norm)
             {
-                case "marie":
-                {
-                    var p = Engine.Bonds[NpcId.Marie].phase;
-                    if (p >= RelationshipPhase.AuthenticBond || p == RelationshipPhase.FalseEngagement || p == RelationshipPhase.HeartbrokenDistance)
-                    {
-                        reason = "你与玛丽的夏天已定下走向。";
-                        return true;
-                    }
-                    return false;
-                }
-                case "salamano":
-                {
-                    var p = Engine.Bonds[NpcId.Salamano].phase;
-                    if (p >= RelationshipPhase.AuthenticBond || p == RelationshipPhase.NumbBystander)
-                    {
-                        reason = "老萨拉马诺的房门静静掩着。";
-                        return true;
-                    }
-                    return false;
-                }
-                case "raymond":
-                {
-                    var p = Engine.Bonds[NpcId.Raymond].phase;
-                    if (p >= RelationshipPhase.AuthenticBond || p == RelationshipPhase.ViolentComplicity || p == RelationshipPhase.ColdRupture)
-                    {
-                        reason = "雷蒙今天不在台球吧里。";
-                        return true;
-                    }
-                    return false;
-                }
-                case "celeste":
-                {
-                    var p = Engine.Bonds[NpcId.Celeste].phase;
-                    if (p >= RelationshipPhase.AuthenticBond)
-                    {
-                        reason = "塞莱斯特正在柜台后擦拭玻璃杯，朝你点了点头。";
-                        return true;
-                    }
-                    return false;
-                }
-                case "robot":
-                {
-                    var p = Engine.Bonds[NpcId.RobotWoman].phase;
-                    if (p >= RelationshipPhase.AuthenticBond || p == RelationshipPhase.ClockworkAssimilation)
-                    {
-                        reason = "那张临窗餐桌此刻空着。";
-                        return true;
-                    }
-                    return false;
-                }
-                case "boss":
-                {
-                    var p = Engine.Bonds[NpcId.Boss].phase;
-                    if (p == RelationshipPhase.RegimeConformity || p == RelationshipPhase.ColdRupture)
-                    {
-                        reason = "货运行办公室拉上了百叶窗。";
-                        return true;
-                    }
-                    return false;
-                }
-                default:
-                    return false;
+                case "marie": npc = NpcId.Marie; return true;
+                case "celeste": npc = NpcId.Celeste; return true;
+                case "robot": npc = NpcId.RobotWoman; return true;
+                case "salamano": npc = NpcId.Salamano; return true;
+                case "raymond": npc = NpcId.Raymond; return true;
+                case "boss": npc = NpcId.Boss; return true;
+                default: npc = NpcId.Marie; return false;
+            }
+        }
+
+        private static string GetFinalizedLockReason(NpcId npc)
+        {
+            switch (npc)
+            {
+                case NpcId.Marie: return "你与玛丽的夏天已定下走向。";
+                case NpcId.Salamano: return "老萨拉马诺的房门静静掩着。";
+                case NpcId.Raymond: return "雷蒙今天不在台球吧里。";
+                case NpcId.Celeste: return "塞莱斯特在柜台后擦拭玻璃杯，朝你点了点头。";
+                case NpcId.RobotWoman: return "那张临窗餐桌此刻空着。";
+                case NpcId.Boss: return "货运行办公室拉上了百叶窗。";
+                default: return "此刻无人应门。";
             }
         }
 
@@ -1028,115 +1460,127 @@ namespace Outstander.Scenes
         {
             var list = new List<CalendarCardSpec>();
 
-            // 1. Marie ("marie")
+            // 1. Marie
             var marieBond = Engine.Bonds[NpcId.Marie];
             bool marieMs = marieBond.CanTriggerMilestone;
             bool marieLocked = IsAlgiersEventLocked("marie", out string marieReason);
             list.Add(new CalendarCardSpec
             {
                 id = "marie",
-                locationTitle = marieMs ? "【转折】海滨栈道 · 玛丽的求婚拷问" : "海滨浴场 / 喜剧影院",
-                npcTag = $"玛丽 · {(marieMs ? "关键抉择" : "日常相处")}",
+                locationTitle = marieMs ? "【转折】海滨栈道 · 玛丽的求婚拷问" : (marieBond.casualHangouts >= 2 ? "海滨街角 · 傍晚流言与并肩" : "城外海滨木筏 · 咸湿午后"),
+                npcTag = $"玛丽 · {(marieMs ? "关键抉择" : (marieBond.casualHangouts >= 2 ? "暗流渐起" : "日常相处"))}",
                 summary = marieLocked ? marieReason : (marieMs
                     ? "几次海泳之后，穿红橙条纹裙的玛丽直视着你，想听一句关于爱的实话。"
-                    : "与玛丽跳进深蓝海水里游上木筏，或在凉爽影院看一场滑稽电影。"),
+                    : (marieBond.casualHangouts >= 2
+                        ? "散场后的街区闷热，玛丽走在你身侧，街坊的低语飘了过来。"
+                        : "和玛丽坐巴士去城外海滩游泳，趴在晒烫的木筏上吹风。")),
                 accentColor = Palette.MarieStripeCrimson,
                 locked = marieLocked,
                 onSelect = () => TrackAlgiersEventFromMap("marie")
             });
 
-            // 2. Celeste ("celeste")
+            // 2. Celeste
             var celBond = Engine.Bonds[NpcId.Celeste];
             bool celMs = celBond.CanTriggerMilestone;
             bool celLocked = IsAlgiersEventLocked("celeste", out string celReason);
             list.Add(new CalendarCardSpec
             {
                 id = "celeste",
-                locationTitle = celMs ? "【转折】塞莱斯特餐馆 · 一盘热炖菜与闲谈" : "塞莱斯特小餐馆",
-                npcTag = $"塞莱斯特 · {(celMs ? "真挚锚点" : "日常简餐")}",
+                locationTitle = celMs ? "【转折】塞莱斯特餐馆 · 茴香酒与真挚锚点" : (celBond.casualHangouts >= 1 ? "小餐馆 · 冰水与街坊流言" : "塞莱斯特小餐馆 · 热炖牛肉"),
+                npcTag = $"塞莱斯特 · {(celMs ? "真挚锚点" : (celBond.casualHangouts >= 1 ? "暗流渐起" : "日常简餐"))}",
                 summary = celLocked ? celReason : (celMs
-                    ? "午后空荡的餐馆里，塞莱斯特端来热汤，只是平淡地问你这阵子过得累不累。"
-                    : "在塞莱斯特的油布桌前吃顿咸香的家常简餐，听海风穿过门帘。"),
+                    ? "午后空荡的餐馆里，塞莱斯特解下围裙坐到你对面，倒了两杯茴香酒。"
+                    : (celBond.casualHangouts >= 1
+                        ? "临桌码头工正低声议论葬礼传闻，塞莱斯特端来一杯冰水。"
+                        : "在塞莱斯特的油布桌前吃顿咸香炖牛肉，听海风拍打门帘。")),
                 accentColor = Palette.TurquoiseSea,
                 locked = celLocked,
                 onSelect = () => TrackAlgiersEventFromMap("celeste")
             });
 
-            // 3. Robot Woman ("robot")
+            // 3. Robot Woman
             var robotBond = Engine.Bonds[NpcId.RobotWoman];
             bool robotMs = robotBond.CanTriggerMilestone;
             bool robotLocked = IsAlgiersEventLocked("robot", out string robotReason);
             list.Add(new CalendarCardSpec
             {
                 id = "robot",
-                locationTitle = robotMs ? "【转折】餐馆临窗 · 递来的广播节目表" : "临窗卡座 · 自动人偶女人",
-                npcTag = $"自动人偶女人 · {(robotMs ? "规律同化" : "静默观察")}",
+                locationTitle = robotMs ? "【转折】餐馆临窗 · 递来的广播节目表" : (robotBond.casualHangouts >= 1 ? "阿尔及尔骑楼 · 街角尾随与秩序" : "临窗卡座 · 自动人偶女人"),
+                npcTag = $"自动人偶女人 · {(robotMs ? "规律同化" : (robotBond.casualHangouts >= 1 ? "机械诱惑" : "静默观察"))}",
                 summary = robotLocked ? robotReason : (robotMs
                     ? "戴柠檬黄圆顶礼帽的女人把一份空白时刻表推到你面前：『把每一格填满，就不会失控。』"
-                    : "看她用上紧发条般的节奏切开面包，用铅笔精准勾选报上的每一档电台节目。"),
+                    : (robotBond.casualHangouts >= 1
+                        ? "她如精准的子弹走出餐馆，你出于闲散好奇在烈日阴影里跟了三条街。"
+                        : "看她像上了发条般切开面包，用削尖的铅笔在广播节目单上画满小钩。")),
                 accentColor = Palette.AccentCanary,
                 locked = robotLocked,
                 onSelect = () => TrackAlgiersEventFromMap("robot")
             });
 
-            // 4. Salamano ("salamano")
+            // 4. Salamano
             var salBond = Engine.Bonds[NpcId.Salamano];
             bool salMs = salBond.CanTriggerMilestone;
             bool salLocked = IsAlgiersEventLocked("salamano", out string salReason);
             list.Add(new CalendarCardSpec
             {
                 id = "salamano",
-                locationTitle = salMs ? "【转折】楼梯口 · 失狗之夜与老城港口" : "公寓楼梯走廊",
-                npcTag = $"老萨拉马诺 · {(salMs ? "老城寻狗" : "日常偶遇")}",
+                locationTitle = salMs ? "【转折】楼梯口 · 失狗之夜与老城港口" : (salBond.casualHangouts >= 1 ? "公寓台阶 · 药膏气味与谈起母亲" : "公寓楼梯走廊 · 柠檬黄狗绳"),
+                npcTag = $"老萨拉马诺 · {(salMs ? "老城寻狗" : (salBond.casualHangouts >= 1 ? "暗流渐起" : "日常偶遇"))}",
                 summary = salLocked ? salReason : (salMs
-                    ? "那条老狗走丢了。你听见隔墙传来压抑的抽泣，或许可以陪他去老城港口找一找。"
-                    : "柠檬黄狗绳在台阶上摩擦，老人一边骂着老狗，一边和它步调一致地挪下楼。"),
+                    ? "那条老狗彻底走丢了。隔着虚掩的房门传来压抑抽泣，或许可以陪他去老城港口找一找。"
+                    : (salBond.casualHangouts >= 1
+                        ? "傍晚老人坐在台阶上给老狗涂药膏，忽然压低声音提起养老院与你的母亲。"
+                        : "柠檬黄狗绳绷得笔直，老人一边咒骂老狗，一边和它步调一致地挪下楼。")),
                 accentColor = Palette.SunGold,
                 locked = salLocked,
                 onSelect = () => TrackAlgiersEventFromMap("salamano")
             });
 
-            // 5. Raymond ("raymond")
+            // 5. Raymond
             var rayBond = Engine.Bonds[NpcId.Raymond];
             bool rayMs = rayBond.CanTriggerMilestone;
             bool rayLocked = IsAlgiersEventLocked("raymond", out string rayReason);
             list.Add(new CalendarCardSpec
             {
                 id = "raymond",
-                locationTitle = rayMs ? "【转折】雷蒙屋里 · 代写设局信" : "街角台球吧",
-                npcTag = $"雷蒙 · {(rayMs ? "道德分水岭" : "日常闲聊")}",
+                locationTitle = rayMs ? "【转折】雷蒙屋里 · 红酒血肠与代写设局信" : (rayBond.casualHangouts >= 1 ? "电车站阴影 · 街口的注视" : "街角台球吧 · 紫红手绷带"),
+                npcTag = $"雷蒙 · {(rayMs ? "道德分水岭" : (rayBond.casualHangouts >= 1 ? "暗流渐起" : "日常闲聊"))}",
                 summary = rayLocked ? rayReason : (rayMs
                     ? "红酒与血肠已经摆好，雷蒙把钢笔推过来，想请你替他写一封羞辱并诱骗情妇的信。"
-                    : "雷蒙缠着紫红手绷带、戴着亮蓝领带靠在台球桌旁，邀你抽支烟。"),
+                    : (rayBond.casualHangouts >= 1
+                        ? "雷蒙指着马路对面抽烟的年轻人，邀你过几天去他屋里吃血肠喝红酒。"
+                        : "雷蒙缠着紫红手绷带靠在台球桌旁，邀你喝杯茴香酒。")),
                 accentColor = Palette.RaymondTieCobalt,
                 locked = rayLocked,
                 onSelect = () => TrackAlgiersEventFromMap("raymond")
             });
 
-            // 6. Boss ("boss")
+            // 6. Boss
             var bossBond = Engine.Bonds[NpcId.Boss];
             bool bossMs = bossBond.CanTriggerMilestone;
             bool bossLocked = IsAlgiersEventLocked("boss", out string bossReason);
             list.Add(new CalendarCardSpec
             {
                 id = "boss",
-                locationTitle = bossMs ? "【转折】货运行办公室 · 巴黎调职提议" : "港口货运行",
-                npcTag = $"货运行老板 · {(bossMs ? "世俗升迁" : "职场寒暄")}",
+                locationTitle = bossMs ? "【转折】货运行办公室 · 巴黎调职提议" : (bossBond.casualHangouts >= 1 ? "港口窗前 · 试探你的野心" : "港口货运行 · 航运提单与销假"),
+                npcTag = $"货运行老板 · {(bossMs ? "世俗升迁" : (bossBond.casualHangouts >= 1 ? "职场试探" : "职场日常"))}",
                 summary = bossLocked ? bossReason : (bossMs
                     ? "老板提起巴黎新分社的体面职位，等着你流露出年轻人应有的上进心。"
-                    : "在咸涩的海港风里核对四小时航运提单，应付几句例行公事的盘问。"),
+                    : (bossBond.casualHangouts >= 1
+                        ? "老板指着窗外吞吐货物的蒸汽轮船，问你有没有往高处走的野心。"
+                        : "核对四个小时航运提单，应付老板关于母亲后事的几句试探。")),
                 accentColor = Palette.CobaltSky,
                 locked = bossLocked,
                 onSelect = () => TrackAlgiersEventFromMap("boss")
             });
 
-            // 7. Balcony ("balcony")
+            // 7. Balcony
             list.Add(new CalendarCardSpec
             {
                 id = "balcony",
-                locationTitle = "二楼铁艺阳台 · 抽烟发呆 / 入睡",
-                npcTag = "独处逃避 · 推进时间",
-                summary = "不想应付任何人。走回阳台反坐椅子看红黄电车空着驶过，直接睡到下一时段。",
+                locationTitle = "二楼铁艺阳台 · 抽烟独处 / 入睡",
+                npcTag = "独处放空 · 随时可用",
+                summary = "不想应付任何人。走回阳台反坐椅子看红黄电车驶过，在热风里消磨这一时段。",
                 accentColor = Palette.ActorCoolSlate,
                 locked = false,
                 onSelect = () => TrackAlgiersEventFromMap("balcony")
@@ -1145,10 +1589,6 @@ namespace Outstander.Scenes
             return list;
         }
 
-        /// <summary>
-        /// P5 Map Pin selection: sets tracked objective, closes map, gently turns camera toward the 3D landmark,
-        /// and lets the player physically walk over and press [E]!
-        /// </summary>
         private void TrackAlgiersEventFromMap(string eventId)
         {
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
@@ -1166,9 +1606,6 @@ namespace Outstander.Scenes
                 $"已标定目标：{GetAlgiersEventShortTitle(norm)} — 沿街道走近发光标记并按 [E] 互动。");
         }
 
-        /// <summary>
-        /// Public helper for both physical walk-up [E] interaction and automated verification.
-        /// </summary>
         public void TriggerAlgiersEventById(string rawId)
         {
             if (CurrentStage != GameStage.AlgiersBalconyCalendar) return;
@@ -1190,15 +1627,17 @@ namespace Outstander.Scenes
             playerController?.SetControlMode(false, true);
             worldInteractor?.SetEnabled(false);
 
-            if (_algiersEventSpots.TryGetValue(norm, out var spot) && spot != null)
+            if (_algiersEventSpots.TryGetValue(norm, out var spot) && spot != null && norm != "balcony")
             {
                 _activeSpeakerWorldPos = spot.transform.position + Vector3.up * 1.25f;
+                _activeSpeakerName = GetAlgiersEventShortTitle(norm);
                 _checkLookAway = true;
                 playerController?.SmoothLookAt(_activeSpeakerWorldPos, 0.42f);
             }
             else
             {
                 _checkLookAway = false;
+                _activeSpeakerName = "";
             }
 
             switch (norm)
@@ -1213,80 +1652,134 @@ namespace Outstander.Scenes
             }
         }
 
-        // Keep legacy public alias compatible
         public void SelectCalendarActivity(string activityId)
         {
             TriggerAlgiersEventById(activityId);
         }
 
+        // =========================================================================
+        // 6 NPC MULTI-RANK SCRIPTS & CROSS-NPC ECHOES (V2.3)
+        // =========================================================================
+
         private void HandleMarieActivity()
         {
             var bond = Engine.Bonds[NpcId.Marie];
-            if (!bond.CanTriggerMilestone)
+
+            // Rank 2 (casualHangouts == 1, since Day 3 gave Rank 1)
+            if (bond.casualHangouts <= 1)
             {
-                Engine.RecordCasualHangout(NpcId.Marie);
-                Engine.AdjustHiddenStats(0, 1, 0);
-                bool firstTime = bond.casualHangouts <= 1;
-
-                if (firstTime)
-                {
-                    Engine.AddEvidence("E04_MARIE_DATE", Engine.GetDayWeekdayLabel(), "在母亲下葬次日与玛丽下海游泳，并去看费尔南德尔滑稽电影", "母丧未寒便与女子戏水看喜剧，道德败坏至极！", "玛丽");
-                }
-
-                string prose = firstTime
-                    ? "【玛丽 · 海滨浴场】\n港口海水微凉，玛丽红橙条纹裙贴着阳光晒得发亮。你们趴在木筏上听浪拍打木板，晚上去看了场滑稽电影——此刻皮肤上的温度无比真切。"
-                    : "【玛丽 · 午后影院与海风】\n散场时街面还烫。玛丽挽住你的手臂笑出声，颈窝带着海盐与太阳的味道。你没说什么甜话，只是把步子放慢了些。";
-
                 ShowDialogueBeat(
-                    prose,
+                    "【玛丽 · 城外海滨木筏】\n你们坐巴士去了城外安静的海滩。玛丽踩着碎浪扑进水里，红橙条纹裙摆摊在礁石上晒得滚烫。她游回木筏边，水珠顺着锁骨滑下来，忽然问你：『默尔索，你平时一个人待在公寓里，都在想些什么呀？』",
                     new List<ChoiceSpec>
                     {
-                        MakeChoice("记住海水与她肩头的余温", false, () => CompleteAlgiersEvent("marie"))
+                        MakeChoice("『通常什么也不想，听楼下的电车声，看墙上的光线移动。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie);
+                            Engine.AdjustHiddenStats(1, 1, 0);
+                            CompleteAlgiersEvent("marie");
+                        }),
+                        MakeChoice("『在想怎么把工作做好，攒点钱带你去更好的餐厅。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("marie");
+                        }),
+                        MakeChoice("伸手拂去她额前的湿发：『现在只觉得你肩膀被太阳晒得很暖。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie);
+                            Engine.AdjustHiddenStats(0, 2, 0);
+                            CompleteAlgiersEvent("marie");
+                        })
                     },
                     Engine.SensoryHeat);
                 return;
             }
 
+            // Rank 3 (casualHangouts == 2, IntimateFriction with cross-NPC echoes)
+            if (!bond.CanTriggerMilestone)
+            {
+                string echoLine;
+                if (Engine.Bonds[NpcId.Raymond].phase == RelationshipPhase.ViolentComplicity)
+                {
+                    echoLine = "玛丽停下脚步，轻轻拉住你的手腕：『那晚楼下闹得那么凶，你真的还要和雷蒙混在一起吗？他看人的眼神让我不舒服。』";
+                }
+                else if (Engine.Bonds[NpcId.Boss].phase == RelationshipPhase.RegimeConformity)
+                {
+                    echoLine = "玛丽替你理了理浆洗硬挺的白领口：『你这几天好像总在练习怎么对人微笑，我差点认不出你了。』";
+                }
+                else
+                {
+                    echoLine = "玛丽转过身倒着走，轻快地问你：『要是别人背地里说你古怪、说你冷血，你会在意吗？』";
+                }
+
+                ShowDialogueBeat(
+                    $"【玛丽 · 傍晚街角与流言】\n散场后的街面仍留着余热，杂货店老板娘盯着你们的背影窃窃私语。{echoLine}",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("『他们爱怎么说就怎么说，风吹过耳朵也就散了。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie);
+                            Engine.AdjustHiddenStats(1, 1, 0);
+                            CompleteAlgiersEvent("marie");
+                        }),
+                        MakeChoice("『我会注意分寸的，绝不让你跟着我被人指指点点。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie);
+                            Engine.AdjustHiddenStats(0, 0, 2);
+                            CompleteAlgiersEvent("marie");
+                        }),
+                        MakeChoice("『别人怎么想无所谓，其实你也不用勉强陪我走这条街。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Marie);
+                            Engine.AdjustHiddenStats(0, -1, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("marie");
+                        })
+                    },
+                    Engine.SensoryHeat);
+                return;
+            }
+
+            // Rank 4 Milestone: Marriage & Love Questioning
             bool maskLocked = Engine.IsAuthenticMarieLockedByMask();
             var choices = new List<ChoiceSpec>();
             if (!maskLocked)
             {
                 choices.Add(MakeChoice(
-                    "坦诚回答：『爱这个词或许没多少意义，但此刻和你在一起很真实。』",
+                    "坦诚回答：『爱这种话其实没什么意思，我想大概算不上；不过要是你愿意，我们可以结婚——和你待在一起我觉得很踏实。』",
                     false,
                     () =>
                     {
                         Engine.SetRelationshipPhase(NpcId.Marie, RelationshipPhase.AuthenticBond);
-                        Engine.AdjustHiddenStats(1, 2, 0);
-                        Engine.AddEvidence("E11_MARIE_HONEST", Engine.GetDayWeekdayLabel(), "拒绝说出空洞誓言，但坦率答应与玛丽真实相处", "竟当面告诉未婚妻『我不爱你』，毫无人类温情！", "玛丽");
+                        Engine.AdjustHiddenStats(2, 3, 0);
+                        Engine.AddEvidence("E11_MARIE_HONEST", Engine.GetDayWeekdayLabel(), "坦言爱这种话没什么意思，但愿意和玛丽真实地在一起", "竟当面告诉未婚妻『我大概不爱你』，毫无人类温情！", "玛丽");
                         CompleteAlgiersEvent("marie");
                     }));
             }
 
             choices.Add(MakeChoice(
                 maskLocked
-                    ? "（连日圆滑演戏成了惯性，你脱口说出标准情话）『我当然永远爱你。』"
-                    : "违心哄骗：『我爱你，我们会拥有体面安稳的未来。』",
+                    ? "（连日圆滑演戏早已成了本能，你熟练地牵起她的手）『我当然永远爱你，玛丽。』"
+                    : "违心哄骗：『别胡思乱想，我当然深深爱着你，我们会拥有体面安稳的未来。』",
                 true,
                 () =>
                 {
                     Engine.SetRelationshipPhase(NpcId.Marie, RelationshipPhase.FalseEngagement, ideologicalFriction: true);
-                    Engine.AdjustHiddenStats(-1, 0, 2);
+                    Engine.AdjustHiddenStats(-2, 0, 2);
                     CompleteAlgiersEvent("marie");
                 }));
 
             choices.Add(MakeChoice(
-                "冷淡推开：『结婚和换个人都无所谓，别再问了。』",
+                "冷淡推开：『结婚和换个人都无所谓，别再追问这种没有意义的问题了。』",
                 false,
                 () =>
                 {
                     Engine.SetRelationshipPhase(NpcId.Marie, RelationshipPhase.HeartbrokenDistance, ideologicalFriction: true);
-                    Engine.AdjustHiddenStats(1, -1, 0);
+                    Engine.AdjustHiddenStats(1, -2, 0);
                     CompleteAlgiersEvent("marie");
                 }));
 
             ShowDialogueBeat(
-                "【转折 · 海滨黄昏 · 玛丽的拷问】\n海风卷起她的裙角。玛丽停在石阶前凝视你：『默尔索，你到底爱不爱我？要是别的女人提出结婚，你是不是也会随口答应？』",
+                "【转折 · 海滨黄昏 · 玛丽的拷问】\n日落把港口石阶染成浓烈的橙红，海风掀起她的裙角。玛丽突然站定直视你：『默尔索，我想问你一句实话——你到底爱不爱我？要是今天站在你面前提出结婚的是另一个女人，你是不是也会随口答应？』",
                 choices,
                 Engine.SensoryHeat,
                 silenceSeconds: 10.0f,
@@ -1294,6 +1787,7 @@ namespace Outstander.Scenes
                 {
                     Engine.RecordSilence(Engine.GetDayWeekdayLabel(), "面对玛丽关于爱与婚姻的追问久久沉默", "连最亲近的女伴都冷漠以待", "玛丽");
                     Engine.SetRelationshipPhase(NpcId.Marie, RelationshipPhase.HeartbrokenDistance, ideologicalFriction: true);
+                    Engine.AdjustHiddenStats(0, -1, 0);
                     CompleteAlgiersEvent("marie");
                 },
                 presentation: ChoicePresentation.TornPaper);
@@ -1302,83 +1796,194 @@ namespace Outstander.Scenes
         private void HandleCelesteActivity()
         {
             var bond = Engine.Bonds[NpcId.Celeste];
-            if (!bond.CanTriggerMilestone)
+
+            // Rank 1
+            if (bond.casualHangouts == 0)
             {
-                Engine.RecordCasualHangout(NpcId.Celeste);
-                Engine.AdjustHiddenStats(0, 1, 0);
-                Engine.AddEvidence("E07_CELESTE", Engine.GetDayWeekdayLabel(), "在塞莱斯特餐馆照常吃晚饭，未多谈母亲后事", "母丧之后胃口极佳，丝毫看不出悲痛！", "塞莱斯特");
                 ShowDialogueBeat(
-                    "【塞莱斯特 · 街角小餐馆】\n油布桌面擦得发亮。塞莱斯特把多盛了一勺汁的炖肉端上来，问了一句『这阵子还顺心吗』，听你说还好便不再追问。",
+                    "【塞莱斯特 · 油布桌与热炖肉】\n午后门帘被海风吹得轻轻拍打门框。塞莱斯特擦干手，端来一盘多盛了一勺浓汁的炖牛肉和半根脆面包，照例在围裙上蹭了蹭手：『这阵子天热，胃口还行吗？』",
                     new List<ChoiceSpec>
                     {
-                        MakeChoice("把热面包蘸着肉汁吃完", false, () => CompleteAlgiersEvent("celeste"))
+                        MakeChoice("『挺好的，今天的肉汁咸淡刚好。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Celeste);
+                            Engine.AdjustHiddenStats(0, 1, 0);
+                            Engine.AddEvidence("E07_CELESTE", Engine.GetDayWeekdayLabel(), "在塞莱斯特餐馆照常吃炖牛肉，未多谈母亲后事", "母丧之后胃口极佳，丝毫看不出悲痛！", "塞莱斯特");
+                            CompleteAlgiersEvent("celeste");
+                        }),
+                        MakeChoice("『勉强吃得下吧，心里总归空落落的。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Celeste);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("celeste");
+                        }),
+                        MakeChoice("点点头低头掰面包，一句话也没多说", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Celeste);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("celeste");
+                        })
                     },
                     Engine.SensoryHeat);
                 return;
             }
 
+            // Rank 2
+            if (!bond.CanTriggerMilestone)
+            {
+                string echo = Engine.Bonds[NpcId.Raymond].phase == RelationshipPhase.ViolentComplicity
+                    ? "『小子，街上都在传你替楼上那个红领带的家伙写信设局……听老哥一句，那人沾不得。』"
+                    : "『街上闲人嘴碎，一个人难不难过，哪是靠流多少眼泪算得清的？』";
+
+                ShowDialogueBeat(
+                    $"【塞莱斯特 · 冰水与街坊流言】\n临桌两个码头工低声议论着养老院葬礼的传闻。塞莱斯特故意重重把水瓶顿在他们桌上，回来顺手给你添了半杯冰水，低声嘟囔：{echo}",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("『谢谢你，塞莱斯特。你一直很实在。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Celeste);
+                            Engine.AdjustHiddenStats(1, 2, 0);
+                            CompleteAlgiersEvent("celeste");
+                        }),
+                        MakeChoice("『我其实挺在意大家的看法，以后会更加注意的。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Celeste);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("celeste");
+                        }),
+                        MakeChoice("『随他们说吧，不过谢了，水冰得刚好。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Celeste);
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            CompleteAlgiersEvent("celeste");
+                        })
+                    },
+                    Engine.SensoryHeat);
+                return;
+            }
+
+            // Rank 3 Milestone
             ShowDialogueBeat(
-                "【转折 · 餐馆午后 · 塞莱斯特的平实关照】\n午市的客人散了，风扇慢吞吞地转。塞莱斯特擦着围裙坐到你对面：『街上风言风语多，可我知道你是个实在人——只是这阵子天太热，别把自己憋坏了。』",
+                "【转折 · 午后空荡餐馆 · 真挚锚点】\n午市散尽，吊扇慢吞吞搅动热风。塞莱斯特解下围裙坐到你对面，给你倒了一小杯茴香酒：『默尔索，认识你这么多年，我知道你从不爱说假话。只是这阵子太阳毒得很，心里有闷气别全憋着——要是哪天遇上难处，我这儿永远有张桌子留给你。』",
                 new List<ChoiceSpec>
                 {
                     MakeChoice(
-                        "诚恳点头：『谢谢你，塞莱斯特，在这里吃饭一直很自在。』",
+                        "举杯轻轻碰了下他的玻璃杯：『好，塞莱斯特，在这里吃饭我一直觉得很自在。』",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Celeste, RelationshipPhase.AuthenticBond);
-                            Engine.AdjustHiddenStats(1, 2, 0);
+                            Engine.AdjustHiddenStats(1, 3, 0);
                             CompleteAlgiersEvent("celeste");
                         }),
                     MakeChoice(
-                        "礼貌客套：『大家都是一场交情，您太客气了。』",
+                        "礼貌地欠了欠身：『老板您太客气了，不过是老主顾的一点交情，账我还是照结。』",
                         true,
                         () =>
                         {
-                            Engine.AdjustHiddenStats(0, 0, 1);
+                            Engine.SetRelationshipPhase(NpcId.Celeste, RelationshipPhase.PoliteDistance, ideologicalFriction: true);
+                            Engine.AdjustHiddenStats(0, 0, 2);
+                            CompleteAlgiersEvent("celeste");
+                        }),
+                    MakeChoice(
+                        "放下没碰的酒杯站起身：『天热，我先回去午睡了。』",
+                        false,
+                        () =>
+                        {
+                            Engine.SetRelationshipPhase(NpcId.Celeste, RelationshipPhase.PoliteDistance, ideologicalFriction: true);
+                            Engine.AdjustHiddenStats(0, -1, 0, avoidanceDelta: 1);
                             CompleteAlgiersEvent("celeste");
                         })
                 },
-                Engine.SensoryHeat);
+                Engine.SensoryHeat,
+                presentation: ChoicePresentation.TornPaper);
         }
 
         private void HandleRobotWomanActivity()
         {
             var bond = Engine.Bonds[NpcId.RobotWoman];
-            if (!bond.CanTriggerMilestone)
+
+            // Rank 1
+            if (bond.casualHangouts == 0)
             {
-                Engine.RecordCasualHangout(NpcId.RobotWoman);
-                Engine.AdjustHiddenStats(1, 0, 0);
                 ShowDialogueBeat(
-                    "【自动人偶女人 · 临窗卡座】\n她戴着一顶亮柠檬黄圆顶礼帽，脱外套、算账、切肉块都像上了发条般分毫不差。她掏出铅笔，在广播节目单上迅速画满小钩。",
+                    "【自动人偶女人 · 发条般的午餐节奏】\n她戴着一顶亮柠檬黄圆顶礼帽坐到你对面。脱外套、点餐、精准算出零钱、把肉块切成大小一致的方块——每个动作都像上了发条。等上菜的间隙，她掏出一支削得极尖的铅笔，在报纸广播节目单上“嚓嚓”画满小钩。",
                     new List<ChoiceSpec>
                     {
-                        MakeChoice("默默看着她把整张纸勾完", false, () => CompleteAlgiersEvent("robot"))
+                        MakeChoice("默默盯着她铅笔尖移动的节奏，直到她勾完最后一行", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.RobotWoman);
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            CompleteAlgiersEvent("robot");
+                        }),
+                        MakeChoice("礼貌搭话：『女士，今晚八点的交响乐听起来很不错。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.RobotWoman);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("robot");
+                        }),
+                        MakeChoice("下意识按着她的频次切起盘子里的面包", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.RobotWoman);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("robot");
+                        })
                     },
                     Engine.SensoryHeat);
                 return;
             }
 
+            // Rank 2
+            if (!bond.CanTriggerMilestone)
+            {
+                ShowDialogueBeat(
+                    "【自动人偶女人 · 街角尾随与秩序】\n她吃完便像一颗精准的子弹走出餐馆。出于纯粹的闲散好奇，你在骑楼阴影里跟着她走了三条街。在电车站台前，她突然停步回头，声音像钟表齿轮啮合：『你不累吗？把一天留给偶然和太阳，迟早会被晒化掉。』",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("『可太阳照在墙上，原本就没有时刻表。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.RobotWoman);
+                            Engine.AdjustHiddenStats(2, 0, 0);
+                            CompleteAlgiersEvent("robot");
+                        }),
+                        MakeChoice("『……有时候确实觉得，不用做选择会轻松很多。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.RobotWoman);
+                            Engine.AdjustHiddenStats(-1, 0, 0, avoidanceDelta: 2);
+                            CompleteAlgiersEvent("robot");
+                        }),
+                        MakeChoice("『失礼了女士，我只是恰好顺路。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.RobotWoman);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("robot");
+                        })
+                    },
+                    Engine.SensoryHeat);
+                return;
+            }
+
+            // Rank 3 Milestone
             ShowDialogueBeat(
-                "【转折 · 空白广播时刻表】\n她忽然停下铅笔，将一张印着精密刻度的空白节目表推到你手边，声音平直得像钟表齿轮：『把每一分钟都勾上，日子就不会塌下来。』",
+                "【转折 · 递来的空白广播时刻表】\n临窗的阳光白得刺眼。她没有立刻动笔，而是将一张印着精密 24 小时刻度的空白节目表和一支铅笔推过桌面：『把每一分钟都填满、勾掉，就没有葬礼，没有酷暑，也不会再有任何失控的周日。』",
                 new List<ChoiceSpec>
                 {
                     MakeChoice(
-                        "把纸轻轻推回去：『我宁愿看着太阳照在墙上，也不想按格子活。』",
+                        "把纸和铅笔轻轻推回她手边：『我宁愿被太阳晒痛眼睛，也不想活成一格一格的铅笔印。』",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.RobotWoman, RelationshipPhase.AuthenticBond);
-                            Engine.AdjustHiddenStats(2, 0, 0);
+                            Engine.AdjustHiddenStats(3, 0, 0);
                             CompleteAlgiersEvent("robot");
                         }),
                     MakeChoice(
-                        "接过时刻表与铅笔——按格勾选，从此不再追问任何意义",
+                        "接过铅笔，在表格上工整画下第一道钩——从此不再追问任何『为什么』",
                         true,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.RobotWoman, RelationshipPhase.ClockworkAssimilation, ideologicalFriction: true);
-                            Engine.AdjustHiddenStats(-2, -1, 1, avoidanceDelta: 2);
+                            Engine.AdjustHiddenStats(-3, -2, 1, avoidanceDelta: 3);
                             vertigoDirector?.SetPassiveDesaturation(Engine.ComputePassiveWorldDesaturation());
                             CompleteAlgiersEvent("robot");
                         })
@@ -1390,48 +1995,100 @@ namespace Outstander.Scenes
         private void HandleSalamanoActivity()
         {
             var bond = Engine.Bonds[NpcId.Salamano];
-            if (!bond.CanTriggerMilestone)
+
+            // Rank 1
+            if (bond.casualHangouts == 0)
             {
-                Engine.RecordCasualHangout(NpcId.Salamano);
-                Engine.AdjustHiddenStats(1, 1, 0);
                 ShowDialogueBeat(
-                    "【老萨拉马诺 · 公寓楼梯口】\n柠檬黄狗绳绷得笔直。老人一边咒骂那条掉毛的老猎犬，一边停在拐角喘气。八年下来，他们连步子和焦躁的呼吸都长得一模一样。",
+                    "【老萨拉马诺 · 柠檬黄狗绳与八年步调】\n楼梯拐角光线昏暗。老萨拉马诺攥着一根醒目的柠檬黄狗绳，嘴里骂骂咧咧地咒着那条长满皮肤病的老猎犬，可他自己喘气的频率、佝偻的背影和焦躁的脚步，八年下来已经和老狗长得一模一样。",
                     new List<ChoiceSpec>
                     {
-                        MakeChoice("侧身让开台阶，记下这份沉重的习惯", false, () => CompleteAlgiersEvent("salamano"))
+                        MakeChoice("侧身让开台阶：『天太热了，老家伙走不动了。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Salamano);
+                            Engine.AdjustHiddenStats(1, 1, 0);
+                            CompleteAlgiersEvent("salamano");
+                        }),
+                        MakeChoice("『您对它其实挺上心的，老邻居都看得出。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Salamano);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("salamano");
+                        }),
+                        MakeChoice("什么也不说，径直贴墙绕过去", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Salamano);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("salamano");
+                        })
                     },
                     Engine.SensoryHeat);
                 return;
             }
 
+            // Rank 2
+            if (!bond.CanTriggerMilestone)
+            {
+                ShowDialogueBeat(
+                    "【老萨拉马诺 · 走廊烟雾与习惯的重量】\n傍晚你在楼梯口抽烟，老萨拉马诺坐在台阶上给老狗涂药膏。老人忽然抬头看着你，声音难得放低：『听说你把令堂送去了马朗戈养老院……楼下长舌妇都在背后议论你。可我知道，人老了、穷了，待在一间屋子里说不出话，其实也没什么法子。』",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("『我们在家本来就没什么话可说，在养老院她倒有同龄人作伴。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Salamano);
+                            Engine.AdjustHiddenStats(2, 1, 0);
+                            CompleteAlgiersEvent("salamano");
+                        }),
+                        MakeChoice("『那也是迫不得已，我每天都在自责。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Salamano);
+                            Engine.AdjustHiddenStats(0, 0, 2);
+                            CompleteAlgiersEvent("salamano");
+                        }),
+                        MakeChoice("把烟头摁灭在鞋底，沉默着没有接话", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Salamano);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("salamano");
+                        })
+                    },
+                    Engine.SensoryHeat);
+                return;
+            }
+
+            // Rank 3 Milestone (requires Day 11 lost dog event)
             bool musaLocked = Engine.IsMusaRouteLockedByRaymond();
             ShowDialogueBeat(
-                "【转折 · 失狗之夜 · 老城港口】\n老狗彻底跑丢了。萨拉马诺隔着门板低声抽泣，像个丢了东西的孩子。他沙哑地说：『其实街坊们说你送走妈妈不好，可我知道，人只是习惯了彼此在场。』",
+                "【转折 · 失狗之夜与老城港口】\n走廊灯泡发黄。老萨拉马诺的房门虚掩着，屋里没有狗叫，只有老人压抑的抽泣。见你停在门口，他胡乱抹了把脸，沙哑地问：『他们说老城港口那边收留流浪狗，可我腿脚不灵，这么晚了……』",
                 new List<ChoiceSpec>
                 {
                     MakeChoice(
                         musaLocked
-                            ? "开门陪他下楼，但因曾帮雷蒙写恶毒信，老城港口无人愿搭理你们"
-                            : "开门陪老人去老城港口寻狗（在石阶旁结识热心引路的青年穆萨）",
+                            ? "拿上外套陪老人去老城港口找狗（但巷口青年认出你替雷蒙写了恶毒信，冷冷闭门）"
+                            : "拿上外套陪老人走进海风咸涩的老城港口寻狗（石阶旁修渔网的青年穆萨提灯照路并递来凉水）",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Salamano, RelationshipPhase.AuthenticBond);
-                            Engine.AdjustHiddenStats(2, 2, 0);
                             if (!musaLocked)
                             {
                                 Engine.MetMusaInOldTown = true;
+                                Engine.AdjustHiddenStats(2, 3, 0);
                             }
-                            Engine.AddEvidence("E10_SALAMANO", Engine.GetDayWeekdayLabel(), "深夜开门陪伴丢狗痛哭的老萨拉马诺，并平静谈起母亲", "老人悲痛欲绝时，他却只用冷冰冰的字眼应付（检方歪曲）", "老萨拉马诺");
+                            else
+                            {
+                                Engine.AdjustHiddenStats(1, 2, 0);
+                            }
+                            Engine.AddEvidence("E10_SALAMANO", Engine.GetDayWeekdayLabel(), "深夜开门陪伴丢狗痛哭的老萨拉马诺去老城寻狗，并平静谈起母亲", "老人悲痛欲绝时，他却只用冷冰冰的字眼应付（检方歪曲）", "老萨拉马诺");
                             CompleteAlgiersEvent("salamano");
                         }),
                     MakeChoice(
-                        "拧灭电灯躺回凉席，把走廊的哭声关在门外",
+                        "轻轻带回房门，拧灭电灯躺回凉席，把走廊的抽泣声隔在门外",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Salamano, RelationshipPhase.NumbBystander, ideologicalFriction: true);
-                            Engine.AdjustHiddenStats(0, -1, 0, avoidanceDelta: 1);
+                            Engine.AdjustHiddenStats(0, -2, 0, avoidanceDelta: 2);
                             Engine.AddEvidence("E10_SALAMANO_SLEEP", Engine.GetDayWeekdayLabel(), "听见老邻居隔门痛哭却未开门", "对孤寡老人的悲痛无动于衷，铁石心肠！", "老萨拉马诺");
                             CompleteAlgiersEvent("salamano");
                         })
@@ -1443,39 +2100,89 @@ namespace Outstander.Scenes
         private void HandleRaymondActivity()
         {
             var bond = Engine.Bonds[NpcId.Raymond];
-            if (!bond.CanTriggerMilestone)
+
+            // Rank 1
+            if (bond.casualHangouts == 0)
             {
-                Engine.RecordCasualHangout(NpcId.Raymond);
                 ShowDialogueBeat(
-                    "【雷蒙 · 街角台球吧】\n雷蒙把缠着紫红绷带的右手敲在木桌上，扯松亮蓝领带，说有个女人的兄长在街口盯了他两天。临走前他邀你过几天去屋里吃血肠喝红酒。",
+                    "【雷蒙 · 街角台球吧与紫红绷带】\n街角台球吧弥漫着劣质烟草和茴香酒味。雷蒙系着亮蓝领带，把缠着紫红绷带的右手磕在桌沿上，吹嘘自己在电车上和个女人兄长干了一架，又拍着你肩膀说：『老弟，我看你是个明白人，咱们算交个朋友？』",
                     new List<ChoiceSpec>
                     {
-                        MakeChoice("听完便点头离开", false, () => CompleteAlgiersEvent("raymond"))
+                        MakeChoice("『随你便，我倒无所谓。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Raymond);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("raymond");
+                        }),
+                        MakeChoice("『只是同住一栋楼的邻居，酒我喝完就走。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Raymond);
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            CompleteAlgiersEvent("raymond");
+                        }),
+                        MakeChoice("『当然，邻里之间本就该互相照应。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Raymond);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("raymond");
+                        })
                     },
                     Engine.SensoryHeat);
                 return;
             }
 
+            // Rank 2
+            if (!bond.CanTriggerMilestone)
+            {
+                ShowDialogueBeat(
+                    "【雷蒙 · 电车站阴影与血肠邀约】\n黄昏路过电车站，雷蒙把你拉到阴影里，指着马路对面几个静静抽烟的年轻人：『看见没？那个女人的哥哥一直盯着我。过两天来我屋里吃煎血肠喝红酒，我有件小事想请你帮忙。』",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("『那是你们之间的烂账，别把我牵扯进拳脚里。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Raymond);
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            CompleteAlgiersEvent("raymond");
+                        }),
+                        MakeChoice("『血肠和红酒倒不错，正好省得自己做饭。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Raymond);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("raymond");
+                        }),
+                        MakeChoice("『如果只是吃顿便饭，我很乐意捧场。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Raymond);
+                            Engine.AdjustHiddenStats(0, 0, 1);
+                            CompleteAlgiersEvent("raymond");
+                        })
+                    },
+                    Engine.SensoryHeat);
+                return;
+            }
+
+            // Rank 3 Milestone
             ShowDialogueBeat(
-                "【转折 · 雷蒙房间 · 代写设局信】\n红酒和煎血肠冒着油气。雷蒙把信纸和钢笔推过来：『你念过书，帮我写封信骂她又哄她回来，我要当面给她点颜色看看。算兄弟帮个忙，写不写？』",
+                "【转折 · 雷蒙房间 · 代写设局信】\n红酒和煎血肠冒着滚烫油气。吃饱后雷蒙擦净油手，把信纸和蘸水钢笔推过来：『你念过书，字写得漂亮。替我写封信——前头狠狠骂她一顿，后头再装作后悔哄她回来，等她进门我就当面吐她一脸唾沫。算兄弟帮个忙，写不写？』",
                 new List<ChoiceSpec>
                 {
                     MakeChoice(
-                        "『没什么理由不写。』—— 执笔替雷蒙写下诱骗信",
+                        "『没什么理由不写。』—— 执笔替雷蒙写下羞辱诱骗信",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Raymond, RelationshipPhase.ViolentComplicity, ideologicalFriction: true);
-                            Engine.AddEvidence("E08_RAYMOND_LETTER", Engine.GetDayWeekdayLabel(), "受雷蒙之托随手代写一封诱骗情妇回来的信", "恶棍团伙的幕后军师！亲手设局引诱受害者兄长复仇，铁证如山的预谋！", "雷蒙");
+                            Engine.AdjustHiddenStats(-1, 0, 0, avoidanceDelta: 1);
+                            Engine.AddEvidence("E08_RAYMOND_LETTER", Engine.GetDayWeekdayLabel(), "受雷蒙之托随手代写一封羞辱并诱骗情妇回来的信", "恶棍团伙的幕后军师！亲手设局引诱受害者兄长复仇，铁证如山的预谋！", "雷蒙");
                             CompleteAlgiersEvent("raymond");
                         }),
                     MakeChoice(
-                        "放下钢笔：『这是你自己的烂摊子，我不想沾暴力。』",
+                        "把钢笔轻轻放回墨水瓶旁：『这是你自己的烂摊子，我不想替人写羞辱和诱骗的信。』",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Raymond, RelationshipPhase.ColdRupture);
-                            Engine.AdjustHiddenStats(1, 0, 0);
+                            Engine.AdjustHiddenStats(2, 0, 0);
                             CompleteAlgiersEvent("raymond");
                         })
                 },
@@ -1486,40 +2193,90 @@ namespace Outstander.Scenes
         private void HandleBossActivity()
         {
             var bond = Engine.Bonds[NpcId.Boss];
-            if (!bond.CanTriggerMilestone)
+
+            // Rank 1
+            if (bond.casualHangouts == 0)
             {
-                Engine.RecordCasualHangout(NpcId.Boss);
                 ShowDialogueBeat(
-                    "【货运行老板 · 港口办事处】\n窗外传来吊机与货轮的汽笛。你核对了四个小时提单，老板从玻璃窗后打量你许久，说下周有一次重要调动要和你谈。",
+                    "【货运行老板 · 航运提单与销假试探】\n办公室电扇嗡嗡作响。你核对了四个小时提单，手背沾满复写纸的蓝墨。临下班时老板推门进来，盯着你平静的面孔试探着问：『你母亲的后事……没耽误你这周的工作吧？』",
                     new List<ChoiceSpec>
                     {
-                        MakeChoice("合上账簿下班离开", false, () => CompleteAlgiersEvent("boss"))
+                        MakeChoice("『没有，睡足之后一切照常。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Boss);
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            CompleteAlgiersEvent("boss");
+                        }),
+                        MakeChoice("『承蒙关照，我强忍悲痛才没让工作出纰漏。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Boss);
+                            Engine.AdjustHiddenStats(0, 0, 2);
+                            CompleteAlgiersEvent("boss");
+                        }),
+                        MakeChoice("『提单都在桌上，我下班了。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Boss);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("boss");
+                        })
                     },
                     Engine.SensoryHeat);
                 return;
             }
 
+            // Rank 2
+            if (!bond.CanTriggerMilestone)
+            {
+                ShowDialogueBeat(
+                    "【货运行老板 · 码头窗前与野心试探】\n午休时老板罕见地叫住你，指着窗外吞吐货物的蒸汽轮船：『默尔索，你办事利落、从不抱怨。像你这个年纪，总该有点往高处走的野心吧？难道你想一辈子窝在阿尔及尔这个晒脱皮的小仓库里？』",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("『年轻时也有过，后来发现那其实没什么重要。』", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Boss);
+                            Engine.AdjustHiddenStats(1, 0, 0);
+                            CompleteAlgiersEvent("boss");
+                        }),
+                        MakeChoice("『当然想！如果有机会，我愿意付出全部精力去争取。』", true, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Boss);
+                            Engine.AdjustHiddenStats(0, 0, 2);
+                            CompleteAlgiersEvent("boss");
+                        }),
+                        MakeChoice("望着远处发白的海平线笑了笑，没有正面回答", false, () =>
+                        {
+                            Engine.RecordCasualHangout(NpcId.Boss);
+                            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
+                            CompleteAlgiersEvent("boss");
+                        })
+                    },
+                    Engine.SensoryHeat);
+                return;
+            }
+
+            // Rank 3 Milestone
             ShowDialogueBeat(
-                "【转折 · 巴黎调职提议】\n老板靠在皮椅里敲着桌面：『公司准备在巴黎开新办事处，我打算派你去。这是改变人生、步步高升的好机会——你不觉得兴奋吗？』",
+                "【转折 · 巴黎新分社调职提议】\n百叶窗半掩，老板靠在皮椅里敲击红木桌面：『公司决定在巴黎设立新办事处，我打算派你去常驻。这不仅薪水翻倍，更是彻底改变人生、挤进上流圈子的绝佳机会——年轻人，你不觉得兴奋吗？』",
                 new List<ChoiceSpec>
                 {
                     MakeChoice(
-                        "平静回应：『人是不可能真正改变生活的，留在这儿或去巴黎都一样。』",
+                        "平静婉拒：『人是不可能真正改变生活的，反正哪种生活都差不多，我在这里过得并不坏。』",
                         false,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Boss, RelationshipPhase.ColdRupture);
-                            Engine.AdjustHiddenStats(1, 0, 0);
-                            Engine.AddEvidence("E06_PARIS", Engine.GetDayWeekdayLabel(), "婉拒巴黎升迁，坦言生活在哪里都差不多", "毫无世俗上进心与正常情感的怪胎！", "货运行老板");
+                            Engine.AdjustHiddenStats(2, 0, 0);
+                            Engine.AddEvidence("E06_PARIS", Engine.GetDayWeekdayLabel(), "婉拒巴黎升迁，坦言哪种生活都差不多", "毫无世俗上进心与正常情感的怪胎！", "货运行老板");
                             CompleteAlgiersEvent("boss");
                         }),
                     MakeChoice(
-                        "扬起热情笑容：『太感谢栽培了！我梦寐以求去巴黎大展宏图！』",
+                        "扬起热情笑容双手接过调令：『太感谢您的栽培了！我梦寐以求能去巴黎大展宏图！』",
                         true,
                         () =>
                         {
                             Engine.SetRelationshipPhase(NpcId.Boss, RelationshipPhase.RegimeConformity, ideologicalFriction: true);
-                            Engine.AdjustHiddenStats(-1, 0, 3);
+                            Engine.AdjustHiddenStats(-2, 0, 3);
+                            vertigoDirector?.SetPassiveDesaturation(Engine.ComputePassiveWorldDesaturation());
                             CompleteAlgiersEvent("boss");
                         })
                 },
@@ -1529,19 +2286,35 @@ namespace Outstander.Scenes
 
         private void HandleBalconySleep()
         {
-            Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
             audioDirector?.PlayCigaretteDraw();
+            bool clockwork = Engine.Bonds[NpcId.RobotWoman].phase == RelationshipPhase.ClockworkAssimilation;
+
             ShowDialogueBeat(
-                CamusNarrativeBank.GetBalconySolitudeLine(Engine.CurrentDay),
+                CamusNarrativeBank.GetBalconySolitudeLine(Engine.CurrentDay, clockwork),
                 new List<ChoiceSpec>
                 {
-                    MakeChoice("抽完烟，直接睡到下一时段", false, () => CompleteAlgiersEvent("balcony"))
+                    MakeChoice("把烟抽完，辨认海风里夹杂的沥青、海盐与橘皮气味", false, () =>
+                    {
+                        Engine.AdjustHiddenStats(1, 0, 0, avoidanceDelta: 1);
+                        CompleteAlgiersEvent("balcony");
+                    }),
+                    MakeChoice("拉上百叶窗隔绝光线，和衣躺倒在凉席上直接睡去", false, () =>
+                    {
+                        Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 2);
+                        CompleteAlgiersEvent("balcony");
+                    })
                 },
                 Engine.SensoryHeat);
         }
 
         private void CompleteAlgiersEvent(string eventId)
         {
+            // Settle look-away check on Algiers street NPC conversations too!
+            if (_checkLookAway && !string.IsNullOrEmpty(_activeSpeakerName))
+            {
+                CheckLookAwayPenalty(Engine.GetDayWeekdayLabel(), _activeSpeakerName);
+            }
+
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
             if (!string.IsNullOrEmpty(norm) && norm != "balcony")
             {
@@ -1549,6 +2322,7 @@ namespace Outstander.Scenes
             }
             _algiersEventActive = false;
             _checkLookAway = false;
+            _activeSpeakerName = "";
             ConsumeSlotAndContinue();
         }
 
@@ -1557,42 +2331,30 @@ namespace Outstander.Scenes
             bool moreSlotsToday = Engine.SpendSlot();
             if (!moreSlotsToday)
             {
-                if (Engine.CurrentDay >= 23)
+                if (Engine.CurrentDay >= 17)
                 {
-                    ResolveDay23Gate();
+                    Engine.AdvanceToNextDay(1); // Day 18 Decision Sunday
+                    ResolveDay18Gate();
                     return;
                 }
 
-                // Condensed 21-day summer rhythm reaching Day 23 with escalating Mediterranean heat
-                int jump = Engine.CurrentDay < 9 ? 5 : Engine.CurrentDay < 17 ? 5 : (23 - Engine.CurrentDay);
-                Engine.AdvanceToNextDay(Mathf.Max(1, jump));
-                _completedTodayEvents.Clear();
-                _trackedAlgiersEventId = null;
-
-                ApplyAlgiersDaySunlight();
-                audioDirector?.PlayCalendarFlip();
-                ui?.ShowDayTransition(
-                    Engine.GetDayWeekdayLabel(),
-                    Engine.CurrentTemperatureC,
-                    CamusNarrativeBank.GetDayTransitionSubline(Engine.CurrentDay, Engine.CurrentTemperatureC));
+                // Day-by-day 18-day canonical progression (zero skipped days!)
+                Engine.AdvanceToNextDay(1);
+                BeginCurrentAlgiersDay();
+                return;
             }
 
             vertigoDirector?.SetPassiveDesaturation(Engine.ComputePassiveWorldDesaturation());
             audioDirector?.SetPhysiologicalState(Engine.SensoryHeat, 0f, false);
-            ui?.SetHudDayInfo(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, Engine.RemainingSlotsToday);
-            RefreshAlgiersEventMarkers();
-
-            playerController?.SetControlMode(true, true);
-            worldInteractor?.SetEnabled(true);
-            ShowAlgiersStreetExplorationHint();
+            EnterAlgiersFreeExploration();
         }
 
-        private void ResolveDay23Gate()
+        private void ResolveDay18Gate()
         {
             EndingId earlyRoute = Engine.EvaluatePreBeachRoute();
             if (earlyRoute != EndingId.None)
             {
-                _day23EndingPending = true;
+                _day18EndingPending = true;
                 _calendarOpen = false;
                 _algiersEventActive = true;
                 playerController?.SetControlMode(false, true);
@@ -1601,16 +2363,15 @@ namespace Outstander.Scenes
 
                 if (earlyRoute == EndingId.DarkSea_2)
                 {
-                    // Poetically restrained, non-graphic Route 2 resolution
                     vertigoDirector?.SetVertigoTarget(0.92f);
                     ordealController?.SetOrdealState(true, 0.30f, 0.85f, 0.08f, 1.5f);
                     audioDirector?.SetZoneAmbience(AudioZone.PrisonNight);
                     audioDirector?.SetPhysiologicalState(0.82f, 0.90f, false);
                     ShowDialogueBeat(
-                        "【崩溃绝望线 · 无锚之夜】\n你早已看清了所有辞藻与礼仪的空壳，却在这座酷热的海滨城里找不到一双愿意留住你的手。午夜的潮声平稳起伏，你走下石阶，将倦意交付给深蓝静默的海面。",
+                        "【崩溃绝望线 · 坠入暗海】\n所有的虚饰、寒暄与体面都在这场酷暑里剥落得一干二净。你看清了一切，却在这座海滨小城里听不见任何一个喊你名字的声音。周日尚未天亮，你独自走下港口湿冷的石阶，平静地步入深蓝无声的水面。",
                         new List<ChoiceSpec>
                         {
-                            MakeChoice("走向静默的夜潮（进入终幕卷宗）", false, () => FinishWithEnding(EndingId.DarkSea_2))
+                            MakeChoice("走向静默的夜潮（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.DarkSea_2))
                         },
                         0.90f,
                         presentation: ChoicePresentation.TornPaper);
@@ -1620,10 +2381,10 @@ namespace Outstander.Scenes
                     vertigoDirector?.SetPassiveDesaturation(0.95f);
                     audioDirector?.SetPhysiologicalState(0.20f, 0.10f, false);
                     ShowDialogueBeat(
-                        "【平庸麻木线 · 阴冷巴黎】\n你完美避开了失控的海滩与正午烈日，穿着笔挺西装登上北行的客轮。同事为你鼓掌，阳光与咸风却在舷窗外迅速褪成均匀的铅灰。",
+                        "【平庸麻木线 · 阴冷巴黎的发条人】\n轮船在晨雾里拉响长笛。你穿着浆洗挺括的新西装站在甲板上，对着岸边鼓掌的同事露出早已练熟的体面微笑。马松的海滩、四十二度的烈日和阿尔及尔咸涩的风，在舷窗外迅速褪成均匀的铅灰。",
                         new List<ChoiceSpec>
                         {
-                            MakeChoice("收好船票（进入终幕卷宗）", false, () => FinishWithEnding(EndingId.GreyParis_1B))
+                            MakeChoice("收好船票，走进头等舱（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.GreyParis_1B))
                         },
                         0.20f,
                         presentation: ChoicePresentation.TornPaper);
@@ -1633,10 +2394,10 @@ namespace Outstander.Scenes
                     vertigoDirector?.SetPassiveDesaturation(1.0f);
                     audioDirector?.SetPhysiologicalState(0.18f, 0.08f, false);
                     ShowDialogueBeat(
-                        "【平庸麻木线 · 永恒的周日】\n鲜艳的珊瑚红与钴蓝从街区悄然退潮。你坐在阳台椅子上，用铅笔整齐勾满下一周的广播节目单，从此不再追问任何『为什么』。",
+                        "【平庸麻木线 · 永恒的周日】\n阿尔及尔的珊瑚墙与深蓝海面褪尽了颜色。星期天早上，你没有去任何海滩，只是坐在阳台木椅上，用削得极尖的铅笔在广播节目表上工整画满小钩。你不再觉得热，也不再记得太阳照在眼睛上的重量。",
                         new List<ChoiceSpec>
                         {
-                            MakeChoice("翻到下一个周日（进入终幕卷宗）", false, () => FinishWithEnding(EndingId.EternalSunday_1A))
+                            MakeChoice("翻开下周的节目表（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.EternalSunday_1A))
                         },
                         0.15f,
                         presentation: ChoicePresentation.TornPaper);
@@ -1648,7 +2409,7 @@ namespace Outstander.Scenes
         }
 
         // =========================================================================
-        // STAGE 3: 42°C BLINDING BEACH — EMBODIED HOLD-SPACE CONFRONTATION
+        // STAGE 3: DAY 18 · 42°C BLINDING BEACH — HOLD GUNSHOT vs 25s TAP QTE EASTER EGG
         // =========================================================================
 
         private void StartBeachStage()
@@ -1656,6 +2417,9 @@ namespace Outstander.Scenes
             CurrentStage = GameStage.BeachClimax;
             _beachResolved = false;
             _catharsisActive = false;
+            Engine.InspectedBeachSpringForSecret = false;
+            DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             SetZoneActive(vigil: false, algiers: false, beach: true, court: false, prison: false);
             if (beachSkyMaterial != null) RenderSettings.skybox = beachSkyMaterial;
@@ -1678,7 +2442,6 @@ namespace Outstander.Scenes
             worldInteractor?.SetEnabled(true);
             ordealController?.SetOrdealState(true, 0.34f, 0.80f, 0.08f, 1.55f);
             vertigoDirector?.SetBaseFov(66f);
-            // Start in blazing high-saturation 42°C golden-orange beach; selective desaturation & vertigo surge on approach / hold-space climax!
             vertigoDirector?.SetVertigoImmediate(0.22f, 0.0f);
 
             handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
@@ -1686,47 +2449,57 @@ namespace Outstander.Scenes
 
             audioDirector?.SetZoneAmbience(AudioZone.Beach);
             audioDirector?.SetPhysiologicalState(0.88f, 0.84f, false);
-            ui?.ShowDayTransition("六月第 23 日 · 周日", 42, "马松海滩。日光像一面烧红的铁板压在头顶。");
+            ui?.ShowDayTransition("六月第 18 日 · 周日", 42, "马松海滩。日光像一面烧红的铁板压在头顶。");
 
             PresentBeachConfrontation(fromSpringInspection: false);
         }
 
         private void PresentBeachConfrontation(bool fromSpringInspection)
         {
-            bool canTrueEnding = Engine.CanReachTrueEndingOnBeach();
+            bool canSecretQte = Engine.CanReachTrueEndingOnBeach();
             var choices = new List<ChoiceSpec>();
 
-            if (canTrueEnding)
+            // Easter-Egg True Ending is NEVER telegraphed upfront.
+            // Only after the player satisfies all hardcore prerequisites AND walks up to inspect the spring [E]
+            // does the hidden 25-second rapid-tap QTE arm!
+            if (fromSpringInspection && canSecretQte)
             {
+                Engine.InspectedBeachSpringForSecret = true;
                 choices.Add(MakeChoice(
-                    "【顶住热浪】认出老城见过的穆萨——垂下左轮，转身走向海风",
-                    false,
-                    TriggerBeachTrueEnding));
-
-                choices.Add(MakeChoice(
-                    "被烈日与刀芒吞没——扣下第一枪，停顿后再补四枪",
+                    "扛不住眩晕与刀芒——扣下第一枪，停顿片刻后再补四枪",
                     false,
                     TriggerBeachGunshotAndArrest));
 
-                ArmHoldAction("[长按 空格键] 顶住 42°C 热浪阻尼，看清穆萨并垂下左轮", TriggerBeachTrueEnding);
+                ArmSecretBeachTapQte();
+
+                ShowDialogueBeat(
+                    "【42°C 海滩泉眼 · 煤油灯下的记忆】\n滚烫的空气压得胸口发紧，手指贴在发烫的左轮扳机上剧烈打颤。可就在白光即将吞没视线的一瞬，老城港口那盏摇晃的煤油灯从记忆深处浮了上来——阴影里那个眼神戒备的年轻人，正是那晚替老萨拉马诺照亮石阶的穆萨。\n（连续敲击 [空格键] 压住发颤的手指，对抗 42°C 热浪；停下来或按 [1] 将扣下扳机）",
+                    choices,
+                    0.98f,
+                    presentation: ChoicePresentation.TornPaper);
+                return;
+            }
+
+            choices.Add(MakeChoice(
+                "汗水灌进双眼，白金刀芒刺来——沉重扣下第一枪，接着又补了四枪",
+                false,
+                TriggerBeachGunshotAndArrest));
+
+            ArmHoldAction("[长按 空格键] 酷暑眩晕中压下沉重的左轮扳机", TriggerBeachGunshotAndArrest);
+
+            string lead;
+            if (fromSpringInspection)
+            {
+                lead = "【42°C 海滩泉眼 · 刀锋反光】\n你已经走到礁石阴影边缘。滚烫的空气顶着胸口，手里的左轮发烫，刀刃白芒直刺瞳孔。";
+            }
+            else if (canSecretQte)
+            {
+                // Subtle non-spoilery hint only when all ultra-hardcore conditions are met
+                lead = "【第 18 日 · 42°C 马松海滩】\n午饭后的海滩像一块烧红的铁板，赤红礁石前闪出一道刺眼白芒……可阴影里那道目光，似乎在哪盏煤油灯下见过。（可向前缓慢走近泉眼按 [E] 观察，或直接长按 [空格键] / 选择行动）";
             }
             else
             {
-                choices.Add(MakeChoice(
-                    "汗水灌进双眼，白金刀芒刺来——沉重扣下第一枪，接着又补了四枪",
-                    false,
-                    TriggerBeachGunshotAndArrest));
-
-                ArmHoldAction("[长按 空格键] 酷暑眩晕中压下沉重的左轮扳机", TriggerBeachGunshotAndArrest);
-            }
-
-            string lead = fromSpringInspection
-                ? "【42°C 海滩泉眼 · 刀锋反光】\n你已经走到礁石阴影边缘。滚烫的空气顶着胸口，手里的左轮发烫。"
-                : "【第 23 日 · 42°C 马松海滩】\n赤红礁石前闪出一道刺眼白芒。可向前缓慢走近泉眼按 [E] 观察，或直接长按 [空格键] / 选择行动。";
-
-            if (canTrueEnding)
-            {
-                lead += "\n<color=#00B4D8>（因你在老城见过穆萨且守住了本心，白光深处浮现出一张具体的面孔。）</color>";
+                lead = "【第 18 日 · 42°C 马松海滩】\n午饭后的海滩像一块烧红的铁板，赤红礁石前闪出一道刺眼白芒。可向前缓慢走近泉眼按 [E] 观察，或直接长按 [空格键] / 选择行动。";
             }
 
             ShowDialogueBeat(lead, choices, 0.98f, presentation: ChoicePresentation.TornPaper);
@@ -1738,10 +2511,12 @@ namespace Outstander.Scenes
             _beachResolved = true;
             _catharsisActive = true;
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             ordealController?.TriggerCatharsisBreak();
             vertigoDirector?.SetVertigoTarget(0f);
             vertigoDirector?.SetPassiveDesaturation(0f);
+            if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
             handsAnimator?.SetHeldItem(HeldItemMode.None);
             handsAnimator?.SetTremor(0f);
             audioDirector?.SetPhysiologicalState(0f, 0f, catharsisActive: true);
@@ -1751,12 +2526,26 @@ namespace Outstander.Scenes
             worldInteractor?.SetEnabled(false);
 
             ShowDialogueBeat(
-                "【不可战胜的夏天】\n紧绷的扳机重压轰然散去。你认出了石影里的青年穆萨，将温热的左轮垂在身侧。潮湿清爽的海风重新扑在脸上，你听见远处玛丽与大海的声音。",
+                "【不可战胜的夏天 · 其一 · 礁石下的清风】\n随着手臂缓缓垂下，紧绷了整整二十五秒的沉重阻尼轰然散去。刺目的白光退回它原本的颜色——海面重新亮起纯粹的钴蓝与松石绿。穆萨愣了一下，看清你的脸后，紧攥折刀的手松开了半寸。你朝礁石后滴落的泉水点了点头，把左轮塞回口袋，转身踩着发烫的沙地往回走。",
                 new List<ChoiceSpec>
                 {
-                    MakeChoice("步回盛夏海风之中（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.InvincibleSummer_4))
+                    MakeChoice("沿着海风走回马松木屋与阿尔及尔", false, TriggerBeachTrueEndingAct2)
                 },
                 0.05f,
+                presentation: ChoicePresentation.TornPaper);
+        }
+
+        private void TriggerBeachTrueEndingAct2()
+        {
+            playerController?.SmoothTiltToSky(-38f, 2.8f);
+
+            ShowDialogueBeat(
+                "【不可战胜的夏天 · 其二 · 归返盛夏人群】\n走回木屋时，玛丽赤着脚站在阴凉处张望，见你走来便笑着跑过来挽住你的胳膊。傍晚回到阿尔及尔，红黄电车叮当驶过街角；楼梯口的老萨拉马诺搬了张矮凳乘凉，朝你抬了抬手；塞莱斯特餐馆亮起暖黄灯光，飘出炖肉与茴香酒的香气。\n荒诞与酷暑或许明天还会再来，但在盛夏最灼热的深处，你终于亲手触碰到了那个不可战胜的夏天。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice("迎着海风走回阿尔及尔（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.InvincibleSummer_4))
+                },
+                0.0f,
                 presentation: ChoicePresentation.TornPaper);
         }
 
@@ -1765,6 +2554,7 @@ namespace Outstander.Scenes
             if (_beachResolved) return;
             _beachResolved = true;
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             audioDirector?.PlayTriggerClick();
             audioDirector?.PlayGunshotEcho();
@@ -1773,7 +2563,7 @@ namespace Outstander.Scenes
 
             Engine.AddEvidence(
                 "E12_BEACH_SHOTS",
-                "六月第23日 42°C 海滩",
+                "六月第18日 42°C 海滩",
                 "在刺眼眩晕中扣下第一枪，停顿片刻后向倒下的躯体连补四枪",
                 "如同在不幸之门上接连叩响的四声重击——冷血蓄意的补枪！",
                 "法医与检察官");
@@ -1782,7 +2572,7 @@ namespace Outstander.Scenes
             worldInteractor?.SetEnabled(false);
 
             ShowDialogueBeat(
-                "【五声枪响】\n扳机松动了。清脆而震耳的爆裂声撕开正午的寂静，接着你又对着不动的人影补了四枪——仿佛在不幸之门上叩响了四下短促的重击。",
+                "【五声枪响】\n扳机松动了。清脆而震耳的爆裂声撕开正午的寂静。一切都结束了。你抖掉汗水和阳光，知道自己打破了这片海滩上非同寻常的寂静。于是你又对着一动不动的躯体连开了四枪——仿佛在不幸之门上接连叩响了四下短促的重击。",
                 new List<ChoiceSpec>
                 {
                     MakeChoice("步入十一个月的铁窗与重罪法庭", false, StartPrisonCollapseAndTrial)
@@ -1792,7 +2582,7 @@ namespace Outstander.Scenes
         }
 
         // =========================================================================
-        // STAGE 4: COLLAPSED PRISON CALENDAR -> MARIONETTE COURTROOM
+        // STAGE 4: COLLAPSED PRISON CALENDAR -> MARIONETTE COURTROOM (WITH WITNESS BEAT)
         // =========================================================================
 
         private void StartPrisonCollapseAndTrial()
@@ -1800,6 +2590,7 @@ namespace Outstander.Scenes
             CurrentStage = GameStage.PrisonCollapseAndTrial;
             Engine.EnterPrisonCollapse(11);
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             SetZoneActive(vigil: false, algiers: false, beach: false, court: true, prison: false);
             if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
@@ -1827,7 +2618,6 @@ namespace Outstander.Scenes
             audioDirector?.SetZoneAmbience(AudioZone.Courtroom);
             audioDirector?.SetPhysiologicalState(0.45f, 0.28f, false);
 
-            // Stage 1 opens as sunlit terracotta courtroom; Marionette Theater spotlights & strings drop dramatically on Trial Beat 1!
             marionetteStage?.SetTheaterActive(false, 1.0f);
 
             _trialStep = 0;
@@ -1871,8 +2661,6 @@ namespace Outstander.Scenes
 
             if (_trialStep == 1)
             {
-                // Activate Marionette Theater (dark canopy + golden conical spotlights + cross-paddles + silver strings)
-                // and surge selective emotional vertigo so walls drain while scarlet sash, red bandage & yellow hat blaze!
                 marionetteStage?.SetTheaterActive(true, 1.0f);
                 vertigoDirector?.SetVertigoTarget(0.82f);
                 audioDirector?.SetPhysiologicalState(0.76f, 0.72f, false);
@@ -1921,16 +2709,68 @@ namespace Outstander.Scenes
                 return;
             }
 
+            // Beat 2: Dynamic Witness Testimony Beat
             if (_trialStep == 2)
+            {
+                int witnessCount = Engine.CountAuthenticWitnesses();
+                string witnessProse;
+                if (witnessCount >= 3)
+                {
+                    marionetteStage?.SetTheaterActive(true, 0.85f);
+                    handsAnimator?.SetTremor(0.14f);
+                    witnessProse = "【证人席 · 三道真实的证言】\n证人席没有沦为检方的独角戏。塞莱斯特穿着洗得发白的旧西装涨红着脸喊道：『老爷们，这不过是一场倒霉透顶的不幸！默尔索是个实在人，是我的朋友！』紧接着玛丽忍着眼泪讲起你们在海滨栈道的寻常日子；最后，连一向佝偻的老萨拉马诺也拄着拐杖挪上台：『他丢了母亲，我也丢了狗——他不是什么怪物，是个懂人情的好邻居。』\n穹顶之上，几根紧绷的银白提线第一次发出了细微的颤音，陪审团里两道身影微微偏头低语起来。";
+                }
+                else if (witnessCount >= 1)
+                {
+                    var parts = new List<string>();
+                    if (Engine.Bonds[NpcId.Celeste].phase == RelationshipPhase.AuthenticBond)
+                        parts.Add("塞莱斯特穿着洗得发白的旧西装涨红着脸对陪审团喊道：『这不过是一场倒霉透顶的不幸！默尔索是我的朋友！』");
+                    if (Engine.Bonds[NpcId.Marie].phase == RelationshipPhase.AuthenticBond)
+                        parts.Add("玛丽攥着裙角想替你说明那天的海泳与电影只是寻常的夏天，却在满场提线木偶的窃笑声中无力地捂住脸。");
+                    if (Engine.Bonds[NpcId.Salamano].phase == RelationshipPhase.AuthenticBond)
+                        parts.Add("老萨拉马诺扶着证人席木栏沙哑地替你辩白，说你并不是街坊口中冷血的怪人。");
+                    witnessProse = "【证人席 · 喧嚣中的微弱真声】\n" + string.Join("\n", parts) + "\n提线检察官粗暴打断了证词，但在满场喧嚣里，你掌心的颤抖平复了一瞬。";
+                }
+                else
+                {
+                    witnessProse = "【证人席 · 整齐划一的控诉】\n证人席上轮番走过养老院看门人、货运行老板与神色慌张的雷蒙，每一句零碎的证词都被精准剪裁成铁证。陪审团的头颅随着银白提线整齐地一同点下。";
+                }
+
+                ShowDialogueBeat(
+                    witnessProse,
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("听取终审判决", false, () =>
+                        {
+                            _trialStep = 3;
+                            AdvanceTrialBeat();
+                        })
+                    },
+                    0.75f);
+                return;
+            }
+
+            if (_trialStep == 3)
             {
                 audioDirector?.PlayGavelStrike();
                 audioDirector?.PlayPuppetSnap();
                 marionetteStage?.SetTheaterActive(true, 1.15f);
                 vertigoDirector?.SetVertigoTarget(0.92f);
 
-                string reaction = Engine.BlamedTheSunInCourt
-                    ? "旁听席爆发出整齐的干笑。法官木槌落下，以法兰西人民的名义宣判在公共广场执行断头台死刑。"
-                    : "你的沉默让检察官更加振奋。法官提线微微一顿，木槌敲响，宣判死刑成立。";
+                int witnessCount = Engine.CountAuthenticWitnesses();
+                string reaction;
+                if (witnessCount >= 3)
+                {
+                    reaction = "法官木槌落下，一审仍宣判死刑，但书记官紧皱着眉记录下了三位证人关于『并无冷血预谋、系酷暑失控』的联名申诉附议。";
+                }
+                else if (Engine.BlamedTheSunInCourt)
+                {
+                    reaction = "旁听席爆发出整齐而刺耳的干笑。法官木槌落下，以法兰西人民的名义宣判在公共广场执行断头台死刑。";
+                }
+                else
+                {
+                    reaction = "你的沉默让检察官更加振奋。法官提线微微一顿，木槌敲响，宣判死刑成立。";
+                }
 
                 ShowDialogueBeat(
                     $"【终审判决】\n{reaction} 暑气里，提线木偶们纷纷退场，法警把你带回海边的石砌死囚牢房。",
@@ -1944,7 +2784,7 @@ namespace Outstander.Scenes
         }
 
         // =========================================================================
-        // STAGE 5: ZONE_PRISONCELL — STARRY NIGHT & CHAPLAIN CATHARSIS
+        // STAGE 5: ZONE_PRISONCELL — STARRY NIGHT, CHAPLAIN CATHARSIS & ENDING 3D SKY TILT
         // =========================================================================
 
         private void StartPrisonCellChaplainStage()
@@ -1953,6 +2793,7 @@ namespace Outstander.Scenes
             _chaplainResolved = false;
             _catharsisActive = false;
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             bool hasPrisonZone = prisonRoot != null;
             SetZoneActive(vigil: false, algiers: false, beach: false, court: !hasPrisonZone, prison: hasPrisonZone);
@@ -1989,7 +2830,7 @@ namespace Outstander.Scenes
             var choices = new List<ChoiceSpec>
             {
                 MakeChoice(
-                    "【唯一爆发】揪住神父领口怒吼！挣脱一切虚妄，向星海温柔的冷漠敞开心扉",
+                    "【唯一爆发】揪住神父领口怒吼！挣脱一切虚妄，倾泻积攒了一夏的滞重",
                     false,
                     TriggerChaplainCatharsisBurst),
                 MakeChoice(
@@ -2012,13 +2853,19 @@ namespace Outstander.Scenes
                         _chaplainResolved = true;
                         DisarmHoldAction();
                         Engine.BurstAtChaplain = false;
+                        EndingId resolved = Engine.EvaluateTrialEnding();
+                        if (resolved == EndingId.MarionetteMask_3C)
+                        {
+                            audioDirector?.PlayPuppetSnap();
+                            marionetteStage?.AttachStringsToPlayerHands();
+                        }
                         vertigoDirector?.SetVertigoTarget(0f);
-                        FinishWithEnding(Engine.EvaluateTrialEnding());
+                        FinishWithEnding(resolved);
                     })
             };
 
             ShowDialogueBeat(
-                "【死囚牢房 · 黎明前的神父】\n神父未经允许推门进来，声音温软却步步紧逼，要你在石头缝里看见神明的面孔、祈求并不存在的来生。压抑了整整一夏的滞重在胸口绷到极限……（可先按 [E] 仰望星空铁窗，或长按 [空格键] 爆发）",
+                "【死囚牢房 · 黎明前的神父】\n神父未经允许推门进来，声音温软却步步紧逼，执意要你在石墙缝里看见神明的面孔、祈求并不存在的来生。压抑了整整一夏的滞重与荒诞在胸口绷到了极限……（可先按 [E] 仰望星空铁窗，或长按 [空格键] 爆发）",
                 choices,
                 0.55f,
                 presentation: ChoicePresentation.TornPaper);
@@ -2028,10 +2875,31 @@ namespace Outstander.Scenes
         {
             if (_chaplainResolved) return;
             _chaplainResolved = true;
-            _catharsisActive = true;
             DisarmHoldAction();
 
             Engine.BurstAtChaplain = true;
+            EndingId resolved = Engine.EvaluateTrialEnding();
+
+            // High-Mask Reversal (Mask >= 6): tries to scream, but conditioned politeness & silver strings pull player back into Ending 3C!
+            if (resolved == EndingId.MarionetteMask_3C)
+            {
+                audioDirector?.PlayPuppetSnap();
+                marionetteStage?.AttachStringsToPlayerHands();
+                vertigoDirector?.SetVertigoTarget(0.88f);
+                handsAnimator?.SetTremor(0.65f);
+
+                ShowDialogueBeat(
+                    "【提线回拉 · 驯服的喉咙】\n你揪住神父的衣领，用尽全身力气想把积攒了一整个夏天的愤怒吼出来——可喉咙却像生了锈的发条一样卡住了。连日来熟练演习的体面与迎合早已长进了你的骨头里，脱口而出的竟是一声颤抖而驯服的忏悔。\n寂静中，两根银白提线悄然穿过高窗，精准地扣住了你的双腕。",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("垂下双手（开启司法卷宗）", true, () => FinishWithEnding(EndingId.MarionetteMask_3C))
+                    },
+                    0.85f,
+                    presentation: ChoicePresentation.TornPaper);
+                return;
+            }
+
+            _catharsisActive = true;
             ordealController?.TriggerCatharsisBreak();
             vertigoDirector?.SetVertigoTarget(0f);
             vertigoDirector?.SetPassiveDesaturation(0f);
@@ -2040,15 +2908,31 @@ namespace Outstander.Scenes
             audioDirector?.SetPhysiologicalState(0f, 0f, catharsisActive: true);
             audioDirector?.TriggerCatharsisChord();
 
+            // Regular Good Ending 3D: All 3 authentic witnesses + chaplain burst -> 3-year commuted sentence -> release & cinematic sky tilt-up!
+            if (resolved == EndingId.ThreeYearsLight_3D)
+            {
+                playerController?.SetControlMode(false, true);
+                worldInteractor?.SetEnabled(false);
+
+                ShowDialogueBeat(
+                    "【黎明前的改判 · 服刑三年】\n你揪着神父的领口，把胸口所有的愤怒、滞重与虚妄一股脑倾泻了出来，直到狱警将他拉开。你第一次彻底清空了心里的重负，靠着石墙听海风吹过窗棂。\n天亮时门锁响了——走进来的不是行刑队，而是拿着牛皮纸卷宗的典狱长。玛丽、塞莱斯特与老萨拉马诺三人的诚恳作证与奔走申诉终究撬动了那台生锈的机器：死刑复审撤回，改判有期徒刑三年。你平静地接过判决书——你愿意用这三年，为那个四十二度的正午付清代价。",
+                    new List<ChoiceSpec>
+                    {
+                        MakeChoice("翻过三年铁窗，走向刑满释放的清晨", false, TriggerEnding3DReleaseSkyCinematography)
+                    },
+                    0.05f,
+                    presentation: ChoicePresentation.TornPaper);
+                return;
+            }
+
             if (starSkyAnchor != null)
             {
                 playerController?.SmoothLookAt(starSkyAnchor.position, 0.8f);
             }
 
-            EndingId resolved = Engine.EvaluateTrialEnding();
             string epilogue = resolved == EndingId.GentleIndifference_3A
                 ? "【温柔的冷漠】\n狱警拉开了神父。所有的愤怒与沉滞一扫而空，星光与海港的夏夜气息涌进牢房。你望着满天繁星，感到世界如此亲切、与你如此相像——你曾经幸福，现在依然幸福。"
-                : "【孤岛回响】\n你把所有空洞的祈祷吼出了铁门，石室重新归于寂静。没有亲友的证词留在走廊里，唯有你独自清醒地迎向黎明。";
+                : "【孤岛回响】\n你把所有空洞的祈祷吼出了铁门，石室重新归于彻骨的寂静。你没有撒谎，也没有戴上假面，可走廊尽头空无一人曾为你停留或回望。唯有冷硬的石墙与黎明前的脚步声，陪你独自走到尽头。";
 
             ShowDialogueBeat(
                 epilogue,
@@ -2060,15 +2944,58 @@ namespace Outstander.Scenes
                 presentation: ChoicePresentation.TornPaper);
         }
 
+        /// <summary>
+        /// Ending 3D (Regular Good Ending) cinematic finale:
+        /// Clears prison ceiling visuals into open Mediterranean daylight sky, triggers clean morning light & catharsis chord,
+        /// and performs a slow film-style camera pitch tilt-up toward the blue sky symbolizing a life beginning anew.
+        /// </summary>
+        private void TriggerEnding3DReleaseSkyCinematography()
+        {
+            // Switch lighting and skybox to crisp, sunlit Mediterranean morning sky and hide enclosed cell roof so the sky fills the camera
+            SetZoneActive(vigil: false, algiers: true, beach: false, court: false, prison: false);
+            if (balconyPlayerSpawn != null)
+            {
+                playerController?.TeleportTo(balconyPlayerSpawn.position, balconyPlayerSpawn.eulerAngles.y, 2f);
+            }
+
+            if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
+            if (mainDirectionalLight != null)
+            {
+                mainDirectionalLight.color = new Color(1.0f, 0.96f, 0.86f);
+                mainDirectionalLight.intensity = 1.48f;
+                mainDirectionalLight.transform.rotation = Quaternion.Euler(36f, -38f, 0f);
+            }
+
+            vertigoDirector?.SetVertigoImmediate(0f, 0f);
+            audioDirector?.SetZoneAmbience(AudioZone.Algiers);
+            audioDirector?.SetPhysiologicalState(0f, 0f, catharsisActive: true);
+            audioDirector?.TriggerCatharsisChord();
+
+            playerController?.SetControlMode(false, false);
+            playerController?.SetHandsVisible(false);
+            // Film-style slow camera tilt upward to the open blue sky!
+            playerController?.SmoothTiltToSky(-70f, 3.6f);
+
+            ui?.ShowDayTransition("三年后 · 清晨", 27, "铁门在身后缓缓关上，地中海的晨风扑进衣领。");
+
+            ShowDialogueBeat(
+                "【三年后的蓝天 · 重新来过的人生】\n门外的白石阶下，三个人早已等在阳光里：玛丽穿着那条洗得发旧却依然明艳的红橙条纹裙，笑着快步迎上来握住你的手；塞莱斯特提着刚出炉的热面包纸袋，说餐馆还给你留着临窗的位子；老萨拉马诺站在半步之后，手里牵着一只刚领养的小土狗，眯着眼朝你郑重地点了点头。\n你仰起头，阳光落满眼底，不再刺痛——旧的日子结束了，而人生可以重新来过。",
+                new List<ChoiceSpec>
+                {
+                    MakeChoice("迈步走进清晨的阳光里（开启终幕卷宗）", false, () => FinishWithEnding(EndingId.ThreeYearsLight_3D))
+                },
+                0.0f,
+                presentation: ChoicePresentation.TornPaper);
+        }
+
         // =========================================================================
         // PHYSICAL 3D WORLD INTERACTION DISPATCH ([E])
         // =========================================================================
 
         private void HandleWorldInteraction(WorldInteractable target)
         {
-            if (target == null || _pauseOpen || _calendarOpen || _algiersEventActive) return;
+            if (target == null || _pauseOpen || _calendarOpen || _algiersEventActive || _tapQteStarted) return;
 
-            // 1. Check P5 Walk-Up Algiers Street Hub Event Spots first!
             if (CurrentStage == GameStage.AlgiersBalconyCalendar && CamusNarrativeBank.IsAlgiersEventId(target.interactId))
             {
                 audioDirector?.PlayInteractChime();
@@ -2076,7 +3003,6 @@ namespace Outstander.Scenes
                 return;
             }
 
-            // 2. General physical sensory inspection across all 5 zones
             if (!CamusNarrativeBank.TryGetInspection(
                     target.interactId,
                     Engine.CurrentDay,
@@ -2124,7 +3050,6 @@ namespace Outstander.Scenes
             }
             else
             {
-                // Update subtitle prose only so active choices and silence countdown remain intact
                 ui?.UpdateSubtitleTextOnly(insp.sensoryLine);
             }
         }
@@ -2140,8 +3065,9 @@ namespace Outstander.Scenes
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
-            _day23EndingPending = false;
+            _day18EndingPending = false;
             DisarmHoldAction();
+            DisarmSecretBeachTapQte();
 
             if (ending == EndingId.MarionetteMask_3C)
             {
@@ -2236,9 +3162,9 @@ namespace Outstander.Scenes
         {
             switch (CurrentStage)
             {
-                case GameStage.PrologueVigil: return "序章 · 马朗戈养老院 [WASD 移动 · E 观察 · 1/2 抉择 · Esc 暂停]";
+                case GameStage.PrologueVigil: return "序章 · 马朗戈养老院 [WASD 移动 · E 观察 · 1/2/3 抉择 · Esc 暂停]";
                 case GameStage.AlgiersBalconyCalendar: return $"第一部 · {Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C [WASD 走近标记按 E · M/Tab 地图 · Esc 暂停]";
-                case GameStage.BeachClimax: return "第23日 · 42°C 马松海滩 [长按 空格键 或 1/2 抉择 · Esc 暂停]";
+                case GameStage.BeachClimax: return "第18日 · 42°C 马松海滩 [WASD 靠近泉眼按 E · 长按空格或按 1 抉择 · Esc 暂停]";
                 case GameStage.PrisonCollapseAndTrial: return "第二部 · 提线木偶戏法庭 [E 握被告栏 · 1/2 抉择 · Esc 暂停]";
                 case GameStage.PrisonCellChaplain: return "终幕 · 死囚牢房星空 [E 仰望星空 · 长按 空格键 爆发 · Esc 暂停]";
                 default: return "";

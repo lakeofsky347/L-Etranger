@@ -1,0 +1,276 @@
+# Single Source of Truth for Outstander Route A (Fauvist Austere Plaster Theater)
+# Tencent Cloud Hunyuan 3D Pro (3.0/3.1) -> Auto-Rig -> Blender Faceted Post-Process -> Unity 6 URP
+# Note: `view_order` has been visually verified against every sheet in Docs/ArtBible/Concepts/Characters/.
+
+art_direction: "Route A — Fauvist Mediterranean Austere Plaster Theater (8.5-9 head slender canon, zero outlines)"
+default_model: "3.0"
+default_generate_type: "Geometry"
+
+characters:
+  - id: "01_Marie"
+    name: "玛丽 · 卡尔多纳 (Marie Cardona)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/01_Marie.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Marie.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.68
+    target_tris: 4800
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_MarieOrange", "Accent_MarieCrimson"]
+    signature_note: "橙红/猩红横条纹夏裙（原著条纹裙 + 现有视觉符号）"
+
+  - id: "02_Nurse"
+    name: "守灵的女护士 (L'infirmière)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/02_Nurse.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Nurse.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.70
+    target_tris: 4500
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_NurseRed"]
+    signature_note: "平贴鼻梁的正红水平面绷带（核心凝视锚点 + 原著方巾罩衫）"
+
+  - id: "03_Raymond"
+    name: "雷蒙 · 桑泰斯 (Raymond Sintès)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/03_Raymond.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Raymond.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.70
+    target_tris: 4800
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_RaymondCobalt", "Accent_RaymondMagenta"]
+    signature_note: "钴蓝领带 + 生理右手紫红绑带（宽肩拳击手扁鼻，草帽独立拆件）"
+
+  - id: "04_Musa"
+    name: "海滩上的阿拉伯男子 (L'homme de la plage / Musa)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/04_Musa.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Musa.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.82
+    target_tris: 4600
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_MusaCyan"]
+    signature_note: "连体工装剪影 + 松石青腰带（小刀独立拆件）"
+
+  - id: "05_Salamano"
+    name: "老萨拉马诺 (Le vieux Salamano)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/05_Salamano.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Salamano.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.70
+    target_tris: 4600
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_Canary"]
+    signature_note: "佝偻瘦长长外套 + 腕部明黄狗绳环（Blender 后处理校准至生理右手腕）"
+
+  - id: "06_SalamanoDog"
+    name: "萨拉马诺的老猎犬 (L'épagneul de Salamano)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/06_SalamanoDog.jpg"
+    view_order: ["left", "front", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_SalamanoDog.fbx"
+    rig_type: "GenericQuadruped"
+    height_m: 0.48
+    target_tris: 3200
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_Canary"]
+    signature_note: "垂耳瘦骨石膏猎犬（肩高约 0.37m）+ 明黄项圈"
+
+  - id: "07_RobotWoman"
+    name: "餐馆里的小个子女人 (La petite femme automate)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/07_RobotWoman.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_RobotWoman.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.54
+    target_tris: 4500
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_Canary"]
+    signature_note: "明黄钟形帽 + 挺直短外套套装（节目册与蓝铅笔独立拆件）"
+
+  - id: "08_Celeste"
+    name: "塞莱斯特 (Céleste)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/08_Celeste.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Celeste.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.75
+    target_tris: 4800
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_SunGold"]
+    signature_note: "圆腹白围裙 + 宽白髭 + 左侧腰间日光金餐巾"
+
+  - id: "09_Caretaker"
+    name: "养老院门房 (Le concierge)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/09_Caretaker.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Caretaker.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.72
+    target_tris: 4600
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_Canary"]
+    signature_note: "修长马甲围身 + 细白胡 + 明黄胸袋巾（明黄咖啡杯独立拆件）"
+
+  - id: "10_Perez"
+    name: "托马 · 佩雷斯 (Thomas Pérez)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/10_Perez.jpg"
+    view_order: ["front", "right", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Perez.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.64
+    target_tris: 4800
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_RaymondCobalt"]
+    signature_note: "垂耳 + 宽大白领配极小领结 + 堆褶裤脚 + 钴蓝手帕（软毡帽独立拆件）"
+
+  - id: "11_Boss"
+    name: "货运行老板 (Le patron)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/11_Boss.jpg"
+    view_order: ["front", "right", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Boss.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.80
+    target_tris: 4600
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_BossTerracotta"]
+    signature_note: "挺括双排扣西装 + 珊瑚陶土色领带"
+
+  - id: "12_Prosecutor"
+    name: "检察官 (Le procureur)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/12_Prosecutor.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Prosecutor.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.94
+    target_tris: 5200
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_ProsecutorScarlet"]
+    signature_note: "全员最高瘦修长法袍 + 无腿夹鼻圆眼镜 + 深猩红斜绶带（Blender 保持瘦长拉伸至 9+ 头身）"
+
+  - id: "13_Judge"
+    name: "庭长 (Le président de la cour)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/13_Judge.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Judge.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.78
+    target_tris: 5000
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_ProsecutorScarlet"]
+    signature_note: "圆光头 + 厚重法袍 + 猩红翻领与袖口滚边（法帽独立拆件）"
+
+  - id: "14_Juror"
+    name: "陪审员 (Un juré)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/14_Juror.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Juror.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.76
+    target_tris: 4200
+    base_material_slot: "Mat_ActorCoolWhite"
+    secondary_material_slots: ["Mat_ActorCoolSlate"]
+    accent_material_slots: ["Accent_RaymondCobalt"]
+    signature_note: "单排扣素西装 + 极克制钴灰窄领带（群像母型）"
+
+  - id: "15_Chaplain"
+    name: "监狱神甫 (L'aumônier)"
+    turnaround: "Docs/ArtBible/Concepts/Characters/15_Chaplain.jpg"
+    view_order: ["front", "left", "back"]
+    unity_fbx: "Assets/_Project/Models/Characters/Char_Chaplain.fbx"
+    rig_type: "Humanoid"
+    height_m: 1.84
+    target_tris: 4800
+    base_material_slot: "Mat_ActorCoolSlate"
+    secondary_material_slots: ["Mat_ActorCoolWhite"]
+    accent_material_slots: ["Accent_SunGold"]
+    signature_note: "深岩灰修长法衣 + 细长清晰双手 + 胸前小号日光金十字架"
+
+props:
+  - id: "Prop_Revolver"
+    name: "1930s 左轮手枪"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/FP_Revolver.fbx"
+    height_m: 0.14
+    target_tris: 2400
+    base_material_slot: "Mat_Gunmetal"
+    accent_material_slots: ["Mat_RevolverGrip"]
+
+  - id: "Prop_CanaryMug"
+    name: "门房明黄珐琅咖啡杯"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Prop_CanaryMug.fbx"
+    height_m: 0.11
+    target_tris: 1200
+    base_material_slot: "Accent_Canary"
+    accent_material_slots: ["Accent_BladeWhite"]
+
+  - id: "Prop_FrenchCoffin"
+    name: "法式六角木棺与支架"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Vigil_CoffinAssembly.fbx"
+    height_m: 0.92
+    target_tris: 3200
+    base_material_slot: "Mat_AmberCoffin"
+    accent_material_slots: ["Mat_BrassGold", "Mat_MahoganyWood"]
+
+  - id: "Prop_MusaKnife"
+    name: "海滩反光折刀"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Prop_MusaKnife.fbx"
+    height_m: 0.03
+    target_tris: 900
+    base_material_slot: "Mat_MahoganyWood"
+    accent_material_slots: ["Accent_BladeWhite"]
+
+  - id: "Prop_RaymondBoater"
+    name: "雷蒙扁顶草帽"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Prop_RaymondBoater.fbx"
+    height_m: 0.09
+    target_tris: 1200
+    base_material_slot: "Mat_WarmPlaster"
+    accent_material_slots: ["Mat_ActorCoolSlate"]
+
+  - id: "Prop_PerezHatAndHandkerchief"
+    name: "佩雷斯软毡帽与钴蓝手帕"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Prop_PerezHat.fbx"
+    height_m: 0.14
+    target_tris: 1400
+    base_material_slot: "Mat_ActorCoolSlate"
+    accent_material_slots: ["Accent_RaymondCobalt"]
+
+  - id: "Prop_RadioBooklet"
+    name: "广播节目册与蓝铅笔"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Prop_RadioBooklet.fbx"
+    height_m: 0.18
+    target_tris: 900
+    base_material_slot: "Mat_CreamStone"
+    accent_material_slots: ["Mat_CobaltShutter"]
+
+  - id: "Prop_JudgeToque"
+    name: "庭长法帽与香烟"
+    turnaround: "Docs/ArtBible/Concepts/Props/hero_props_sheet.jpg"
+    unity_fbx: "Assets/_Project/Models/Scenes/Prop_JudgeToque.fbx"
+    height_m: 0.12
+    target_tris: 1100
+    base_material_slot: "Mat_ActorCoolSlate"
+    accent_material_slots: ["Accent_ProsecutorScarlet"]

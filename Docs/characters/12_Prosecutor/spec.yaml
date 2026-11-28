@@ -1,0 +1,53 @@
+id: 12_Prosecutor
+name_zh: 检察官
+name_fr: Le procureur
+role: 第二部提线木偶法庭绝对主导者（极具压迫感的道德审判者）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.94
+  seat_height_m: 0.46
+  head_ratio: 9.2 头身（全员最高最瘦长，塔楼般压迫感）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 43
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 5200
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Prosecutor.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_ProsecutorScarlet
+  detached_props: []
+motions:
+- clip: Prosecutor_Accuse_Point
+  scene: 第二部 · 法庭咆哮指控
+  preset_motion_type: 43
+  duration_s: 5
+  hy_motion_prompt: 极高瘦的法袍男子猛然前倾，左手撑腰，右臂笔直向上前方猛烈伸出用食指直指被告，随后保持凌厉指控定格。
+  unity_notes: 法庭高潮核心动画；LateUpdate 叠加 MarionetteCourtStage 银线提拉抽动。
+- clip: Prosecutor_Adjust_Robe
+  scene: 第二部 · 发言前整理法袍
+  preset_motion_type: null
+  duration_s: 5
+  hy_motion_prompt: 高瘦法袍男子挺直背脊，双手优雅而做作地轻抚整理胸前衣襟与袖口，随后抬头环视陪审团。
+  unity_notes: 还原原著“先仔细整理袍子再发言”的冷酷剧场感。

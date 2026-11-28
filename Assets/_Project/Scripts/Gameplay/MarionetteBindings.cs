@@ -11,5 +11,6 @@ namespace Outstander.Gameplay
         public Transform rightShoulderAnchor;
         public Transform leftArmPivot;
         public Transform rightArmPivot;
+        public bool isHumanoidRig;
     }
 }

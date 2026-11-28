@@ -1,0 +1,13 @@
+[project]
+name = "outstander-hunyuan3d"
+version = "0.1.0"
+description = "Tencent Cloud Hunyuan 3D (ai3d v20250513) + Blender faceted sculptural pipeline for Outstander"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "tencentcloud-sdk-python-ai3d>=3.1.209",
+    "python-dotenv>=1.2.0",
+    "requests>=2.32.0",
+    "pillow>=11.0.0",
+    "trimesh>=4.6.0",
+    "pyyaml>=6.0.2",
+]

@@ -1,0 +1,49 @@
+id: 06_SalamanoDog
+name_zh: 萨拉马诺的老猎犬
+name_fr: L'épagneul de Salamano
+role: 独立四足动物资产（与老萨拉马诺同行，第一部街区）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 0.48
+  seat_height_m: null
+  head_ratio: 肩高 0.37 m（枯瘦修长、垂耳低首）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: GenericQuadruped
+  pose: Neutral Quadruped Standing
+  tencent_auto_rig: true
+  tencent_preset_motion_type: null
+  unity_animation_type: Generic
+  marionette_bones: []
+blender_postprocess:
+  target_tris: 3200
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_SalamanoDog.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_Canary
+  detached_props: []
+motions:
+- clip: Dog_Idle_Breathe
+  scene: 第一部 · 街区停驻
+  preset_motion_type: null
+  duration_s: 4
+  hy_motion_prompt: 四足老猎犬低头站立（仅作 Blender 四足手K参考，不调文生人形动作接口）：胸腹微弱起伏，长垂耳轻摆。
+  unity_notes: Generic Quadruped Rig；Blender 手 K 循环 2s 呼吸 + 步态。
+- clip: Dog_Walk_Slow
+  scene: 第一部 · 与萨拉马诺并肩慢走
+  preset_motion_type: null
+  duration_s: 3
+  hy_motion_prompt: 四足老猎犬伸长脖子压低吻部缓慢四足行走（Blender 四足手K参考），步伐小心迟缓，尾巴低垂。
+  unity_notes: 与 Salamano_Walk_Stooped 匹配移动速度；项圈环为狗绳挂点。

@@ -1,0 +1,29 @@
+id: 04_MusaKnife
+name_zh: 海滩反光折刀
+art_route: Route A — 野兽派无面石膏剧场（零描边硬切面）
+dimensions:
+  height_m: 0.03
+hunyuan3d:
+  model: '3.1'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 30000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+    top: views/top.png
+  note: Model 3.1 原生支持 top 顶视图；若改用 Model 3.0 将自动使用 front/left/[right]/back。
+rigging_and_skinning:
+  rig_type: None
+  attach_socket: Musa RightHand
+  unity_animation_type: None
+blender_postprocess:
+  target_tris: 900
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Scenes/Prop_MusaKnife.fbx
+  base_material_slot: Mat_MahoganyWood
+  accent_material_slots:
+  - Accent_BladeWhite
+lore: 加缪 I.6：海滩男子在岩荫下亮出的折刀，纯白刀身折射地中海烈日化为“刺向额头的灼热长剑”。

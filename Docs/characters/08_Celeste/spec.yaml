@@ -1,0 +1,53 @@
+id: 08_Celeste
+name_zh: 塞莱斯特
+name_fr: Céleste
+role: 街角餐馆老板与忠厚友人（第一部餐馆、第二部法庭诚挚作证）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.75
+  seat_height_m: 0.46
+  head_ratio: 8.4 头身（修长四肢 + 原著醒目圆腹与全白浓髭）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4800
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_Celeste.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_SunGold
+  detached_props: []
+motions:
+- clip: Celeste_Idle_Host
+  scene: 第一部 · 塞莱斯特餐馆
+  preset_motion_type: 26
+  duration_s: 5
+  hy_motion_prompt: 挺着圆腹系围裙的餐馆老板站立待机，双手自然在腹前轻擦围裙或叉腰，微微点头致意，神态温和宽厚。
+  unity_notes: Loop；餐馆柜台/桌旁待机。
+- clip: Celeste_Testify_Sincere
+  scene: 第二部 · 法庭为默尔索作证
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 中年男子站在证人席面向法官，笨拙而真诚地摊开双手表示无奈，叹息般微微耸肩后垂下手臂望向被告。
+  unity_notes: 还原原著“这是场不幸”的笨拙温情。

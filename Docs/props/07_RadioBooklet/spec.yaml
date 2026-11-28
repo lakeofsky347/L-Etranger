@@ -1,0 +1,28 @@
+id: 07_RadioBooklet
+name_zh: 广播节目册与蓝铅笔
+art_route: Route A — 野兽派无面石膏剧场（零描边硬切面）
+dimensions:
+  height_m: 0.18
+hunyuan3d:
+  model: '3.1'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 30000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    top: views/top.png
+  note: Model 3.1 原生支持 top 顶视图；若改用 Model 3.0 将自动使用 front/left/[right]/back。
+rigging_and_skinning:
+  rig_type: None
+  attach_socket: RobotWoman LeftHand / RightHand
+  unity_animation_type: None
+blender_postprocess:
+  target_tris: 900
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Scenes/Prop_RadioBooklet.fbx
+  base_material_slot: Mat_CreamStone
+  accent_material_slots:
+  - Mat_CobaltShutter
+lore: 加缪 I.5：小个子女人坐定后用蓝铅笔精准勾选的广播节目单，强化她机械精准的行为节奏。

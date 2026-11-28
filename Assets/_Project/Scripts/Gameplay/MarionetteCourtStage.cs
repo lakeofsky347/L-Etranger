@@ -213,7 +213,7 @@ namespace Outstander.Gameplay
             _playerWristLinks.Add(new PlayerWristLink { line = lr, handTarget = hand, topOffset = topOffset });
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             // Always live-track player wrist strings during Ending 3C even if courtroom stageRoot is inactive
             for (int i = 0; i < _playerWristLinks.Count; i++)
@@ -227,6 +227,7 @@ namespace Outstander.Gameplay
             if (!_theaterActive) return;
 
             // Eerie stop-motion stepped marionette cadence (~3.8 FPS quantized jerks)
+            // Runs in LateUpdate() so overrides layer cleanly on top of Unity Humanoid Animator evaluation!
             float stepped = Mathf.Floor(Time.time * 3.8f) / 3.8f;
 
             for (int i = 0; i < crossPaddles.Count; i++)
@@ -248,7 +249,14 @@ namespace Outstander.Gameplay
                 {
                     float headRoll = Mathf.Sin(stepped * 2.9f + phase) * 19f * _dramaIntensity;
                     float headYaw = Mathf.Cos(stepped * 1.7f + phase) * 11f * _dramaIntensity;
-                    actor.headAnchor.localRotation = Quaternion.Euler(8f, headYaw, headRoll);
+                    if (actor.isHumanoidRig)
+                    {
+                        actor.headAnchor.localRotation *= Quaternion.Euler(6f, headYaw, headRoll);
+                    }
+                    else
+                    {
+                        actor.headAnchor.localRotation = Quaternion.Euler(8f, headYaw, headRoll);
+                    }
                 }
 
                 if (actor.rightArmPivot != null)
@@ -256,12 +264,26 @@ namespace Outstander.Gameplay
                     if (actor.name.Contains("Prosecutor"))
                     {
                         float jab = Mathf.Sin(stepped * 4.4f) * 20f * _dramaIntensity;
-                        actor.rightArmPivot.localRotation = Quaternion.Euler(-110f + jab, -14f, -8f);
+                        if (actor.isHumanoidRig)
+                        {
+                            actor.rightArmPivot.localRotation *= Quaternion.Euler(jab * 0.75f, 0f, 0f);
+                        }
+                        else
+                        {
+                            actor.rightArmPivot.localRotation = Quaternion.Euler(-110f + jab, -14f, -8f);
+                        }
                     }
                     else if (actor.name.Contains("Judge"))
                     {
                         float gavel = Mathf.Abs(Mathf.Sin(stepped * 2.2f)) * 28f * _dramaIntensity;
-                        actor.rightArmPivot.localRotation = Quaternion.Euler(-38f - gavel, 0f, -6f);
+                        if (actor.isHumanoidRig)
+                        {
+                            actor.rightArmPivot.localRotation *= Quaternion.Euler(-gavel * 0.85f, 0f, 0f);
+                        }
+                        else
+                        {
+                            actor.rightArmPivot.localRotation = Quaternion.Euler(-38f - gavel, 0f, -6f);
+                        }
                     }
                 }
             }

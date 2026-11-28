@@ -33,8 +33,9 @@ namespace Outstander.EditorTools
             if (!AssetDatabase.IsValidFolder("Assets/_Project/Settings"))
                 AssetDatabase.CreateFolder("Assets/_Project", "Settings");
 
-            // Ensure all 37 frozen canonical Blender materials & Vigil mosaic floor asset exist before instantiating FBXs
+            // Ensure all 37 frozen canonical Blender materials & shared Humanoid AnimatorController exist before instantiating FBXs
             OutstanderModelImporter.EnsureAllCanonicalMaterialAssets();
+            OutstanderAnimatorBuilder.EnsureSharedActorController();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 

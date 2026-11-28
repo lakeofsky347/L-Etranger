@@ -1,0 +1,28 @@
+id: 02_CanaryMug
+name_zh: 门房明黄珐琅咖啡杯
+art_route: Route A — 野兽派无面石膏剧场（零描边硬切面）
+dimensions:
+  height_m: 0.11
+hunyuan3d:
+  model: '3.1'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 30000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    top: views/top.png
+  note: Model 3.1 原生支持 top 顶视图；若改用 Model 3.0 将自动使用 front/left/[right]/back。
+rigging_and_skinning:
+  rig_type: None
+  attach_socket: Caretaker RightHand / Vigil SideTable
+  unity_animation_type: None
+blender_postprocess:
+  target_tris: 1200
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Scenes/Prop_CanaryMug.fbx
+  base_material_slot: Accent_Canary
+  accent_material_slots:
+  - Accent_BladeWhite
+lore: 加缪 I.1：守灵夜门房端给默尔索的热牛奶咖啡，后来成为法庭定罪“灵前享乐”的荒诞证据。

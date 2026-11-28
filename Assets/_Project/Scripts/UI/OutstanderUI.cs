@@ -38,9 +38,12 @@ namespace Outstander.UI
         private static Sprite _waxSealSprite;
         private static Sprite _editorialRingSprite;
         private static readonly Sprite[] _tornPaperFullSprites = new Sprite[4];
+        private static readonly Sprite[] _tornPaperHaloSprites = new Sprite[4];
         private static readonly Sprite[] _tornPaperLeftSprites = new Sprite[4];
         private static readonly Sprite[] _tornPaperRightSprites = new Sprite[4];
         private static readonly Sprite[] _paperShredSprites = new Sprite[3];
+        private static readonly Sprite[] _emberAshSprites = new Sprite[3];
+        private static Sprite _liftedCornerSprite;
 
         public static TMP_FontAsset GetCjkFont()
         {
@@ -544,14 +547,18 @@ namespace Outstander.UI
                         edgeAlpha *= Mathf.Lerp(0.55f + 0.45f * fNoise, 1f, Mathf.Clamp01(deckleDist / 3.5f));
                     }
 
-                    // Subtle center tear-seam fold crease (hints that this strip can be ripped in two!)
-                    float dSeam = x - centerTear;
-                    float seamShade = -0.045f * Mathf.Exp(-(dSeam * dSeam) / 2.4f)
-                                    + 0.028f * Mathf.Exp(-((dSeam - 2.1f) * (dSeam - 2.1f)) / 3.2f);
-                    // Faint perforation micro-nicks along center seam
-                    float perfDot = ((y + idx * 5) % 9 < 3 && Mathf.Abs(dSeam) < 1.25f) ? -0.042f : 0f;
+                    // Subtle lifted right-edge curl shading (hints at pulling inward from screen edge!)
+                    float rightEdgeDist = rightEdge - x;
+                    float curlHighlight = 0f;
+                    if (rightEdgeDist < 34f)
+                    {
+                        float curlU = 1f - Mathf.Clamp01(rightEdgeDist / 34f);
+                        // Gentle shadow dip just inside the lifted lip, then bright warm highlight on the raised tip
+                        curlHighlight = -0.028f * Mathf.Exp(-Mathf.Pow((curlU - 0.35f) / 0.22f, 2f))
+                                      + 0.042f * Mathf.Pow(curlU, 1.8f);
+                    }
 
-                    float luma = Mathf.Clamp(0.985f + grain + fiberPulp + seamShade + perfDot, 0.84f, 1.0f);
+                    float luma = Mathf.Clamp(0.982f + grain + fiberPulp + curlHighlight, 0.85f, 1.0f);
                     pixels[y * TornPaperWidth + x] = new Color(luma, luma * 0.993f, luma * 0.980f, Mathf.Clamp01(edgeAlpha));
                 }
             }
@@ -561,6 +568,148 @@ namespace Outstander.UI
             _tornPaperFullSprites[idx] = Sprite.Create(tex, new Rect(0, 0, TornPaperWidth, TornPaperHeight), new Vector2(0.5f, 0.5f));
             _tornPaperFullSprites[idx].name = $"TornPaperFull_{idx}";
             return _tornPaperFullSprites[idx];
+        }
+
+        /// <summary>
+        /// Soft feathered outer halo sprite conforming to the exact hand-torn deckle silhouette
+        /// of TornPaperFull, giving pivotal choices a subtle, refined luminous outer ring.
+        /// </summary>
+        public static Sprite GetTornPaperHaloSprite(int variant)
+        {
+            int idx = ((variant % 4) + 4) % 4;
+            if (_tornPaperHaloSprites[idx] != null) return _tornPaperHaloSprites[idx];
+
+            const int pad = 34;
+            int w = TornPaperWidth + pad * 2;
+            int h = TornPaperHeight + pad * 2;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var pixels = new Color32[w * h];
+
+            for (int py = 0; py < h; py++)
+            {
+                float sy = py - pad;
+                float vClamped = Mathf.Clamp01(sy / (TornPaperHeight - 1));
+                float leftEdge = ComputeTornLeftEdgeX(vClamped, idx);
+                float rightEdge = ComputeTornRightEdgeX(vClamped, idx);
+
+                for (int px = 0; px < w; px++)
+                {
+                    float sx = px - pad;
+                    float uClamped = Mathf.Clamp01(sx / (TornPaperWidth - 1));
+                    float botEdge = ComputeTornBottomEdgeY(uClamped, idx);
+                    float topEdge = ComputeTornTopEdgeY(uClamped, idx);
+
+                    // Signed distance outside the jagged paper silhouette (0 inside, >0 outside)
+                    float dx = Mathf.Max(0f, Mathf.Max(leftEdge - sx, sx - rightEdge));
+                    float dy = Mathf.Max(0f, Mathf.Max(botEdge - sy, sy - topEdge));
+                    float outDist = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    // Crisp luminous rim right along silhouette + smooth atmospheric outer halo falloff
+                    float norm = Mathf.Clamp01(outDist / pad);
+                    float haloAlpha = Mathf.Pow(1f - norm, 1.55f);
+                    if (outDist <= 0.5f)
+                    {
+                        float inDist = Mathf.Min(Mathf.Min(sx - leftEdge, rightEdge - sx), Mathf.Min(sy - botEdge, topEdge - sy));
+                        haloAlpha *= Mathf.Lerp(0.95f, 0.45f, Mathf.Clamp01(inDist / 18f));
+                    }
+
+                    byte aByte = (byte)Mathf.RoundToInt(Mathf.Clamp01(haloAlpha) * 255f);
+                    pixels[py * w + px] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            _tornPaperHaloSprites[idx] = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            _tornPaperHaloSprites[idx].name = $"TornPaperHalo_{idx}";
+            return _tornPaperHaloSprites[idx];
+        }
+
+        /// <summary>
+        /// Delicate lifted/curled right-edge corner fold accent (with soft underside shadow)
+        /// signaling that the screen-edge side of the paper strip can be pulled inward.
+        /// </summary>
+        public static Sprite GetLiftedCornerSprite()
+        {
+            if (_liftedCornerSprite != null) return _liftedCornerSprite;
+
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)(size - 1); // 0 bottom, 1 top
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)(size - 1); // 0 left, 1 right
+                    // Diagonal fold curve from (0.16, 1.0) down-right to (1.0, 0.10)
+                    float foldLine = (1f - u) * 0.90f + 0.12f + Mathf.Sin(u * 3.14159f) * 0.08f;
+                    float distFromFold = v - foldLine;
+
+                    if (distFromFold >= 0f)
+                    {
+                        // Upper-right curled-back flap: bright cream paper underside with clear cylindrical shading
+                        float roll = Mathf.Clamp01(distFromFold / 0.50f);
+                        float shade = Mathf.Lerp(0.76f, 1.0f, Mathf.Sin(roll * 1.57f));
+                        float edgeSoft = Mathf.Clamp01(distFromFold * 20f)
+                                       * Mathf.Clamp01((1f - u) * 24f)
+                                       * Mathf.Clamp01((1f - v) * 24f);
+                        tex.SetPixel(x, y, new Color(shade, shade * 0.975f, shade * 0.91f, edgeSoft * 0.96f));
+                    }
+                    else
+                    {
+                        // Distinct curved cast shadow directly beneath the lifted lip so the curl reads immediately
+                        float sh = Mathf.Clamp01(1f + distFromFold / 0.30f);
+                        float shadowAlpha = sh * sh * 0.54f * Mathf.Clamp01(u * 2.5f) * Mathf.Clamp01(v * 2.5f);
+                        tex.SetPixel(x, y, new Color(0.06f, 0.08f, 0.16f, shadowAlpha));
+                    }
+                }
+            }
+
+            tex.Apply(false, false);
+            _liftedCornerSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(1f, 1f));
+            _liftedCornerSprite.name = "LiftedPaperCornerSprite";
+            return _liftedCornerSprite;
+        }
+
+        /// <summary>
+        /// Irregular organic ash flake / ember spark sprite for the rapid smolder-to-ash dissolve.
+        /// </summary>
+        public static Sprite GetEmberAshSprite(int variant)
+        {
+            int idx = ((variant % 3) + 3) % 3;
+            if (_emberAshSprites[idx] != null) return _emberAshSprites[idx];
+
+            const int size = 24;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (size - 1) * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float ang = Mathf.Atan2(dy, dx);
+                    float sx = idx == 0 ? 1.0f : (idx == 1 ? 1.45f : 0.80f);
+                    float sy = idx == 0 ? 1.25f : (idx == 1 ? 0.72f : 1.40f);
+                    float r = Mathf.Sqrt((dx * sx) * (dx * sx) + (dy * sy) * (dy * sy));
+                    float jag = 0.20f * Mathf.Sin(ang * (3f + idx) + idx * 1.4f) + 0.12f * Mathf.Cos(ang * 6f - 0.5f);
+                    float a = Mathf.Clamp01((0.72f + jag - r) * 6.5f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+
+            tex.Apply(false, false);
+            _emberAshSprites[idx] = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            _emberAshSprites[idx].name = $"EmberAsh_{idx}";
+            return _emberAshSprites[idx];
         }
 
         public static Sprite GetTornPaperHalfSprite(int variant, bool isLeftHalf)
@@ -1095,6 +1244,8 @@ namespace Outstander.UI
             public GameObject root;
             public RectTransform rt;
             public CanvasGroup group;
+            public Image haloImg;
+            public RectTransform liftedCornerRt;
             public Image shadowImg;
             public Image highlightRule;
             public TextMeshProUGUI labelText;
@@ -1109,6 +1260,7 @@ namespace Outstander.UI
             public float phase;
             public Vector2 size;
             public Color accentColor;
+            public Color haloColor;
         }
 
         private readonly List<ActiveChoiceVisual> _activeChoiceVisuals = new List<ActiveChoiceVisual>();
@@ -1147,16 +1299,32 @@ namespace Outstander.UI
         private readonly List<RectTransform> _fadingUnselectedRts = new List<RectTransform>();
         private readonly List<Vector2> _fadingUnselectedStartPos = new List<Vector2>();
 
-        // Mode A — TornPaperRip actors
-        private const float TornRipDuration = 0.56f;
-        private GameObject _ripRootObj;
-        private RectTransform _ripLeftRt;
-        private RectTransform _ripRightRt;
-        private CanvasGroup _ripLeftGroup;
-        private CanvasGroup _ripRightGroup;
-        private Vector2 _ripLeftStartPos;
-        private Vector2 _ripRightStartPos;
+        // Mode A — Full-Screen Trapezoid Tear + Smoldering Ember Transition (~0.82s snappy!)
+        private const float TornRipDuration = 0.82f;
+        private const float TearPhaseDuration = 0.28f;
+        private const float BurnStartTime = 0.24f;
+        private GameObject _canvasTearOverlayObj;
+        private RawImage _canvasTearRawImg;
+        private Material _canvasTearMat;
+        private RenderTexture _capturedSceneRt;
+        private RectTransform _leadingStripRt;
+        private CanvasGroup _leadingStripGroup;
+        private Vector2 _leadingStripStartPos;
+        private float _leadingStripStartAngle;
+        private float _tearStripCenterY = 0.5f;
+        private float _tearStripHalfH = 0.052f;
+        private float _tearSeed = 1.0f;
+        private bool _emberParticlesSpawned;
+        private bool _suppressCancelDuringCanvasTear;
         private readonly List<PaperShredState> _ripShreds = new List<PaperShredState>();
+
+        private static readonly int ShaderPropTearProgress = Shader.PropertyToID("_TearProgress");
+        private static readonly int ShaderPropBurnProgress = Shader.PropertyToID("_BurnProgress");
+        private static readonly int ShaderPropStripCenterY = Shader.PropertyToID("_StripCenterY");
+        private static readonly int ShaderPropStripHalfH = Shader.PropertyToID("_StripHalfH");
+        private static readonly int ShaderPropFlareTop = Shader.PropertyToID("_FlareTop");
+        private static readonly int ShaderPropFlareBot = Shader.PropertyToID("_FlareBot");
+        private static readonly int ShaderPropSeed = Shader.PropertyToID("_Seed");
 
         // Mode B — CardToSubtitleFlight actors
         private const float CardFlightDuration = 0.42f;
@@ -1191,6 +1359,16 @@ namespace Outstander.UI
             if (Application.isPlaying)
             {
                 BuildUI(targetCamera != null ? targetCamera : Camera.main);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseCanvasTearResources();
+            if (_canvasTearMat != null)
+            {
+                SafeDestroy(_canvasTearMat);
+                _canvasTearMat = null;
             }
         }
 
@@ -1245,6 +1423,8 @@ namespace Outstander.UI
             IsPauseMenuOpen = false;
             _interactPromptRequested = false;
             _holdPromptRequested = false;
+            // Pre-warm the full-screen trapezoid tear & ember material at startup to avoid first-click Metal shader hitch
+            GetOrCreateCanvasTearMaterial();
             RefreshLayerVisibility();
         }
 
@@ -2470,7 +2650,10 @@ namespace Outstander.UI
             float silenceSeconds = 0f,
             Action onSilence = null)
         {
-            CancelActiveChoiceTransition();
+            if (!_suppressCancelDuringCanvasTear)
+            {
+                CancelActiveChoiceTransition();
+            }
 
             _isTitleVisible = false;
             _isCalendarVisible = false;
@@ -2769,20 +2952,15 @@ namespace Outstander.UI
 
         public void CancelActiveChoiceTransition()
         {
+            if (_suppressCancelDuringCanvasTear) return;
+
             _transitionMode = ChoiceTransitionMode.None;
             _transitionTimer = 0f;
             _pendingChoiceCallback = null;
             _cardSettledIntoSubtitle = false;
+            _emberParticlesSpawned = false;
 
-            if (_ripRootObj != null)
-            {
-                SafeDestroy(_ripRootObj);
-                _ripRootObj = null;
-            }
-            _ripLeftRt = null;
-            _ripRightRt = null;
-            _ripLeftGroup = null;
-            _ripRightGroup = null;
+            ReleaseCanvasTearResources();
             _ripShreds.Clear();
 
             if (_flyingCardObj != null)
@@ -2800,6 +2978,28 @@ namespace Outstander.UI
             _fadingUnselectedStartPos.Clear();
         }
 
+        private void ReleaseCanvasTearResources()
+        {
+            if (_canvasTearOverlayObj != null)
+            {
+                SafeDestroy(_canvasTearOverlayObj);
+                _canvasTearOverlayObj = null;
+            }
+            _canvasTearRawImg = null;
+            _leadingStripRt = null;
+            _leadingStripGroup = null;
+
+            if (_capturedSceneRt != null)
+            {
+                if (_capturedSceneRt.IsCreated())
+                {
+                    _capturedSceneRt.Release();
+                }
+                SafeDestroy(_capturedSceneRt);
+                _capturedSceneRt = null;
+            }
+        }
+
         public void TriggerSilenceNow()
         {
             if (_silenceActive && _transitionMode == ChoiceTransitionMode.None)
@@ -2811,7 +3011,7 @@ namespace Outstander.UI
         }
 
         // =====================================================================
-        // MODE A — PIVOTAL CHOICES: TORN PAPER STRIPS + TEAR-APART TRANSITION
+        // MODE A — PIVOTAL CHOICES: OUTER-HALO LIFTED STRIPS + TRAPEZOID TEAR & EMBER ASH
         // =====================================================================
 
         private void BuildTornPaperChoices(IList<ChoiceSpec> choices)
@@ -2819,11 +3019,11 @@ namespace Outstander.UI
             if (_choicesContainer == null || choices == null) return;
 
             int count = Mathf.Min(choices.Count, 4);
-            float stripW = 540f;
+            float stripW = 544f;
             float stripH = count >= 4 ? 90f : 102f;
             float spacingY = count >= 4 ? 104f : 122f;
-            float[] tilts = { -2.1f, 1.55f, -1.35f, 1.85f };
-            float[] xJitter = { -16f, 6f, -8f, 10f };
+            float[] tilts = { -1.65f, 1.30f, -1.15f, 1.50f };
+            float[] xJitter = { -6f, 2f, -4f, 4f };
 
             float totalH = (count - 1) * spacingY;
             float topY = totalH * 0.5f - 14f;
@@ -2832,7 +3032,8 @@ namespace Outstander.UI
             {
                 var spec = choices[i];
                 int variant = i % 4;
-                Vector2 basePos = new Vector2(-26f + xJitter[i], topY - i * spacingY);
+                // Anchored tightly against the right screen edge so the outer side invites pulling inward
+                Vector2 basePos = new Vector2(-10f + xJitter[i], topY - i * spacingY);
                 float baseAngle = tilts[i];
 
                 var rootGo = new GameObject($"TornPaperChoice_{i}");
@@ -2848,6 +3049,17 @@ namespace Outstander.UI
                 cg.alpha = 1f;
                 _activeChoiceObjects.Add(rootGo);
 
+                // Subtle luminous outer halo distinguishing pivotal stage choices from normal cards
+                Color haloCol = spec.isHypocriticalMask
+                    ? new Color(0.92f, 0.38f, 0.28f, 0.68f)   // Warm amber-crimson aura for Mask choices
+                    : new Color(0.98f, 0.80f, 0.40f, 0.72f);  // Luminous sunlit antique-gold halo for pivotal choices
+                var haloImg = CJKFontProvider.CreateShape("OuterHaloGlow", rt, CJKFontProvider.GetTornPaperHaloSprite(variant), haloCol);
+                haloImg.raycastTarget = false;
+                haloImg.rectTransform.anchorMin = Vector2.zero;
+                haloImg.rectTransform.anchorMax = Vector2.one;
+                haloImg.rectTransform.offsetMin = new Vector2(-34f, -28f);
+                haloImg.rectTransform.offsetMax = new Vector2(34f, 28f);
+
                 // Soft warm paper shadow behind torn silhouette
                 var shadowImg = CJKFontProvider.CreateShape("TornShadow", rt, CJKFontProvider.GetTornPaperFullSprite(variant), SoftShadowUmber);
                 shadowImg.rectTransform.anchorMin = Vector2.zero;
@@ -2861,12 +3073,14 @@ namespace Outstander.UI
                 paperImg.raycastTarget = true;
                 StretchFull(paperImg.rectTransform);
 
-                // Delicate center tear-seam highlight line (intensifies on hover to invite tearing!)
-                var seamRule = CJKFontProvider.CreatePanel("TearSeamHint", paperImg.transform, new Color(0.788f, 0.573f, 0.180f, 0.20f));
-                seamRule.raycastTarget = false;
-                seamRule.rectTransform.anchorMin = new Vector2(0.50f, 0.12f);
-                seamRule.rectTransform.anchorMax = new Vector2(0.50f, 0.88f);
-                seamRule.rectTransform.sizeDelta = new Vector2(1.2f, 0f);
+                // Delicate lifted/curled right-edge corner (near screen edge) inviting inward tear
+                var liftedCornerImg = CJKFontProvider.CreateShape("LiftedRightCorner", paperImg.transform, CJKFontProvider.GetLiftedCornerSprite(), Color.white);
+                liftedCornerImg.raycastTarget = false;
+                var liftedRt = liftedCornerImg.rectTransform;
+                liftedRt.anchorMin = liftedRt.anchorMax = new Vector2(1f, 1f);
+                liftedRt.pivot = new Vector2(1f, 1f);
+                liftedRt.anchoredPosition = new Vector2(-10f, -2f);
+                liftedRt.sizeDelta = new Vector2(52f, 52f);
 
                 // Stamped Roman wax-ink seal badge on left (I / II / III / IV)
                 Color sealCol = spec.isHypocriticalMask ? CrimsonSeal : TerracottaFoil;
@@ -2896,7 +3110,7 @@ namespace Outstander.UI
                 labelTxt.rectTransform.anchorMin = Vector2.zero;
                 labelTxt.rectTransform.anchorMax = Vector2.one;
                 labelTxt.rectTransform.offsetMin = new Vector2(96f, 10f);
-                labelTxt.rectTransform.offsetMax = new Vector2(-34f, -10f);
+                labelTxt.rectTransform.offsetMax = new Vector2(-42f, -10f);
 
                 // Button & tactile hover triggers
                 var btn = paperImg.gameObject.AddComponent<Button>();
@@ -2914,8 +3128,10 @@ namespace Outstander.UI
                     root = rootGo,
                     rt = rt,
                     group = cg,
+                    haloImg = haloImg,
+                    liftedCornerRt = liftedRt,
                     shadowImg = shadowImg,
-                    highlightRule = seamRule,
+                    highlightRule = null,
                     labelText = labelTxt,
                     spec = spec,
                     mode = ChoicePresentation.TornPaper,
@@ -2925,7 +3141,8 @@ namespace Outstander.UI
                     baseAngle = baseAngle,
                     phase = i * 1.45f,
                     size = new Vector2(stripW, stripH),
-                    accentColor = sealCol
+                    accentColor = sealCol,
+                    haloColor = haloCol
                 };
                 _activeChoiceVisuals.Add(visual);
 
@@ -2949,7 +3166,8 @@ namespace Outstander.UI
 
             _transitionMode = ChoiceTransitionMode.TornPaperRip;
             _transitionTimer = 0f;
-            _pendingChoiceCallback = chosen.spec.onSelected;
+            _pendingChoiceCallback = null;
+            _emberParticlesSpawned = false;
 
             _silenceActive = false;
             if (_silenceBarRoot != null) _silenceBarRoot.SetActive(false);
@@ -2957,114 +3175,187 @@ namespace Outstander.UI
             // Immediately fire authentic fibrous paper-tear SFX!
             GetAudioDirector()?.PlayPaperTear();
 
-            // Prepare unselected strips to drift gently away
-            PrepareUnselectedFade(chosen);
+            // Compute chosen strip's exact canvas-local center & normalized UV Y before switching scenes
+            Vector2 canvasCenterPos = GetRectCenterInTargetSpace(chosen.rt, _canvasRect);
+            float canvasH = _canvasRect != null && _canvasRect.rect.height > 1f ? _canvasRect.rect.height : 1080f;
+            float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
+            _tearStripCenterY = Mathf.Clamp((canvasCenterPos.y / canvasH) + 0.5f, 0.14f, 0.86f);
+            _tearStripHalfH = Mathf.Clamp((chosen.size.y * 0.5f) / canvasH, 0.036f, 0.085f);
+            _tearSeed = 1.37f + chosen.index * 3.91f + (Time.unscaledTime % 19.7f);
 
-            // Compute exact canvas-local center position of the chosen torn strip before hiding it
-            Vector2 canvasCenterPos = GetRectCenterInTargetSpace(chosen.rt, _choiceTransitionRoot);
-            float angle = chosen.rt.localEulerAngles.z;
-            if (angle > 180f) angle -= 360f;
+            float startAngle = chosen.rt.localEulerAngles.z;
+            if (startAngle > 180f) startAngle -= 360f;
+            _leadingStripStartPos = canvasCenterPos;
+            _leadingStripStartAngle = startAngle;
 
-            // Hide intact chosen strip
-            chosen.root.SetActive(false);
+            // Capture current 3D scene cleanly into a RenderTexture BEFORE switching to the new stage
+            ReleaseCanvasTearResources();
+            _capturedSceneRt = CaptureCurrentSceneTexture();
 
-            // Create Rip Assembly at exact screen position
-            _ripRootObj = new GameObject("ActiveTornPaperRip");
-            _ripRootObj.transform.SetParent(_choiceTransitionRoot, false);
-            var ripRootRt = _ripRootObj.AddComponent<RectTransform>();
-            ripRootRt.anchorMin = ripRootRt.anchorMax = new Vector2(0.5f, 0.5f);
-            ripRootRt.pivot = new Vector2(0.5f, 0.5f);
-            ripRootRt.anchoredPosition = canvasCenterPos;
-            ripRootRt.sizeDelta = chosen.size;
-            ripRootRt.localEulerAngles = new Vector3(0f, 0f, angle);
+            // Create top-level full-screen canvas tear & ember overlay directly under _canvas (last sibling)
+            _canvasTearOverlayObj = new GameObject("FullScreenTrapezoidTearOverlay");
+            _canvasTearOverlayObj.transform.SetParent(_canvas != null ? _canvas.transform : _choiceTransitionRoot, false);
+            _canvasTearOverlayObj.transform.SetAsLastSibling();
+            var overlayRt = _canvasTearOverlayObj.AddComponent<RectTransform>();
+            StretchFull(overlayRt);
 
-            float h = chosen.size.y;
-            float halfWFrac = CJKFontProvider.TornHalfWidth / (float)CJKFontProvider.TornPaperWidth;
-            float rightStartFrac = CJKFontProvider.TornRightOffsetX / (float)CJKFontProvider.TornPaperWidth;
+            if (_capturedSceneRt != null)
+            {
+                var mat = GetOrCreateCanvasTearMaterial();
+                var rawGo = new GameObject("CapturedOldCanvas");
+                rawGo.transform.SetParent(overlayRt, false);
+                var rawRt = rawGo.AddComponent<RectTransform>();
+                StretchFull(rawRt);
 
+                _canvasTearRawImg = rawGo.AddComponent<RawImage>();
+                _canvasTearRawImg.texture = _capturedSceneRt;
+                _canvasTearRawImg.color = Color.white;
+                _canvasTearRawImg.raycastTarget = false;
+                if (mat != null)
+                {
+                    mat.SetFloat(ShaderPropTearProgress, 0f);
+                    mat.SetFloat(ShaderPropBurnProgress, 0f);
+                    mat.SetFloat(ShaderPropStripCenterY, _tearStripCenterY);
+                    mat.SetFloat(ShaderPropStripHalfH, _tearStripHalfH);
+                    // Right-narrow (matches strip height) -> left-wide irregular trapezoid flare!
+                    float maxTopFlare = Mathf.Clamp(0.96f - (_tearStripCenterY + _tearStripHalfH), 0.18f, 0.44f);
+                    float maxBotFlare = Mathf.Clamp((_tearStripCenterY - _tearStripHalfH) - 0.04f, 0.18f, 0.44f);
+                    mat.SetFloat(ShaderPropFlareTop, maxTopFlare);
+                    mat.SetFloat(ShaderPropFlareBot, maxBotFlare);
+                    mat.SetFloat(ShaderPropSeed, _tearSeed);
+                    _canvasTearRawImg.material = mat;
+                }
+            }
+
+            // Build the intact leading paper strip that curls & whips rapidly leftward along the active tear front
             Color paperTint = chosen.spec.isHypocriticalMask ? PaperAgedMask : PaperIvory;
             Color inkCol = chosen.spec.isHypocriticalMask ? CrimsonSeal : IndigoInk;
             Color sealCol = chosen.spec.isHypocriticalMask ? CrimsonSeal : TerracottaFoil;
 
-            // --- LEFT TORN HALF (exact pixel-matched jagged right edge + clipped left half of ink text) ---
-            _ripLeftRt = BuildTornHalfPiece(
-                "TornHalf_Left",
-                ripRootRt,
-                isLeft: true,
-                variant: chosen.variant,
-                anchorMinX: 0f,
-                anchorMaxX: halfWFrac,
-                fullSize: chosen.size,
-                paperTint: paperTint,
-                sealColor: sealCol,
-                inkColor: inkCol,
-                romanIndex: chosen.index,
-                label: chosen.spec.label,
-                out _ripLeftGroup);
-            _ripLeftStartPos = _ripLeftRt.anchoredPosition;
+            _leadingStripRt = BuildLeadingTearStrip(
+                overlayRt,
+                chosen.variant,
+                chosen.size,
+                canvasCenterPos,
+                startAngle,
+                paperTint,
+                sealCol,
+                inkCol,
+                chosen.index,
+                chosen.spec.label,
+                out _leadingStripGroup);
 
-            // --- RIGHT TORN HALF (exact interlocking jagged left edge + clipped right half of ink text) ---
-            _ripRightRt = BuildTornHalfPiece(
-                "TornHalf_Right",
-                ripRootRt,
-                isLeft: false,
-                variant: chosen.variant,
-                anchorMinX: rightStartFrac,
-                anchorMaxX: 1f,
-                fullSize: chosen.size,
-                paperTint: paperTint,
-                sealColor: sealCol,
-                inkColor: inkCol,
-                romanIndex: chosen.index,
-                label: chosen.spec.label,
-                out _ripRightGroup);
-            _ripRightStartPos = _ripRightRt.anchoredPosition;
-
-            // --- 15 PROCEDURAL JAGGED COTTON-FIBER SHREDS BURSTING ALONG THE CENTER SEAM ---
+            // Spawn crisp white cotton-fiber shreds right along the initial right-edge cracks
             _ripShreds.Clear();
-            var rng = new System.Random(1942 + chosen.index * 37 + Mathf.RoundToInt(Time.unscaledTime * 100f));
-            const int shredCount = 15;
-            for (int s = 0; s < shredCount; s++)
+            var rng = new System.Random(1942 + chosen.index * 53 + Mathf.RoundToInt(Time.unscaledTime * 100f));
+            const int initialShreds = 14;
+            for (int s = 0; s < initialShreds; s++)
             {
-                float fracY = (s + 0.5f) / shredCount - 0.5f;
-                var shImg = CJKFontProvider.CreateShape($"PaperShred_{s}", ripRootRt, CJKFontProvider.GetPaperShredSprite(s % 3), Color.Lerp(paperTint, Color.white, 0.25f));
+                bool upperCrack = (s % 2 == 0);
+                var shImg = CJKFontProvider.CreateShape($"TearFiberShred_{s}", overlayRt, CJKFontProvider.GetPaperShredSprite(s % 3), Color.Lerp(paperTint, Color.white, 0.45f));
                 var shRt = shImg.rectTransform;
                 shRt.anchorMin = shRt.anchorMax = new Vector2(0.5f, 0.5f);
                 shRt.pivot = new Vector2(0.5f, 0.5f);
 
-                float sz = Mathf.Lerp(9f, 20f, (float)rng.NextDouble());
-                shRt.sizeDelta = new Vector2(sz, sz * Mathf.Lerp(0.65f, 1.35f, (float)rng.NextDouble()));
+                float sz = Mathf.Lerp(8f, 18f, (float)rng.NextDouble());
+                shRt.sizeDelta = new Vector2(sz, sz * Mathf.Lerp(0.55f, 1.25f, (float)rng.NextDouble()));
 
-                Vector2 startPos = new Vector2(((float)rng.NextDouble() - 0.5f) * 16f, fracY * (h * 0.88f));
+                float xFrac = Mathf.Lerp(0.18f, 0.50f, (float)rng.NextDouble());
+                float yOff = (upperCrack ? 1f : -1f) * (chosen.size.y * 0.48f + (0.50f - xFrac) * canvasH * 0.28f);
+                Vector2 startPos = new Vector2(xFrac * canvasW, canvasCenterPos.y + yOff);
                 shRt.anchoredPosition = startPos;
 
-                float dirX = (s % 2 == 0 ? 1f : -1f) * Mathf.Lerp(65f, 225f, (float)rng.NextDouble());
-                float dirY = Mathf.Lerp(30f, 145f, (float)rng.NextDouble()) + fracY * 70f;
+                float vx = -Mathf.Lerp(260f, 680f, (float)rng.NextDouble());
+                float vy = (upperCrack ? 1f : -1f) * Mathf.Lerp(70f, 220f, (float)rng.NextDouble());
 
                 _ripShreds.Add(new PaperShredState
                 {
                     rt = shRt,
                     img = shImg,
                     pos = startPos,
-                    vel = new Vector2(dirX, dirY),
+                    vel = new Vector2(vx, vy),
                     rot = (float)rng.NextDouble() * 360f,
-                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(160f, 520f, (float)rng.NextDouble()),
+                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(240f, 620f, (float)rng.NextDouble()),
                     flutterPhase = (float)rng.NextDouble() * 6.28f,
-                    flutterAmp = Mathf.Lerp(18f, 48f, (float)rng.NextDouble()),
+                    flutterAmp = Mathf.Lerp(24f, 60f, (float)rng.NextDouble()),
                     life = 0f,
-                    maxLife = Mathf.Lerp(0.42f, 0.58f, (float)rng.NextDouble())
+                    maxLife = Mathf.Lerp(0.30f, 0.46f, (float)rng.NextDouble())
                 });
+            }
+
+            // Immediately execute the choice callback so the brand-new 3D stage/scene is LIVE underneath
+            // on frame 1 of the trapezoid rip — zero waiting!
+            var cb = chosen.spec.onSelected;
+            _suppressCancelDuringCanvasTear = true;
+            try
+            {
+                cb?.Invoke();
+            }
+            finally
+            {
+                _suppressCancelDuringCanvasTear = false;
+            }
+
+            // Ensure our tear overlay stays strictly on top of any newly opened UI/HUD
+            if (_canvasTearOverlayObj != null)
+            {
+                _canvasTearOverlayObj.transform.SetAsLastSibling();
             }
         }
 
-        private RectTransform BuildTornHalfPiece(
-            string name,
+        private RenderTexture CaptureCurrentSceneTexture()
+        {
+            Camera cam = targetCamera != null ? targetCamera : Camera.main;
+            if (cam == null) return null;
+
+            int w = Mathf.Clamp(Screen.width, 320, 1920);
+            int h = Mathf.Clamp(Screen.height, 180, 1080);
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32)
+            {
+                name = "OutstanderCanvasTearCapture",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            rt.Create();
+
+            bool hudWasActive = _letterboxGroup != null && _letterboxGroup.activeSelf;
+            if (hudWasActive) _letterboxGroup.SetActive(false);
+
+            RenderTexture prevTarget = cam.targetTexture;
+            try
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                if (hudWasActive && _letterboxGroup != null) _letterboxGroup.SetActive(true);
+            }
+
+            return rt;
+        }
+
+        private Material GetOrCreateCanvasTearMaterial()
+        {
+            if (_canvasTearMat != null) return _canvasTearMat;
+            Shader shader = Resources.Load<Shader>("CanvasTrapezoidTearEmber");
+            if (shader == null)
+            {
+                shader = Shader.Find("Outstander/UI/CanvasTrapezoidTearEmber");
+            }
+            if (shader == null) return null;
+
+            _canvasTearMat = new Material(shader) { name = "Runtime_CanvasTrapezoidTearEmber" };
+            return _canvasTearMat;
+        }
+
+        private RectTransform BuildLeadingTearStrip(
             RectTransform parent,
-            bool isLeft,
             int variant,
-            float anchorMinX,
-            float anchorMaxX,
             Vector2 fullSize,
+            Vector2 startCenterPos,
+            float startAngle,
             Color paperTint,
             Color sealColor,
             Color inkColor,
@@ -3072,78 +3363,107 @@ namespace Outstander.UI
             string label,
             out CanvasGroup group)
         {
-            var go = new GameObject(name);
+            var go = new GameObject("LeadingTornStrip");
             go.transform.SetParent(parent, false);
             var rt = go.AddComponent<RectTransform>();
-            rt.pivot = new Vector2(isLeft ? 0.72f : 0.28f, 0.5f);
-            rt.anchorMin = new Vector2(anchorMinX, 0f);
-            rt.anchorMax = new Vector2(anchorMaxX, 1f);
-            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = startCenterPos;
+            rt.sizeDelta = fullSize;
+            rt.localEulerAngles = new Vector3(0f, 0f, startAngle);
 
             group = go.AddComponent<CanvasGroup>();
             group.alpha = 1f;
+            group.blocksRaycasts = false;
 
-            // Shadow behind torn half
-            var shadow = CJKFontProvider.CreateShape("HalfShadow", rt, CJKFontProvider.GetTornPaperHalfSprite(variant, isLeft), SoftShadowUmber);
+            var shadow = CJKFontProvider.CreateShape("LeadShadow", rt, CJKFontProvider.GetTornPaperFullSprite(variant), SoftShadowDeep);
             shadow.rectTransform.anchorMin = Vector2.zero;
             shadow.rectTransform.anchorMax = Vector2.one;
-            shadow.rectTransform.offsetMin = new Vector2(5f, -7f);
-            shadow.rectTransform.offsetMax = new Vector2(5f, -7f);
+            shadow.rectTransform.offsetMin = new Vector2(8f, -10f);
+            shadow.rectTransform.offsetMax = new Vector2(8f, -10f);
 
-            // Jagged cotton half sprite
-            var halfBg = CJKFontProvider.CreateShape("HalfPaper", rt, CJKFontProvider.GetTornPaperHalfSprite(variant, isLeft), paperTint);
-            StretchFull(halfBg.rectTransform);
+            var bg = CJKFontProvider.CreateShape("LeadPaper", rt, CJKFontProvider.GetTornPaperFullSprite(variant), paperTint);
+            StretchFull(bg.rectTransform);
 
-            // Clipped interior container using RectMask2D so the ink text literally rips across the center seam!
-            var maskGo = new GameObject("TextSplitMask");
-            maskGo.transform.SetParent(rt, false);
-            var maskRt = maskGo.AddComponent<RectTransform>();
-            float splitFracInHalf = isLeft
-                ? (0.5f / (anchorMaxX - anchorMinX))
-                : ((0.5f - anchorMinX) / (anchorMaxX - anchorMinX));
-            maskRt.anchorMin = new Vector2(isLeft ? 0f : splitFracInHalf, 0f);
-            maskRt.anchorMax = new Vector2(isLeft ? splitFracInHalf : 1f, 1f);
-            maskRt.offsetMin = maskRt.offsetMax = Vector2.zero;
-            maskGo.AddComponent<RectMask2D>();
+            var waxSeal = CJKFontProvider.CreateShape("LeadWaxSeal", rt, CJKFontProvider.GetWaxSealSprite(), sealColor);
+            waxSeal.rectTransform.anchorMin = waxSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            waxSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            waxSeal.rectTransform.anchoredPosition = new Vector2(52f, 0f);
+            waxSeal.rectTransform.sizeDelta = new Vector2(36f, 36f);
 
-            // Reconstruct the full strip's content frame aligned identically to the original full strip!
-            var contentGo = new GameObject("FullContentMirror");
-            contentGo.transform.SetParent(maskRt, false);
-            var contentRt = contentGo.AddComponent<RectTransform>();
-            contentRt.anchorMin = contentRt.anchorMax = new Vector2(isLeft ? 0f : 1f, 0.5f);
-            contentRt.pivot = new Vector2(isLeft ? 0f : 1f, 0.5f);
-            contentRt.anchoredPosition = Vector2.zero;
-            contentRt.sizeDelta = fullSize;
+            var romanTxt = CJKFontProvider.CreateText("LeadRoman", waxSeal.transform, RomanNumerals[Mathf.Clamp(romanIndex, 0, 3)], 16f, PaperIvory, TextAlignmentOptions.Center);
+            romanTxt.fontStyle = FontStyles.Bold;
+            StretchFull(romanTxt.rectTransform);
 
-            if (isLeft)
-            {
-                var waxSeal = CJKFontProvider.CreateShape("RomanWaxSeal", contentRt, CJKFontProvider.GetWaxSealSprite(), sealColor);
-                waxSeal.rectTransform.anchorMin = waxSeal.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-                waxSeal.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                waxSeal.rectTransform.anchoredPosition = new Vector2(52f, 0f);
-                waxSeal.rectTransform.sizeDelta = new Vector2(36f, 36f);
-
-                var romanTxt = CJKFontProvider.CreateText("RomanNum", waxSeal.transform, RomanNumerals[Mathf.Clamp(romanIndex, 0, 3)], 16f, PaperIvory, TextAlignmentOptions.Center);
-                romanTxt.fontStyle = FontStyles.Bold;
-                StretchFull(romanTxt.rectTransform);
-
-                var vRule = CJKFontProvider.CreatePanel("TagRule", contentRt, IndigoHairline);
-                vRule.raycastTarget = false;
-                vRule.rectTransform.anchorMin = new Vector2(0f, 0.22f);
-                vRule.rectTransform.anchorMax = new Vector2(0f, 0.78f);
-                vRule.rectTransform.anchoredPosition = new Vector2(82f, 0f);
-                vRule.rectTransform.sizeDelta = new Vector2(1f, 0f);
-            }
-
-            var txt = CJKFontProvider.CreateText("SplitChoiceLabel", contentRt, label, 20.5f, inkColor, TextAlignmentOptions.MidlineLeft);
+            var txt = CJKFontProvider.CreateText("LeadLabel", rt, label, 20.5f, inkColor, TextAlignmentOptions.MidlineLeft);
             txt.lineSpacing = 4f;
             txt.characterSpacing = 0.6f;
             txt.rectTransform.anchorMin = Vector2.zero;
             txt.rectTransform.anchorMax = Vector2.one;
             txt.rectTransform.offsetMin = new Vector2(96f, 10f);
-            txt.rectTransform.offsetMax = new Vector2(-34f, -10f);
+            txt.rectTransform.offsetMax = new Vector2(-42f, -10f);
 
             return rt;
+        }
+
+        private void SpawnTrapezoidEmberAshParticles()
+        {
+            if (_canvasTearOverlayObj == null) return;
+            var overlayRt = _canvasTearOverlayObj.GetComponent<RectTransform>();
+            if (overlayRt == null) return;
+
+            float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
+            float canvasH = _canvasRect != null && _canvasRect.rect.height > 1f ? _canvasRect.rect.height : 1080f;
+            var rng = new System.Random(4242 + Mathf.RoundToInt(_tearSeed * 100f));
+
+            const int ashCount = 28;
+            for (int i = 0; i < ashCount; i++)
+            {
+                bool upperEdge = (i % 2 == 0);
+                bool isGlowingSpark = (i % 3 == 0);
+                float u = Mathf.Lerp(0.05f, 0.96f, (float)rng.NextDouble());
+                float distFromRight = 1f - u;
+                float flare = Mathf.Pow(Mathf.Clamp01((distFromRight - 0.12f) / 0.88f), 1.28f);
+
+                float edgeUvY = upperEdge
+                    ? Mathf.Clamp01(_tearStripCenterY + _tearStripHalfH + 0.34f * flare)
+                    : Mathf.Clamp01(_tearStripCenterY - _tearStripHalfH - 0.34f * flare);
+
+                Color col = isGlowingSpark
+                    ? Color.Lerp(new Color(1f, 0.48f, 0.10f, 0.95f), new Color(1f, 0.85f, 0.38f, 0.95f), (float)rng.NextDouble())
+                    : new Color(0.11f, 0.09f, 0.09f, Mathf.Lerp(0.62f, 0.88f, (float)rng.NextDouble()));
+
+                var img = CJKFontProvider.CreateShape($"EmberAsh_{i}", overlayRt, CJKFontProvider.GetEmberAshSprite(i % 3), col);
+                var rt = img.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+
+                float sz = isGlowingSpark
+                    ? Mathf.Lerp(4.5f, 9f, (float)rng.NextDouble())
+                    : Mathf.Lerp(6f, 15f, (float)rng.NextDouble());
+                rt.sizeDelta = new Vector2(sz, sz * Mathf.Lerp(0.65f, 1.35f, (float)rng.NextDouble()));
+
+                Vector2 startPos = new Vector2((u - 0.5f) * canvasW, (edgeUvY - 0.5f) * canvasH);
+                rt.anchoredPosition = startPos;
+
+                // Ash & embers drift softly upward and outward with light thermal convection
+                float vx = Mathf.Lerp(-85f, 45f, (float)rng.NextDouble());
+                float vy = (upperEdge ? Mathf.Lerp(65f, 195f, (float)rng.NextDouble()) : Mathf.Lerp(-90f, 110f, (float)rng.NextDouble()));
+
+                _ripShreds.Add(new PaperShredState
+                {
+                    rt = rt,
+                    img = img,
+                    pos = startPos,
+                    vel = new Vector2(vx, vy),
+                    rot = (float)rng.NextDouble() * 360f,
+                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(90f, 340f, (float)rng.NextDouble()),
+                    flutterPhase = (float)rng.NextDouble() * 6.28f,
+                    flutterAmp = Mathf.Lerp(18f, 52f, (float)rng.NextDouble()),
+                    life = 0f,
+                    maxLife = Mathf.Lerp(0.32f, 0.50f, (float)rng.NextDouble())
+                });
+            }
         }
 
         // =====================================================================
@@ -3684,10 +4004,10 @@ namespace Outstander.UI
 
             (string label, int value, int maxRef, Color col)[] metrics =
             {
-                ("清醒度 (Lucidity)", engine.Lucidity, 8, MediterraneanCobalt),
-                ("他者羁绊 (Tether)", engine.Tether, 8, Palette.Hex("#2C7A7B")),
-                ("世俗假面 (Mask)", engine.Mask, 6, CrimsonSeal),
-                ("逃避惯性 (Avoidance)", engine.RoutineAvoidance, 6, Palette.ActorCoolSlate)
+                ("清醒度 (Lucidity)", engine.Lucidity, 16, MediterraneanCobalt),
+                ("他者羁绊 (Tether)", engine.Tether, 14, Palette.Hex("#2C7A7B")),
+                ("世俗假面 (Mask)", engine.Mask, 10, CrimsonSeal),
+                ("逃避惯性 (Avoidance)", engine.RoutineAvoidance, 10, Palette.ActorCoolSlate)
             };
 
             for (int i = 0; i < metrics.Length; i++)
@@ -3753,8 +4073,9 @@ namespace Outstander.UI
             {
                 var right = new StringBuilder();
                 right.AppendLine("<b><color=#1E4E8C>【静默身体与凝视观测】</color></b>");
-                right.AppendLine($"• 正红绷带护士凝视：{engine.GetGazeTime("NurseRedBandage"):F1}s  |  棺木螺丝：{engine.GetGazeTime("CoffinScrews"):F1}s  |  黄色咖啡杯：{engine.GetGazeTime("YellowCoffeeCup"):F1}s");
-                right.AppendLine($"• 保持沉默：{engine.SilenceCount} 次  |  对话移开视线：{engine.LookAwayCount} 次");
+                right.AppendLine($"• 正红绷带护士凝视：{engine.GetGazeTime("NurseRedBandage"):F1}s  |  棺木螺丝：{engine.GetGazeTime("CoffinScrews"):F1}s  |  咖啡杯：{engine.GetGazeTime("YellowCoffeeCup"):F1}s");
+                right.AppendLine($"• 街区与高潮凝视：玛丽 {engine.GetGazeTime("MarieStreet"):F1}s  |  人偶礼帽 {engine.GetGazeTime("RobotWomanHat"):F1}s  |  刀锋反光 {engine.GetGazeTime("MusaBladeGlint"):F1}s  |  检察官绶带 {engine.GetGazeTime("ProsecutorScarletSash"):F1}s");
+                right.AppendLine($"• 保持沉默：{engine.SilenceCount} 次  |  对话移开视线：{engine.LookAwayCount} 次  |  真实羁绊证人：{engine.CountAuthenticWitnesses()}/3");
                 right.AppendLine($"• 关键事实：{(engine.RefusedCoffinView ? "拒绝开棺" : "曾看棺木")} · {(engine.DrankCoffeeAtVigil ? "灵前喝过咖啡" : "未喝咖啡")} · {(engine.MetMusaInOldTown ? "老城见过穆萨" : "未识穆萨")} · {(engine.BurstAtChaplain ? "向神父爆发清醒" : "未向神父爆发")}");
                 right.AppendLine();
                 right.AppendLine("<b><color=#A81B22>【庭审对照：你的真实行为 → 社会的荒诞定性】</color></b>");
@@ -3782,6 +4103,7 @@ namespace Outstander.UI
             {
                 case RelationshipPhase.Initial: return "擦肩初识";
                 case RelationshipPhase.Familiar: return "日常熟稔";
+                case RelationshipPhase.IntimateFriction: return "暗流渐起";
                 case RelationshipPhase.MilestoneUnlocked: return "临近转折";
                 case RelationshipPhase.AuthenticBond: return "真实羁绊";
                 case RelationshipPhase.FalseEngagement: return "虚假婚约";
@@ -3791,6 +4113,7 @@ namespace Outstander.UI
                 case RelationshipPhase.NumbBystander: return "麻木旁观";
                 case RelationshipPhase.ClockworkAssimilation: return "发条同化";
                 case RelationshipPhase.RegimeConformity: return "体制驯化";
+                case RelationshipPhase.PoliteDistance: return "礼貌疏离";
                 default: return phase.ToString();
             }
         }
@@ -3900,23 +4223,35 @@ namespace Outstander.UI
 
                     if (vis.mode == ChoicePresentation.TornPaper)
                     {
-                        float swayY = Mathf.Sin(t * 1.85f + vis.phase) * 2.4f;
-                        float swayAng = Mathf.Cos(t * 1.45f + vis.phase) * 0.42f;
-                        vis.rt.anchoredPosition = vis.basePos + new Vector2(-14f * h, swayY + 4f * h);
-                        vis.rt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(vis.baseAngle + swayAng, vis.baseAngle * 0.35f, h));
-                        float sc = 1f + 0.032f * h;
+                        float swayY = Mathf.Sin(t * 1.85f + vis.phase) * 2.2f;
+                        float swayAng = Mathf.Cos(t * 1.45f + vis.phase) * 0.36f;
+                        // Pulls slightly inward on hover to anticipate the right-to-left rip
+                        vis.rt.anchoredPosition = vis.basePos + new Vector2(-18f * h, swayY + 3f * h);
+                        vis.rt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(vis.baseAngle + swayAng, vis.baseAngle * 0.25f, h));
+                        float sc = 1f + 0.028f * h;
                         vis.rt.localScale = new Vector3(sc, sc, 1f);
 
+                        if (vis.haloImg != null)
+                        {
+                            float breath = 0.5f + 0.5f * Mathf.Sin(t * 2.4f + vis.phase);
+                            float restAlpha = Mathf.Lerp(0.56f, 0.78f, breath);
+                            float alpha = Mathf.Lerp(restAlpha, 0.96f, h);
+                            vis.haloImg.color = new Color(vis.haloColor.r, vis.haloColor.g, vis.haloColor.b, alpha);
+                            float haloSc = Mathf.Lerp(1.00f + 0.018f * breath, 1.055f, h);
+                            vis.haloImg.rectTransform.localScale = new Vector3(haloSc, haloSc, 1f);
+                        }
+                        if (vis.liftedCornerRt != null)
+                        {
+                            float curlSc = Mathf.Lerp(0.92f + 0.06f * Mathf.Sin(t * 2.1f + vis.phase), 1.24f, h);
+                            vis.liftedCornerRt.localScale = new Vector3(curlSc, curlSc, 1f);
+                            vis.liftedCornerRt.anchoredPosition = new Vector2(Mathf.Lerp(-10f, -14f, h), -3f);
+                        }
                         if (vis.shadowImg != null)
                         {
                             float ox = Mathf.Lerp(5f, 10f, h);
                             float oy = Mathf.Lerp(-7f, -13f, h);
                             vis.shadowImg.rectTransform.offsetMin = new Vector2(ox, oy);
                             vis.shadowImg.rectTransform.offsetMax = new Vector2(ox, oy);
-                        }
-                        if (vis.highlightRule != null)
-                        {
-                            vis.highlightRule.color = new Color(vis.accentColor.r, vis.accentColor.g, vis.accentColor.b, Mathf.Lerp(0.18f, 0.72f, h));
                         }
                     }
                     else
@@ -4056,30 +4391,45 @@ namespace Outstander.UI
 
             if (_transitionMode == ChoiceTransitionMode.TornPaperRip)
             {
-                float u = Mathf.Clamp01(_transitionTimer / TornRipDuration);
+                // Phase 1 (0.00s - 0.24s): Snappy right-to-left rip along strip flaring into irregular trapezoid!
+                float tearRaw = Mathf.Clamp01(_transitionTimer / TearPhaseDuration);
+                float tearU = 1f - (1f - tearRaw) * (1f - tearRaw); // Snappy EaseOutQuad
 
-                // Phase 1 (0.00 - 0.14): taut cotton tension tremble + initial separation
-                // Phase 2 (0.14 - 1.00): forceful tear apart, opposite rotation, graceful downward drift & fade
-                float pullU = u < 0.14f
-                    ? (u / 0.14f) * 0.12f
-                    : 0.12f + 0.88f * EaseOutCubic((u - 0.14f) / 0.86f);
-                float tremble = u < 0.16f ? Mathf.Sin(_transitionTimer * 120f) * 2.6f * (1f - u / 0.16f) : 0f;
-                float fadeOut = u > 0.52f ? 1f - Mathf.SmoothStep(0f, 1f, (u - 0.52f) / 0.48f) : 1f;
+                // Phase 2 (0.20s - 0.68s): Rapid smoldering ember ignition burning remaining old canvas to ash!
+                float burnRaw = Mathf.Clamp01((_transitionTimer - BurnStartTime) / Mathf.Max(0.05f, TornRipDuration - BurnStartTime));
+                float burnU = burnRaw * burnRaw * (3f - 2f * burnRaw);
 
-                if (_ripLeftRt != null)
+                if (_canvasTearMat != null)
                 {
-                    _ripLeftRt.anchoredPosition = _ripLeftStartPos + new Vector2(-128f * pullU + tremble, -44f * pullU * pullU);
-                    _ripLeftRt.localEulerAngles = new Vector3(0f, 0f, 14.5f * pullU);
-                    if (_ripLeftGroup != null) _ripLeftGroup.alpha = fadeOut;
-                }
-                if (_ripRightRt != null)
-                {
-                    _ripRightRt.anchoredPosition = _ripRightStartPos + new Vector2(138f * pullU - tremble, -56f * pullU * pullU);
-                    _ripRightRt.localEulerAngles = new Vector3(0f, 0f, -16.5f * pullU);
-                    if (_ripRightGroup != null) _ripRightGroup.alpha = fadeOut;
+                    _canvasTearMat.SetFloat(ShaderPropTearProgress, tearU);
+                    _canvasTearMat.SetFloat(ShaderPropBurnProgress, burnU);
                 }
 
-                // Animate fluttering jagged paper-fiber shreds along the seam
+                // Whip & curl the leading wax-seal strip leftward right along the advancing tear front
+                if (_leadingStripRt != null)
+                {
+                    float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
+                    float travelX = -(canvasW * 0.92f) * tearU;
+                    float liftY = Mathf.Sin(tearU * Mathf.PI) * 34f;
+                    _leadingStripRt.anchoredPosition = _leadingStripStartPos + new Vector2(travelX, liftY);
+                    _leadingStripRt.localEulerAngles = new Vector3(0f, 0f, _leadingStripStartAngle + 14f * tearU);
+                    // Subtle horizontal curl foreshortening as the strip rolls back during the pull
+                    float curlScaleX = Mathf.Lerp(1.0f, 0.64f, tearU);
+                    _leadingStripRt.localScale = new Vector3(curlScaleX, 1.0f + 0.05f * tearU, 1f);
+                    if (_leadingStripGroup != null)
+                    {
+                        _leadingStripGroup.alpha = tearRaw > 0.62f ? 1f - Mathf.SmoothStep(0f, 1f, (tearRaw - 0.62f) / 0.38f) : 1f;
+                    }
+                }
+
+                // Trigger ember & ash drift particles the instant smoldering ignites along the trapezoid edges
+                if (!_emberParticlesSpawned && burnRaw > 0.02f)
+                {
+                    _emberParticlesSpawned = true;
+                    SpawnTrapezoidEmberAshParticles();
+                }
+
+                // Animate fluttering cotton-fiber shreds (Phase 1) & rising ember/ash flecks (Phase 2)
                 for (int i = 0; i < _ripShreds.Count; i++)
                 {
                     var sh = _ripShreds[i];
@@ -4087,10 +4437,9 @@ namespace Outstander.UI
                     sh.life += udt;
                     float su = Mathf.Clamp01(sh.life / sh.maxLife);
 
-                    // Air drag + gentle gravity + paper flutter oscillation
-                    sh.vel.x *= Mathf.Exp(-2.4f * udt);
-                    sh.vel.y -= 390f * udt;
-                    float flutterX = Mathf.Sin(_transitionTimer * 14f + sh.flutterPhase) * sh.flutterAmp * udt;
+                    sh.vel.x *= Mathf.Exp(-2.8f * udt);
+                    sh.vel.y *= Mathf.Exp(-1.2f * udt);
+                    float flutterX = Mathf.Sin(_transitionTimer * 16f + sh.flutterPhase) * sh.flutterAmp * udt;
                     sh.pos += sh.vel * udt + new Vector2(flutterX, 0f);
                     sh.rot += sh.rotSpeed * udt;
 
@@ -4099,7 +4448,7 @@ namespace Outstander.UI
                     if (sh.img != null)
                     {
                         var c = sh.img.color;
-                        c.a = su > 0.45f ? 1f - Mathf.SmoothStep(0f, 1f, (su - 0.45f) / 0.55f) : 1f;
+                        c.a = su > 0.42f ? 1f - Mathf.SmoothStep(0f, 1f, (su - 0.42f) / 0.58f) : 1f;
                         sh.img.color = c;
                     }
                 }

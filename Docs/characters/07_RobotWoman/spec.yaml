@@ -1,0 +1,55 @@
+id: 07_RobotWoman
+name_zh: 餐馆里的小个子女人
+name_fr: La petite femme automate
+role: 塞莱斯特餐馆里的神秘女客（第一部餐馆、第二部法庭旁听）
+art_route: Route A — 野兽派无面石膏剧场 × 8.5-9头身冷峻雕塑
+dimensions:
+  height_m: 1.54
+  seat_height_m: 0.46
+  head_ratio: 8.5 头身娇小挺直（纯人形、零机械件）
+hunyuan3d:
+  model: '3.0'
+  generate_type: Geometry
+  result_format: GLB
+  face_count_raw: 45000
+  views:
+    back: views/back.png
+    front: views/front.png
+    left: views/left.png
+    right: views/right.png
+rigging_and_skinning:
+  rig_type: Humanoid
+  pose: A-Pose (40° arm abduction, empty hands)
+  tencent_auto_rig: true
+  tencent_preset_motion_type: 26
+  unity_animation_type: Human
+  marionette_bones:
+  - Head
+  - LeftUpperArm
+  - RightUpperArm
+  - LeftHand
+  - RightHand
+blender_postprocess:
+  target_tris: 4500
+  flat_shading: true
+  unity_fbx: Assets/_Project/Models/Characters/Char_RobotWoman.fbx
+  base_material_slot: Mat_ActorCoolWhite
+  secondary_material_slots:
+  - Mat_ActorCoolSlate
+  accent_material_slots:
+  - Accent_Canary
+  detached_props:
+  - 07_RadioBooklet
+motions:
+- clip: RobotWoman_Sit_CheckRadio
+  scene: 第一部 · 塞莱斯特餐馆
+  preset_motion_type: null
+  duration_s: 6
+  hy_motion_prompt: 小个子女子笔直端坐，左手稳托小册子，右手持铅笔以精确短促的停顿节奏逐行快速勾选，每下之间明显顿住。
+  unity_notes: 坐面 0.46m；LeftHand 挂节目册、RightHand 挂蓝铅笔；适合 12fps 抽帧强化机械感。
+- clip: RobotWoman_Walk_Precise
+  scene: 第一部 · 离开餐馆
+  preset_motion_type: 23
+  duration_s: 4
+  hy_motion_prompt: 娇小女子脊背极其笔直地快速小步行走，双肘紧贴身侧，转头动作利落而突兀，如精准钟表节奏。
+  unity_notes: Loop；配合 ActorIdleBreathing(mechanical=true)。

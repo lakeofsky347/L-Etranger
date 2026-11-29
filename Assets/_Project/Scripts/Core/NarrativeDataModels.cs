@@ -222,6 +222,78 @@ namespace Outstander.Core
                     };
                     return true;
 
+                case "belcourt_cinema":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = $"【贝尔库尔 · 费尔南德尔滑稽影院 · {tempC}°C】\n装饰艺术风门廊下贴着褪色的滑稽电影海报，售票亭玻璃沾着海盐水雾。黑暗里的笑声与爆米花味离正午的烈日只有一门之隔。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_raft":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【贝尔库尔 · 西港海滨浴场与浮筏】\n木栈桥下的松石绿海水轻轻拍打桩柱，晒得发白的浮木筏在浪里一起一伏。那块晒烫的木板与玛丽湿漉漉的头发一样，沾着干净的盐味。",
+                        tetherDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_newsstand":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【贝尔库尔 · 街角八角报刊亭】\n铁皮亭檐下叠着《阿尔及尔晚报》与电台节目单。墨香混着晒热的纸味，头版仍是无关紧要的航运消息与浴盐广告。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_fountain":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = $"【贝尔库尔 · 街角石砌饮水泉 · {tempC}°C】\n四根黄铜细管淌下清凉的水线，石槽边缘被手掌磨得发亮。你俯身掬了一捧水拍在后颈，暑气短暂退开了两秒。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_grocer":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【贝尔库尔 · 街角杂货铺】\n条纹遮阳篷下码着成箱柑橘、橄榄与粗盐，头顶黄铜天平微微晃动。到了傍晚，老板娘便会哗啦拉下松石绿铁卷帘。",
+                        tetherDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_crane":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【贝尔库尔 · 东港货运吊机码头】\n黑色铸铁桁架吊臂斜指向海面，铁钩悬在木箱与蒸汽轮船之间。每天下午，提单、汗水与港口的煤烟都汇在这片码头上。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_kerosene":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【贝尔库尔 · 老城拱桥与煤油壁灯】\n窄巷上方跨着石拱桥与彩布晾衣绳，右墩铁架上挂着一盏玻璃煤油灯。白昼里它安静无声，入夜后却是老城深处唯一发黄的光点。",
+                        tetherDelta = 1
+                    };
+                    return true;
+
+                case "belcourt_busstop":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【贝尔库尔 · 里昂街电车与海滩巴士站】\n铸铁候车棚里贴着发黄的班次表：红黄电车穿过城南，城郊巴士周日一早直抵马松海滩。马路对面树影深处，总有人靠墙静静抽烟。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
                 case "beach_spring":
                     data = new WorldInspectionData
                     {
@@ -319,6 +391,14 @@ namespace Outstander.Core
                 case "algiers_railing": return "二楼阳台铁艺栏杆";
                 case "algiers_table": return "阳台香烟与旧报";
                 case "algiers_calendar": return "阿尔及尔六月日程图";
+                case "belcourt_cinema": return "费尔南德尔滑稽影院";
+                case "belcourt_raft": return "西港浴场栈桥与浮筏";
+                case "belcourt_newsstand": return "街角八角报刊亭";
+                case "belcourt_fountain": return "街角石砌饮水喷泉";
+                case "belcourt_grocer": return "街角柑橘杂货铺";
+                case "belcourt_crane": return "东港货运吊机码头";
+                case "belcourt_kerosene": return "老城拱桥与煤油壁灯";
+                case "belcourt_busstop": return "里昂街电车与巴士站";
                 case "beach_spring": return "42°C海滩礁石泉眼";
                 case "court_dock": return "红木被告栏";
                 case "prison_window": return "死囚牢房星空铁窗";

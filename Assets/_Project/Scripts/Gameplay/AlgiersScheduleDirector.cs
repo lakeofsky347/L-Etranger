@@ -47,10 +47,24 @@ namespace Outstander.Gameplay
         private readonly List<Light> _streetLampLights = new List<Light>();
         private Light _celesteCafeGlow;
         private Light _salamanoPorchLight;
+        private Light _oldTownKeroseneLight;
         private GameObject _balconyMarker;
         private GameObject _salamanoDog;
         private GameObject _salamanoGriefChair;
+        private GameObject _tramShadowFigures;
         private DynamicLeashRenderer _salamanoLeash;
+
+        // Canonical Belcourt 6-District Dynamic Relocation Anchors
+        private Transform _marieJettyAnchor;
+        private Transform _marieCinemaAnchor;
+        private Transform _raymondBilliardAnchor;
+        private Transform _raymondTramShadowAnchor;
+        private Transform _raymondUpstairsAnchor;
+        private Transform _robotCafeAnchor;
+        private Transform _robotTramAnchor;
+        private Transform _salamanoAlleyAnchor;
+        private Transform _salamanoDoorwayAnchor;
+        private Transform _bossPierAnchor;
         private bool _initialized;
 
         public void Initialize(
@@ -86,6 +100,20 @@ namespace Outstander.Gameplay
             Transform balMarker = FindChildByName(algiersRoot, "P5Marker_event_balcony");
             _balconyMarker = balMarker != null ? balMarker.gameObject : null;
 
+            Transform shadowT = FindChildByName(algiersRoot, "Algiers_TramShadowFigures");
+            _tramShadowFigures = shadowT != null ? shadowT.gameObject : null;
+
+            _marieJettyAnchor        = FindChildByName(algiersRoot, "MarieJettyAnchor");
+            _marieCinemaAnchor       = FindChildByName(algiersRoot, "MarieCinemaAnchor");
+            _raymondBilliardAnchor   = FindChildByName(algiersRoot, "RaymondBilliardAnchor");
+            _raymondTramShadowAnchor = FindChildByName(algiersRoot, "RaymondTramShadowAnchor");
+            _raymondUpstairsAnchor   = FindChildByName(algiersRoot, "RaymondUpstairsAnchor");
+            _robotCafeAnchor         = FindChildByName(algiersRoot, "RobotCafeAnchor");
+            _robotTramAnchor         = FindChildByName(algiersRoot, "RobotTramAnchor");
+            _salamanoAlleyAnchor     = FindChildByName(algiersRoot, "SalamanoAlleyAnchor");
+            _salamanoDoorwayAnchor   = FindChildByName(algiersRoot, "SalamanoDoorwayAnchor");
+            _bossPierAnchor          = FindChildByName(algiersRoot, "BossPierAnchor");
+
             if (_npcs.TryGetValue(NpcId.Salamano, out var sal) && sal.npcObject != null)
             {
                 Transform dogT = FindChildByName(sal.npcObject.transform, "Char_SalamanoDog");
@@ -111,6 +139,10 @@ namespace Outstander.Gameplay
                 else if (string.Equals(l.name, "SalamanoPorchLight", StringComparison.OrdinalIgnoreCase))
                 {
                     _salamanoPorchLight = l;
+                }
+                else if (string.Equals(l.name, "OldTownKeroseneLight", StringComparison.OrdinalIgnoreCase))
+                {
+                    _oldTownKeroseneLight = l;
                 }
             }
         }
@@ -178,24 +210,106 @@ namespace Outstander.Gameplay
             bool isEveningOrNight = CurrentTimeOfDay == AlgiersTimeOfDay.SaturdayDusk || CurrentTimeOfDay == AlgiersTimeOfDay.Day11Night;
             bool dogLost = engine.CurrentDay >= 11 && engine.Day11IncidentResolved;
 
+            // Activate dark-shadow smoking silhouettes opposite Tram/Bus Stop on Raymond Beat 2 or Days 11-17
+            bool showTramShadows = engine.Bonds[NpcId.Raymond].casualHangouts == 1
+                || (engine.CurrentDay >= 11 && engine.CurrentDay <= 17);
+            if (_tramShadowFigures != null)
+            {
+                _tramShadowFigures.SetActive(showTramShadows);
+            }
+
             foreach (var kv in _npcs)
             {
                 NpcId npc = kv.Key;
                 NpcBinding b = kv.Value;
                 if (b.npcObject == null) continue;
 
-                // Restore baseline placement before time-of-day shifts
+                var bond = engine.Bonds[npc];
+                // Restore baseline placement before canonical story-beat relocation
                 b.npcObject.transform.localPosition = b.defaultLocalPos;
                 b.npcObject.transform.localRotation = b.defaultLocalRot;
 
-                // Time-of-day placement shift: Raymond moves near the warm east billiard bar at Saturday dusk
-                if (npc == NpcId.Raymond && CurrentTimeOfDay == AlgiersTimeOfDay.SaturdayDusk)
+                var interactable = b.npcObject.GetComponent<WorldInteractable>();
+                var pose = b.npcObject.GetComponentInChildren<ActorPoseInitializer>(true);
+
+                // 1:1 Canonical Belcourt District Dynamic Relocation
+                if (npc == NpcId.Raymond)
                 {
-                    b.npcObject.transform.localPosition = b.defaultLocalPos + new Vector3(1.6f, 0f, -1.2f);
-                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, -75f, 0f);
+                    if (bond.CanTriggerMilestone && _raymondUpstairsAnchor != null)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _raymondUpstairsAnchor);
+                        interactable?.Configure("event_raymond", "雷蒙 · 公寓二楼走廊（血肠与红酒）");
+                    }
+                    else if (bond.casualHangouts == 1 && _raymondTramShadowAnchor != null)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _raymondTramShadowAnchor);
+                        interactable?.Configure("event_raymond", "雷蒙 · 电车站阴影");
+                    }
+                    else if (_raymondBilliardAnchor != null)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _raymondBilliardAnchor);
+                        interactable?.Configure("event_raymond", "雷蒙 · 街角台球吧");
+                    }
+                }
+                else if (npc == NpcId.RobotWoman)
+                {
+                    bool atTramStop = bond.casualHangouts == 1 && !bond.IsFinalized && _robotTramAnchor != null;
+                    if (atTramStop)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _robotTramAnchor);
+                        interactable?.Configure("event_robot", "自动人偶女人 · 里昂街电车站");
+                        if (pose != null)
+                        {
+                            pose.SetDefaultState("Idle_Stand");
+                            pose.SetSeatedMode(false, Vector3.zero);
+                            if (Application.isPlaying && b.npcObject.activeInHierarchy) pose.PlayState("Idle_Stand", 0.2f);
+                        }
+                    }
+                    else
+                    {
+                        if (_robotCafeAnchor != null) ApplyAnchor(b.npcObject.transform, _robotCafeAnchor);
+                        interactable?.Configure("event_robot", "自动人偶女人 · 塞莱斯特餐馆临窗");
+                        if (pose != null)
+                        {
+                            pose.SetDefaultState("Idle_Sit");
+                            pose.SetSeatedMode(true, new Vector3(0f, -0.015f, 0.06f));
+                            if (Application.isPlaying && b.npcObject.activeInHierarchy) pose.PlayState("Idle_Sit", 0.2f);
+                        }
+                    }
+                }
+                else if (npc == NpcId.Marie)
+                {
+                    bool atCinema = (bond.casualHangouts == 1 || bond.casualHangouts == 2) && !bond.CanTriggerMilestone && !bond.IsFinalized && _marieCinemaAnchor != null;
+                    if (atCinema)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _marieCinemaAnchor);
+                        interactable?.Configure("event_marie", "玛丽 · 费尔南德尔滑稽影院街角");
+                    }
+                    else if (_marieJettyAnchor != null)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _marieJettyAnchor);
+                        interactable?.Configure("event_marie", "玛丽 · 西港浴场栈桥与浮筏");
+                    }
+                }
+                else if (npc == NpcId.Salamano)
+                {
+                    if (dogLost && _salamanoDoorwayAnchor != null)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _salamanoDoorwayAnchor);
+                        interactable?.Configure("event_salamano", "老萨拉马诺 · 老城煤油灯巷口（失狗之夜）");
+                    }
+                    else if (_salamanoAlleyAnchor != null)
+                    {
+                        ApplyAnchor(b.npcObject.transform, _salamanoAlleyAnchor);
+                        interactable?.Configure("event_salamano", "老萨拉马诺与狗 · 老城拱巷");
+                    }
+                }
+                else if (npc == NpcId.Boss && _bossPierAnchor != null)
+                {
+                    ApplyAnchor(b.npcObject.transform, _bossPierAnchor);
+                    interactable?.Configure("event_boss", "货运行老板 · 东港吊机码头");
                 }
 
-                var bond = engine.Bonds[npc];
                 bool completedNow = completedToday != null && completedToday.Contains(b.eventKey);
                 bool available =
                     !bond.IsFinalized &&
@@ -226,7 +340,7 @@ namespace Outstander.Gameplay
                 _balconyMarker.SetActive(true);
             }
 
-            // Day 11+ Lost Dog: hide Char_SalamanoDog & leash, switch Salamano to stooped grief posture (Walk_Stooped) grounded cleanly on sidewalk y=0.03!
+            // Day 11+ Lost Dog: hide Char_SalamanoDog & leash, switch Salamano to stooped grief posture (Walk_Stooped) grounded cleanly on paving y=0.03!
             if (_salamanoDog != null)
             {
                 _salamanoDog.SetActive(!dogLost);
@@ -242,7 +356,6 @@ namespace Outstander.Gameplay
 
             if (_npcs.TryGetValue(NpcId.Salamano, out var salBinding) && salBinding.npcObject != null)
             {
-                // Ground Salamano cleanly on top of SidewalkLeft (y=0.03)
                 Vector3 salPos = salBinding.npcObject.transform.localPosition;
                 salPos.y = 0.03f;
                 salBinding.npcObject.transform.localPosition = salPos;
@@ -261,8 +374,17 @@ namespace Outstander.Gameplay
             }
         }
 
+        private static void ApplyAnchor(Transform target, Transform anchor)
+        {
+            if (target == null || anchor == null) return;
+            target.localPosition = anchor.localPosition;
+            target.localRotation = anchor.localRotation;
+        }
+
         private void ApplyEnding3DReunionLayout()
         {
+            if (_tramShadowFigures != null) _tramShadowFigures.SetActive(false);
+
             foreach (var kv in _npcs)
             {
                 var b = kv.Value;
@@ -273,28 +395,29 @@ namespace Outstander.Gameplay
                 b.npcObject.SetActive(keep);
                 if (!keep) continue;
 
-                // Position Marie, Celeste, and Salamano (+ newly adopted dog) waiting at the sunlit steps ahead of BalconySpawn (0, 0, -4.5)
+                // Position Marie, Celeste, and Salamano (+ newly adopted dog) waving warmly in golden morning sun ahead of the white apartment steps!
                 if (kv.Key == NpcId.Marie)
                 {
-                    b.npcObject.transform.localPosition = new Vector3(-1.15f, 0f, -1.10f);
-                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, 162f, 0f);
+                    b.npcObject.transform.localPosition = new Vector3(-1.35f, 0.03f, -15.85f);
+                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, 16f, 0f);
                 }
                 else if (kv.Key == NpcId.Celeste)
                 {
-                    b.npcObject.transform.localPosition = new Vector3(0.15f, 0f, -0.75f);
-                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, 182f, 0f);
+                    b.npcObject.transform.localPosition = new Vector3(0.05f, 0.03f, -16.25f);
+                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
                 }
                 else if (kv.Key == NpcId.Salamano)
                 {
-                    b.npcObject.transform.localPosition = new Vector3(1.40f, 0f, -1.25f);
-                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, 202f, 0f);
-                    var pose = b.npcObject.GetComponentInChildren<ActorPoseInitializer>(true);
-                    if (pose != null)
-                    {
-                        pose.SetDefaultState("Idle_Stand");
-                        pose.SetSeatedMode(false, Vector3.zero);
-                        if (Application.isPlaying) pose.PlayState("Idle_Stand", 0.2f);
-                    }
+                    b.npcObject.transform.localPosition = new Vector3(1.50f, 0.03f, -15.75f);
+                    b.npcObject.transform.localRotation = Quaternion.Euler(0f, -18f, 0f);
+                }
+
+                var pose = b.npcObject.GetComponentInChildren<ActorPoseInitializer>(true);
+                if (pose != null)
+                {
+                    pose.SetDefaultState("NPC_Wave_Greet");
+                    pose.SetSeatedMode(false, Vector3.zero);
+                    if (Application.isPlaying) pose.PlayState("NPC_Wave_Greet", 0.2f);
                 }
             }
 
@@ -325,7 +448,12 @@ namespace Outstander.Gameplay
             if (_salamanoPorchLight != null)
             {
                 _salamanoPorchLight.enabled = porchGlowOn;
-                _salamanoPorchLight.intensity = 6.0f;
+                _salamanoPorchLight.intensity = 6.2f;
+            }
+            if (_oldTownKeroseneLight != null)
+            {
+                _oldTownKeroseneLight.enabled = lampsOn;
+                _oldTownKeroseneLight.intensity = tod == AlgiersTimeOfDay.Day11Night ? 8.2f : 5.4f;
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -343,9 +471,9 @@ namespace Outstander.Gameplay
                     RenderSettings.fogDensity = 0.0042f;
                     if (mainDirectionalLight != null)
                     {
-                        mainDirectionalLight.color = new Color(1.0f, 0.96f, 0.86f);
-                        mainDirectionalLight.intensity = 1.48f;
-                        mainDirectionalLight.transform.rotation = Quaternion.Euler(36f, -38f, 0f);
+                        mainDirectionalLight.color = new Color(1.0f, 0.96f, 0.84f);
+                        mainDirectionalLight.intensity = 1.62f;
+                        mainDirectionalLight.transform.rotation = Quaternion.Euler(34f, 152f, 0f);
                     }
                     break;
 
@@ -516,6 +644,38 @@ namespace Outstander.Gameplay
         {
             EnsureDiscovered();
             return _salamanoDog != null && _salamanoDog.activeSelf;
+        }
+
+        public Vector3 GetNpcLocalPosition(NpcId npc)
+        {
+            EnsureDiscovered();
+            return _npcs.TryGetValue(npc, out var b) && b.npcObject != null
+                ? b.npcObject.transform.localPosition
+                : Vector3.zero;
+        }
+
+        public bool IsTramShadowFiguresVisible()
+        {
+            EnsureDiscovered();
+            return _tramShadowFigures != null && _tramShadowFigures.activeSelf;
+        }
+
+        public bool IsOldTownKeroseneLightLit()
+        {
+            EnsureDiscovered();
+            return _oldTownKeroseneLight != null && _oldTownKeroseneLight.enabled;
+        }
+
+        public void SetAllStreetLampsEnabled(bool enabled)
+        {
+            EnsureDiscovered();
+            for (int i = 0; i < _streetLampLights.Count; i++)
+            {
+                if (_streetLampLights[i] != null) _streetLampLights[i].enabled = enabled;
+            }
+            if (_celesteCafeGlow != null) _celesteCafeGlow.enabled = enabled;
+            if (_salamanoPorchLight != null) _salamanoPorchLight.enabled = enabled;
+            if (_oldTownKeroseneLight != null) _oldTownKeroseneLight.enabled = enabled;
         }
 
         private static Transform FindChildByName(Transform parent, string name)

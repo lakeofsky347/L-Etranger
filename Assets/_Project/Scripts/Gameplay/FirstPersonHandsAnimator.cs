@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Outstander.Visuals;
 
 namespace Outstander.Gameplay
 {
@@ -18,7 +20,8 @@ namespace Outstander.Gameplay
     /// - Drives Generic bones (Forearm -> Hand -> Thumb/Index/Middle/Ring/Pinky _01/_02)
     ///   using verified NEGATIVE local X rotation to curl fingers downward toward the palm.
     /// - Supports 6 distinct narrative stances (None, Cigarette, CoffeeMug, Revolver, ShieldSun, GripDock),
-    ///   smooth walk-cycle bob, camera-turn sway lag, heat/vertigo tremor, and revolver trigger pull + recoil.
+    ///   smooth walk-cycle bob, camera-turn sway lag, heat/vertigo tremor, 2nd-order underdamped revolver recoil
+    ///   with warm HDR muzzle flash, two-hand collar-grab surge, and Ending 3C forced marionette suspension.
     /// </summary>
     public class FirstPersonHandsAnimator : MonoBehaviour
     {
@@ -72,8 +75,30 @@ namespace Outstander.Gameplay
 
         private HeldItemMode _currentMode = HeldItemMode.None;
         private float _tremorIntensity;
-        private float _recoilAmount;
-        private float _recoilVelocity;
+
+        // 2nd-order underdamped wrist-kick recoil spring + sharp trigger-finger squeeze snap
+        private float _recoilSpringPos;
+        private float _recoilSpringVel;
+        private float _triggerSnap;
+
+        // Reusable warm HDR revolver muzzle flash (PointLight + faceted starburst quad)
+        private GameObject _muzzleFlashRoot;
+        private Transform _muzzleStarburstTf;
+        private Light _muzzleFlashLight;
+        private float _muzzleFlashDuration = 0.075f;
+        private float _muzzleFlashRemaining;
+        private static Mesh _cachedStarburstMesh;
+
+        // Prison Chaplain collar-grab two-hand surge
+        private bool _twoHandSurgeActive;
+        private float _twoHandSurgeElapsed;
+        private float _twoHandSurgeDuration = 0.55f;
+
+        // Ending 3C forced marionette string seizure pose + mechanical yank spring
+        private bool _forcedMarionettePose;
+        private float _marionetteBlend;
+        private float _marionetteYankPos;
+        private float _marionetteYankVel;
 
         // Walk bob & camera-turn sway lag
         private float _walkSpeed01;
@@ -131,10 +156,64 @@ namespace Outstander.Gameplay
             _tremorIntensity = Mathf.Clamp01(intensity01);
         }
 
-        public void TriggerRecoil()
+        /// <summary>
+        /// Fires a crisp 2nd-order underdamped wrist-kick recoil spring with upward barrel flip,
+        /// backward kick, and sharp trigger-finger squeeze snap. Default strength=1.0f preserves full backward compatibility.
+        /// </summary>
+        public void TriggerRecoil(float strength = 1.0f)
         {
-            _recoilAmount = 1.0f;
-            _recoilVelocity = 0f;
+            float s = Mathf.Clamp(strength, 0.2f, 2.5f);
+            _recoilSpringPos = Mathf.Clamp(_recoilSpringPos + 0.34f * s, 0f, 1.85f);
+            _recoilSpringVel += 19.0f * s;
+            _triggerSnap = Mathf.Clamp01(_triggerSnap + 1.0f * s);
+        }
+
+        /// <summary>
+        /// Flashes a reusable warm HDR PointLight + tiny faceted emissive starburst quad at the tip of revolverObj
+        /// for ~75ms on each beach gunshot.
+        /// </summary>
+        public void TriggerMuzzleFlash(float duration = 0.075f)
+        {
+            EnsureMuzzleFlashRig();
+            if (_muzzleFlashRoot == null) return;
+
+            _muzzleFlashDuration = Mathf.Max(0.02f, duration);
+            _muzzleFlashRemaining = _muzzleFlashDuration;
+            _muzzleFlashRoot.SetActive(true);
+
+            if (_muzzleStarburstTf != null)
+            {
+                _muzzleStarburstTf.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+                _muzzleStarburstTf.localScale = Vector3.one * 1.15f;
+            }
+            if (_muzzleFlashLight != null)
+            {
+                _muzzleFlashLight.intensity = 9.5f;
+            }
+        }
+
+        /// <summary>
+        /// Prison Chaplain collar-grab outburst: both hands surge decisively forward with clenched fists
+        /// and damped physical rebound.
+        /// </summary>
+        public void TriggerTwoHandSurge(float duration = 0.55f)
+        {
+            _twoHandSurgeDuration = Mathf.Max(0.20f, duration);
+            _twoHandSurgeElapsed = 0f;
+            _twoHandSurgeActive = true;
+        }
+
+        /// <summary>
+        /// Ending 3C marionette seizure: mechanically yanks both wrists upward and suspends them stiffly
+        /// in quantized puppet-string cadence as silver strings attach to Meursault's hands.
+        /// </summary>
+        public void SetForcedMarionettePose(bool active)
+        {
+            if (active && !_forcedMarionettePose)
+            {
+                _marionetteYankVel = 15.0f;
+            }
+            _forcedMarionettePose = active;
         }
 
         public void SetMovementMotion(float walkSpeed01, float stepPhase)
@@ -260,44 +339,268 @@ namespace Outstander.Gameplay
             }
         }
 
+        private void EnsureMuzzleFlashRig()
+        {
+            if (_muzzleFlashRoot != null) return;
+            Transform parentTf = revolverObj != null ? revolverObj.transform : rightHandRoot;
+            if (parentTf == null) return;
+
+            // Compute revolver barrel tip cleanly in revolverObj local space (handles FBX child rotations)
+            Vector3 muzzleLocalPos = new Vector3(0f, 0.042f, 0.215f);
+            if (revolverObj != null)
+            {
+                var filters = revolverObj.GetComponentsInChildren<MeshFilter>(true);
+                bool hasLocalBounds = false;
+                Bounds localBounds = default;
+                for (int i = 0; i < filters.Length; i++)
+                {
+                    var mf = filters[i];
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    Bounds mb = mf.sharedMesh.bounds;
+                    Vector3 ext = mb.extents;
+                    Vector3 ctr = mb.center;
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    {
+                        for (int sy = -1; sy <= 1; sy += 2)
+                        {
+                            for (int sz = -1; sz <= 1; sz += 2)
+                            {
+                                Vector3 cornerMesh = ctr + new Vector3(ext.x * sx, ext.y * sy, ext.z * sz);
+                                Vector3 cornerWorld = mf.transform.TransformPoint(cornerMesh);
+                                Vector3 cornerLocal = revolverObj.transform.InverseTransformPoint(cornerWorld);
+                                if (!hasLocalBounds)
+                                {
+                                    localBounds = new Bounds(cornerLocal, Vector3.zero);
+                                    hasLocalBounds = true;
+                                }
+                                else
+                                {
+                                    localBounds.Encapsulate(cornerLocal);
+                                }
+                            }
+                        }
+                    }
+                }
+                if (hasLocalBounds && localBounds.max.z > 0.08f && localBounds.max.z < 0.65f)
+                {
+                    float tipY = Mathf.Clamp(Mathf.Lerp(localBounds.center.y, localBounds.max.y, 0.45f), 0.01f, 0.09f);
+                    muzzleLocalPos = new Vector3(localBounds.center.x, tipY, localBounds.max.z + 0.016f);
+                }
+            }
+
+            _muzzleFlashRoot = new GameObject("RevolverMuzzleFlash");
+            _muzzleFlashRoot.transform.SetParent(parentTf, false);
+            _muzzleFlashRoot.transform.localPosition = muzzleLocalPos;
+            _muzzleFlashRoot.transform.localRotation = Quaternion.identity;
+
+            // Warm HDR muzzle flash PointLight
+            _muzzleFlashLight = _muzzleFlashRoot.AddComponent<Light>();
+            _muzzleFlashLight.type = LightType.Point;
+            _muzzleFlashLight.color = new Color(1.0f, 0.78f, 0.36f);
+            _muzzleFlashLight.range = 5.8f;
+            _muzzleFlashLight.intensity = 9.5f;
+            _muzzleFlashLight.shadows = LightShadows.None;
+
+            // Tiny faceted emissive starburst quad assembly
+            var burstGo = new GameObject("MuzzleStarburst");
+            burstGo.transform.SetParent(_muzzleFlashRoot.transform, false);
+            _muzzleStarburstTf = burstGo.transform;
+
+            var burstMf = burstGo.AddComponent<MeshFilter>();
+            burstMf.sharedMesh = GetOrCreateMuzzleStarburstMesh();
+
+            var burstMr = burstGo.AddComponent<MeshRenderer>();
+            burstMr.sharedMaterial = Palette.GetSignatureAccentMaterial("RevolverMuzzleFlashHDR", new Color(1.0f, 0.88f, 0.46f), 3.0f);
+            burstMr.shadowCastingMode = ShadowCastingMode.Off;
+            burstMr.receiveShadows = false;
+
+            _muzzleFlashRoot.SetActive(false);
+        }
+
+        private static Mesh GetOrCreateMuzzleStarburstMesh()
+        {
+            if (_cachedStarburstMesh != null) return _cachedStarburstMesh;
+
+            var mesh = new Mesh { name = "FacetedMuzzleStarburst" };
+            const int spikes = 8;
+            int ringVerts = spikes * 2;
+            var verts = new Vector3[ringVerts + 2 + 8];
+            var tris = new int[ringVerts * 6 + 12];
+
+            // Front-facing 8-point starburst (double-sided for clean visibility)
+            verts[0] = Vector3.zero;
+            verts[1] = new Vector3(0f, 0f, 0.008f);
+            for (int i = 0; i < ringVerts; i++)
+            {
+                float ang = (i / (float)ringVerts) * Mathf.PI * 2f;
+                bool isTip = (i % 2 == 0);
+                float r = isTip ? 0.058f : 0.017f;
+                float zOff = isTip ? 0.014f : 0.003f;
+                verts[2 + i] = new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r, zOff);
+            }
+
+            int ti = 0;
+            for (int i = 0; i < ringVerts; i++)
+            {
+                int next = (i + 1) % ringVerts;
+                // Back face (seen from first-person camera looking down +Z barrel)
+                tris[ti++] = 0;
+                tris[ti++] = 2 + i;
+                tris[ti++] = 2 + next;
+                // Front face
+                tris[ti++] = 1;
+                tris[ti++] = 2 + next;
+                tris[ti++] = 2 + i;
+            }
+
+            // Longitudinal +Z faceted flame plume diamond (crossed vertical & horizontal planes)
+            int baseIdx = 2 + ringVerts;
+            verts[baseIdx + 0] = new Vector3(0f, 0f, 0f);
+            verts[baseIdx + 1] = new Vector3(0f, 0.026f, 0.035f);
+            verts[baseIdx + 2] = new Vector3(0f, 0f, 0.095f);
+            verts[baseIdx + 3] = new Vector3(0f, -0.026f, 0.035f);
+
+            verts[baseIdx + 4] = new Vector3(0f, 0f, 0f);
+            verts[baseIdx + 5] = new Vector3(0.026f, 0f, 0.035f);
+            verts[baseIdx + 6] = new Vector3(0f, 0f, 0.095f);
+            verts[baseIdx + 7] = new Vector3(-0.026f, 0f, 0.035f);
+
+            // Vertical diamond (double-sided)
+            tris[ti++] = baseIdx + 0; tris[ti++] = baseIdx + 1; tris[ti++] = baseIdx + 2;
+            tris[ti++] = baseIdx + 0; tris[ti++] = baseIdx + 2; tris[ti++] = baseIdx + 3;
+            // Horizontal diamond
+            tris[ti++] = baseIdx + 4; tris[ti++] = baseIdx + 5; tris[ti++] = baseIdx + 6;
+            tris[ti++] = baseIdx + 4; tris[ti++] = baseIdx + 6; tris[ti++] = baseIdx + 7;
+
+            mesh.vertices = verts;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            _cachedStarburstMesh = mesh;
+            return _cachedStarburstMesh;
+        }
+
         private void Update()
         {
             if (!_posesCaptured) CaptureRestPoses();
             if (!_rigsBound) BindHandRigs();
 
             float dt = Time.deltaTime;
+            float clampedDt = Mathf.Min(0.04f, dt);
             float t = Time.time;
 
-            // Smooth spring decay for gunshot recoil
-            if (_recoilAmount > 0.0005f || Mathf.Abs(_recoilVelocity) > 0.0005f)
+            // 1. Crisp 2nd-order underdamped wrist-kick recoil spring + trigger snap decay
+            if (Mathf.Abs(_recoilSpringPos) > 0.0008f || Mathf.Abs(_recoilSpringVel) > 0.002f)
             {
-                _recoilAmount = Mathf.SmoothDamp(_recoilAmount, 0f, ref _recoilVelocity, 0.14f, 12f, dt);
+                const float omega = 22.0f;
+                const float zeta = 0.38f;
+                int steps = clampedDt > 0.02f ? 2 : 1;
+                float h = clampedDt / steps;
+                for (int s = 0; s < steps; s++)
+                {
+                    float acc = -(omega * omega) * _recoilSpringPos - (2f * zeta * omega) * _recoilSpringVel;
+                    _recoilSpringVel += acc * h;
+                    _recoilSpringPos += _recoilSpringVel * h;
+                }
+                _recoilSpringPos = Mathf.Clamp(_recoilSpringPos, -0.35f, 1.95f);
             }
             else
             {
-                _recoilAmount = 0f;
+                _recoilSpringPos = 0f;
+                _recoilSpringVel = 0f;
+            }
+            if (_triggerSnap > 0.001f)
+            {
+                _triggerSnap = Mathf.MoveTowards(_triggerSnap, 0f, dt * 6.5f);
             }
 
-            // Smooth camera-turn sway lag
+            // 2. Muzzle flash decay (~75ms warm HDR burst)
+            if (_muzzleFlashRemaining > 0f)
+            {
+                _muzzleFlashRemaining = Mathf.Max(0f, _muzzleFlashRemaining - dt);
+                float flash01 = _muzzleFlashRemaining / Mathf.Max(0.01f, _muzzleFlashDuration);
+                if (_muzzleFlashLight != null)
+                {
+                    _muzzleFlashLight.intensity = 9.5f * flash01 * flash01;
+                }
+                if (_muzzleStarburstTf != null)
+                {
+                    float sc = Mathf.Lerp(0.25f, 1.25f, Mathf.Sqrt(flash01));
+                    _muzzleStarburstTf.localScale = new Vector3(sc, sc, sc * 1.15f);
+                }
+                if (_muzzleFlashRemaining <= 0f && _muzzleFlashRoot != null)
+                {
+                    _muzzleFlashRoot.SetActive(false);
+                }
+            }
+
+            // 3. Prison Chaplain collar-grab two-hand surge envelope
+            float surgeWeight = 0f;
+            if (_twoHandSurgeActive)
+            {
+                _twoHandSurgeElapsed += dt;
+                float u = _twoHandSurgeElapsed / _twoHandSurgeDuration;
+                if (u >= 1f)
+                {
+                    _twoHandSurgeActive = false;
+                    surgeWeight = 0f;
+                }
+                else if (u < 0.28f)
+                {
+                    // Explosive forward lunge
+                    float k = u / 0.28f;
+                    surgeWeight = Mathf.Sin(k * Mathf.PI * 0.5f);
+                }
+                else if (u < 0.52f)
+                {
+                    // Clenched collar-grip tension hold with subtle shudder
+                    surgeWeight = 1.0f + Mathf.Sin(u * 46f) * 0.04f;
+                }
+                else
+                {
+                    // Damped physical rebound settle
+                    float r = (u - 0.52f) / 0.48f;
+                    surgeWeight = Mathf.Pow(1f - r, 1.7f) * Mathf.Cos(r * Mathf.PI * 1.1f);
+                }
+            }
+
+            // 4. Ending 3C forced marionette suspension blend & upward yank spring
+            float targetMarionette = _forcedMarionettePose ? 1f : 0f;
+            _marionetteBlend = Mathf.Lerp(_marionetteBlend, targetMarionette, 1f - Mathf.Exp(-(_forcedMarionettePose ? 12f : 6f) * dt));
+            if (Mathf.Abs(_marionetteYankPos) > 0.0005f || Mathf.Abs(_marionetteYankVel) > 0.002f)
+            {
+                const float mOmega = 17.5f;
+                const float mZeta = 0.34f;
+                float mAcc = -(mOmega * mOmega) * _marionetteYankPos - (2f * mZeta * mOmega) * _marionetteYankVel;
+                _marionetteYankVel += mAcc * clampedDt;
+                _marionetteYankPos = Mathf.Clamp(_marionetteYankPos + _marionetteYankVel * clampedDt, -0.35f, 1.25f);
+            }
+            else
+            {
+                _marionetteYankPos = 0f;
+                _marionetteYankVel = 0f;
+            }
+
+            // 5. Smooth camera-turn sway lag
             Vector2 targetSway = new Vector2(
                 Mathf.Clamp(-_pendingLookDelta.x * 0.0032f, -0.024f, 0.024f),
                 Mathf.Clamp(_pendingLookDelta.y * 0.0024f, -0.018f, 0.018f));
             _swayLag = Vector2.Lerp(_swayLag, targetSway, Mathf.Clamp01(dt * 9.5f));
             _pendingLookDelta = Vector2.zero;
 
-            // Walk-cycle bob
+            // 6. Walk-cycle bob
             float bobAmp = _walkSpeed01 * 0.012f;
             float walkBobX = Mathf.Cos(_walkPhase) * bobAmp * 0.75f;
             float walkBobY = -Mathf.Abs(Mathf.Sin(_walkPhase)) * bobAmp;
             Vector3 motionOffset = new Vector3(_swayLag.x + walkBobX, _swayLag.y + walkBobY, 0f);
             Vector3 swayEuler = new Vector3(_swayLag.y * 95f, -_swayLag.x * 110f, _swayLag.x * 85f);
 
-            // Subtle breathing sway
+            // 7. Subtle breathing sway
             float breathY = Mathf.Sin(t * 1.65f) * 0.006f;
             float breathX = Mathf.Cos(t * 0.85f) * 0.0035f;
             float breathRoll = Mathf.Sin(t * 1.15f) * 1.2f;
 
-            // Multi-frequency heat/vertigo tremor
+            // 8. Multi-frequency heat/vertigo tremor
             Vector3 tremorOffsetL = Vector3.zero;
             Vector3 tremorOffsetR = Vector3.zero;
             Vector3 tremorEulerR = Vector3.zero;
@@ -330,32 +633,94 @@ namespace Outstander.Gameplay
                 out FingerPose targetLeftFingers,
                 out FingerPose targetRightFingers);
 
-            // Recoil kickback & muzzle pitch climb on right hand
-            Vector3 recoilPos = new Vector3(0f, _recoilAmount * 0.055f, -_recoilAmount * 0.095f);
-            Vector3 recoilEuler = new Vector3(-_recoilAmount * 34f, _recoilAmount * 4f, _recoilAmount * 8f);
+            // Layer two-hand collar-grab surge cleanly on top of current stance
+            if (_twoHandSurgeActive)
+            {
+                targetOffsetL += new Vector3(0.068f, 0.072f, 0.195f) * surgeWeight;
+                targetEulerL += new Vector3(-22f, 24f, -18f) * surgeWeight;
+                targetOffsetR += new Vector3(-0.068f, 0.072f, 0.195f) * surgeWeight;
+                targetEulerR += new Vector3(-22f, -24f, 18f) * surgeWeight;
 
-            float lerpSpeed = Mathf.Clamp01(dt * 8.5f);
+                float fistBlend = Mathf.Clamp01(surgeWeight * 1.35f);
+                FingerPose clenchedFist = new FingerPose
+                {
+                    thumb1 = 44f, thumb2 = 38f,
+                    index1 = 84f, index2 = 90f,
+                    middle1 = 86f, middle2 = 92f,
+                    ring1 = 86f, ring2 = 92f,
+                    pinky1 = 82f, pinky2 = 88f,
+                    wristPitch = -10f
+                };
+                targetLeftFingers = LerpFingers(targetLeftFingers, clenchedFist, fistBlend);
+                targetRightFingers = LerpFingers(targetRightFingers, clenchedFist, fistBlend);
+            }
+
+            // Layer Ending 3C forced marionette wrist seizure & 3.8 FPS puppet-string cadence
+            if (_marionetteBlend > 0.005f)
+            {
+                float stepped = Mathf.Floor(t * 3.8f) / 3.8f;
+                float yankLift = _marionetteYankPos * 0.065f;
+                float twitchY = Mathf.Sin(stepped * 2.8f) * 0.014f;
+                float twitchPitch = Mathf.Cos(stepped * 2.2f) * 7.5f;
+                float twitchRoll = Mathf.Sin(stepped * 3.1f) * 9.0f;
+
+                Vector3 marOffsetL = new Vector3(-0.025f, 0.145f + yankLift + twitchY, 0.078f);
+                Vector3 marEulerL = new Vector3(-42f + twitchPitch, 14f, -22f + twitchRoll);
+                Vector3 marOffsetR = new Vector3(0.025f, 0.155f + yankLift - twitchY, 0.078f);
+                Vector3 marEulerR = new Vector3(-44f - twitchPitch, -14f, 22f - twitchRoll);
+
+                targetOffsetL = Vector3.Lerp(targetOffsetL, marOffsetL, _marionetteBlend);
+                targetEulerL = Vector3.Lerp(targetEulerL, marEulerL, _marionetteBlend);
+                targetOffsetR = Vector3.Lerp(targetOffsetR, marOffsetR, _marionetteBlend);
+                targetEulerR = Vector3.Lerp(targetEulerR, marEulerR, _marionetteBlend);
+
+                FingerPose suspendedMarionette = new FingerPose
+                {
+                    thumb1 = 18f, thumb2 = 16f,
+                    index1 = 30f, index2 = 38f,
+                    middle1 = 34f, middle2 = 42f,
+                    ring1 = 38f, ring2 = 46f,
+                    pinky1 = 42f, pinky2 = 48f,
+                    wristPitch = 34f,
+                    wristRoll = twitchRoll * 0.6f
+                };
+                targetLeftFingers = LerpFingers(targetLeftFingers, suspendedMarionette, _marionetteBlend);
+                targetRightFingers = LerpFingers(targetRightFingers, suspendedMarionette, _marionetteBlend);
+            }
+
+            // Crisp 2nd-order underdamped recoil kickback & upward barrel flip on right hand
+            Vector3 recoilPos = new Vector3(0f, _recoilSpringPos * 0.060f, -_recoilSpringPos * 0.105f);
+            Vector3 recoilEuler = new Vector3(-_recoilSpringPos * 38f, _recoilSpringPos * 4.5f, _recoilSpringPos * 9f);
+            targetRightFingers.wristPitch -= _recoilSpringPos * 14f;
+
+            float baseLerp = Mathf.Clamp01(dt * 8.5f);
+            float surgeOrPuppetSpeed = (_twoHandSurgeActive || _forcedMarionettePose) ? Mathf.Clamp01(dt * 24f) : baseLerp;
+            bool recoilHot = Mathf.Abs(_recoilSpringPos) > 0.02f || Mathf.Abs(_recoilSpringVel) > 0.05f;
+            float rSpeed = recoilHot ? Mathf.Clamp01(dt * 36f) : surgeOrPuppetSpeed;
+
             if (leftHandRoot != null)
             {
-                Vector3 desiredPosL = _leftRestPos + targetOffsetL + motionOffset + new Vector3(breathX, breathY, 0f) + tremorOffsetL;
-                Quaternion desiredRotL = _leftRestRot * Quaternion.Euler(targetEulerL + swayEuler + new Vector3(0f, 0f, breathRoll));
-                leftHandRoot.localPosition = Vector3.Lerp(leftHandRoot.localPosition, desiredPosL, lerpSpeed);
-                leftHandRoot.localRotation = Quaternion.Slerp(leftHandRoot.localRotation, desiredRotL, lerpSpeed);
+                float motionScale = 1f - _marionetteBlend * 0.75f;
+                Vector3 desiredPosL = _leftRestPos + targetOffsetL + (motionOffset + new Vector3(breathX, breathY, 0f)) * motionScale + tremorOffsetL;
+                Quaternion desiredRotL = _leftRestRot * Quaternion.Euler(targetEulerL + (swayEuler + new Vector3(0f, 0f, breathRoll)) * motionScale);
+                leftHandRoot.localPosition = Vector3.Lerp(leftHandRoot.localPosition, desiredPosL, surgeOrPuppetSpeed);
+                leftHandRoot.localRotation = Quaternion.Slerp(leftHandRoot.localRotation, desiredRotL, surgeOrPuppetSpeed);
             }
 
             if (rightHandRoot != null)
             {
-                Vector3 desiredPosR = _rightRestPos + targetOffsetR + motionOffset + new Vector3(-breathX, breathY, 0f) + tremorOffsetR + recoilPos;
-                Quaternion desiredRotR = _rightRestRot * Quaternion.Euler(targetEulerR + swayEuler + new Vector3(0f, 0f, -breathRoll) + tremorEulerR + recoilEuler);
-                float rSpeed = _recoilAmount > 0.1f ? Mathf.Clamp01(dt * 24f) : lerpSpeed;
+                float motionScale = 1f - _marionetteBlend * 0.75f;
+                Vector3 desiredPosR = _rightRestPos + targetOffsetR + (motionOffset + new Vector3(-breathX, breathY, 0f)) * motionScale + tremorOffsetR + recoilPos;
+                Quaternion desiredRotR = _rightRestRot * Quaternion.Euler(targetEulerR + (swayEuler + new Vector3(0f, 0f, -breathRoll)) * motionScale + tremorEulerR + recoilEuler);
                 rightHandRoot.localPosition = Vector3.Lerp(rightHandRoot.localPosition, desiredPosR, rSpeed);
                 rightHandRoot.localRotation = Quaternion.Slerp(rightHandRoot.localRotation, desiredRotR, rSpeed);
             }
 
-            // Smoothly articulate 12 Generic finger bones per hand
-            float fingerLerp = Mathf.Clamp01(dt * 11f);
-            _curLeftFingers = LerpFingers(_curLeftFingers, targetLeftFingers, fingerLerp);
-            _curRightFingers = LerpFingers(_curRightFingers, targetRightFingers, fingerLerp);
+            // Smoothly articulate 12 Generic finger bones per hand (snappier on trigger pull or collar surge)
+            float fingerLerpL = _twoHandSurgeActive ? Mathf.Clamp01(dt * 22f) : Mathf.Clamp01(dt * 11f);
+            float fingerLerpR = (recoilHot || _triggerSnap > 0.05f || _twoHandSurgeActive) ? Mathf.Clamp01(dt * 28f) : Mathf.Clamp01(dt * 11f);
+            _curLeftFingers = LerpFingers(_curLeftFingers, targetLeftFingers, fingerLerpL);
+            _curRightFingers = LerpFingers(_curRightFingers, targetRightFingers, fingerLerpR);
             ApplyFingerRig(ref _leftRig, _curLeftFingers, isLeft: true);
             ApplyFingerRig(ref _rightRig, _curRightFingers, isLeft: false);
         }
@@ -437,7 +802,7 @@ namespace Outstander.Gameplay
                         pinky1 = 48f, pinky2 = 52f
                     };
 
-                    float triggerPull = _recoilAmount * 28f;
+                    float triggerPull = Mathf.Max(Mathf.Clamp01(_recoilSpringPos), _triggerSnap) * 34f;
                     rightFingers = new FingerPose
                     {
                         thumb1 = 30f, thumb2 = 26f,

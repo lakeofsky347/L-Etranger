@@ -16,6 +16,7 @@ namespace Outstander.Gameplay
 
         public event Action OnFootstep;
         public bool IsMouseLookToggled { get; private set; }
+        public bool IsCinematicCameraActive => _cinematicPoseActive;
 
         private CharacterController _cc;
         private FirstPersonHandsAnimator _handsAnimator;
@@ -24,18 +25,45 @@ namespace Outstander.Gameplay
         private float _smoothedYaw;
         private float _smoothedPitch;
         private float _verticalVelocity;
+        private Vector3 _currentHorizontalVel;
         private float _stepTimer;
         private int _lastStepHalfCycle;
         private Vector3 _basePivotLocalPos;
         private bool _movementEnabled = true;
         private bool _lookEnabled = true;
 
+        // Grounded stride weight: landing micro-dip spring + subtle ±0.45° gait roll
+        private float _strideBobOffsetY;
+        private float _stepDipPos;
+        private float _stepDipVel;
+        private float _currentGaitRoll;
+
+        // 2nd-order damped camera punch & decaying high-frequency trauma shake
+        private Vector3 _punchPos;
+        private Vector3 _punchPosVel;
+        private Vector3 _punchRot;
+        private Vector3 _punchRotVel;
+        private float _shakeAmp;
+        private float _shakeDuration = 0.25f;
+        private float _shakeRemaining;
+        private float _shakeSeed;
+
+        // Auto-look & sky tilt state
         private bool _autoLookActive;
         private bool _cinematicSkyTiltActive;
         private float _autoLookTargetYaw;
         private float _autoLookTargetPitch;
         private float _autoLookRemaining;
         private float _autoLookDuration;
+
+        // Full 3D Ending Cinematic camera takeover state
+        private bool _cinematicPoseActive;
+        private Vector3 _cinematicWorldPos;
+        private Quaternion _cinematicWorldRot = Quaternion.identity;
+        private float _cinematicFov = -1f;
+        private bool _hasSavedFov;
+        private float _savedFov = 60f;
+        private bool _savedCcWasEnabled = true;
 
         public void Initialize(CinemachineCamera vcam, Transform pivot, Transform handsRoot, OrdealController ordeal)
         {
@@ -44,25 +72,50 @@ namespace Outstander.Gameplay
             handsVisualRoot = handsRoot;
             ordealController = ordeal;
             if (cameraPivot != null) _basePivotLocalPos = cameraPivot.localPosition;
+            ConfigureCharacterController();
         }
 
         private void Awake()
         {
-            _cc = GetComponent<CharacterController>();
+            ConfigureCharacterController();
             if (ordealController == null) ordealController = GetComponent<OrdealController>();
             if (handsVisualRoot != null) _handsAnimator = handsVisualRoot.GetComponent<FirstPersonHandsAnimator>();
             if (cameraPivot != null) _basePivotLocalPos = cameraPivot.localPosition;
         }
 
+        private void ConfigureCharacterController()
+        {
+            if (_cc == null) _cc = GetComponent<CharacterController>();
+            if (_cc != null)
+            {
+                _cc.stepOffset = 0.45f;
+                _cc.slopeLimit = 50f;
+            }
+        }
+
         public void TeleportTo(Vector3 worldPos, float yaw, float pitch = 0f)
         {
+            if (_cinematicPoseActive)
+            {
+                ReleaseCinematicCamera();
+            }
+
+            ConfigureCharacterController();
             if (_cc != null) _cc.enabled = false;
             transform.position = worldPos;
             _yaw = _smoothedYaw = yaw;
             _pitch = _smoothedPitch = pitch;
             _verticalVelocity = 0f;
+            _currentHorizontalVel = Vector3.zero;
             _stepTimer = 0f;
             _lastStepHalfCycle = 0;
+            _strideBobOffsetY = 0f;
+            _stepDipPos = _stepDipVel = 0f;
+            _currentGaitRoll = 0f;
+            _punchPos = _punchPosVel = Vector3.zero;
+            _punchRot = _punchRotVel = Vector3.zero;
+            _shakeRemaining = 0f;
+            _shakeAmp = 0f;
             _autoLookActive = false;
             _cinematicSkyTiltActive = false;
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
@@ -126,6 +179,146 @@ namespace Outstander.Gameplay
             _cinematicSkyTiltActive = true;
         }
 
+        /// <summary>
+        /// Applies a physical 2nd-order damped positional/rotational camera punch plus decaying
+        /// high-frequency trauma shake cleanly onto cameraPivot (gunshots, gavel slams, collar grab).
+        /// </summary>
+        public void TriggerCameraPunch(Vector3 posKick, Vector3 rotKick, float shakeAmp = 0.02f, float shakeDur = 0.25f)
+        {
+            _punchPos += posKick * 0.28f;
+            _punchPosVel += posKick * 16.5f;
+            _punchRot += rotKick * 0.28f;
+            _punchRotVel += rotKick * 16.5f;
+
+            if (shakeAmp > 0.0001f && shakeDur > 0.005f)
+            {
+                _shakeAmp = Mathf.Max(_shakeAmp, Mathf.Abs(shakeAmp));
+                _shakeDuration = Mathf.Max(_shakeDuration, shakeDur);
+                _shakeRemaining = Mathf.Max(_shakeRemaining, shakeDur);
+                _shakeSeed += 13.7f;
+            }
+        }
+
+        /// <summary>
+        /// Takes over camera placement for 3D ending cinematography: temporarily disables CharacterController,
+        /// places cameraPivot, Cinemachine vcam, and MainCamera cleanly at worldPos/worldRot (with optional FOV)
+        /// without snapping back.
+        /// </summary>
+        public void SetCinematicCameraPose(Vector3 worldPos, Quaternion worldRot, float fov = -1f)
+        {
+            if (!_cinematicPoseActive)
+            {
+                _cinematicPoseActive = true;
+                _cinematicSkyTiltActive = false;
+                _autoLookActive = false;
+                _currentHorizontalVel = Vector3.zero;
+
+                ConfigureCharacterController();
+                if (_cc != null)
+                {
+                    _savedCcWasEnabled = _cc.enabled;
+                    _cc.enabled = false;
+                }
+
+                if (!_hasSavedFov)
+                {
+                    if (playerVcam != null)
+                    {
+                        _savedFov = playerVcam.Lens.FieldOfView;
+                        _hasSavedFov = true;
+                    }
+                    else if (Camera.main != null)
+                    {
+                        _savedFov = Camera.main.fieldOfView;
+                        _hasSavedFov = true;
+                    }
+                }
+            }
+
+            _cinematicWorldPos = worldPos;
+            _cinematicWorldRot = worldRot;
+            _cinematicFov = fov;
+            ApplyCinematicCameraPoseNow();
+        }
+
+        /// <summary>
+        /// Releases cinematic camera takeover and restores normal first-person player camera & CharacterController.
+        /// </summary>
+        public void ReleaseCinematicCamera()
+        {
+            if (!_cinematicPoseActive) return;
+            _cinematicPoseActive = false;
+            _cinematicFov = -1f;
+
+            if (cameraPivot != null)
+            {
+                cameraPivot.localPosition = _basePivotLocalPos;
+                cameraPivot.localRotation = Quaternion.Euler(_smoothedPitch, 0f, 0f);
+            }
+
+            if (_hasSavedFov)
+            {
+                if (playerVcam != null)
+                {
+                    var lens = playerVcam.Lens;
+                    lens.FieldOfView = _savedFov;
+                    playerVcam.Lens = lens;
+                }
+                var mainCam = Camera.main;
+                if (mainCam != null)
+                {
+                    mainCam.fieldOfView = _savedFov;
+                }
+                _hasSavedFov = false;
+            }
+
+            if (_cc != null)
+            {
+                _cc.enabled = _savedCcWasEnabled;
+            }
+            Physics.SyncTransforms();
+
+            if (cameraPivot != null)
+            {
+                if (playerVcam != null)
+                {
+                    playerVcam.ForceCameraPosition(cameraPivot.position, cameraPivot.rotation);
+                }
+                var mainCam = Camera.main;
+                if (mainCam != null)
+                {
+                    mainCam.transform.SetPositionAndRotation(cameraPivot.position, cameraPivot.rotation);
+                }
+            }
+        }
+
+        private void ApplyCinematicCameraPoseNow()
+        {
+            if (cameraPivot != null)
+            {
+                cameraPivot.SetPositionAndRotation(_cinematicWorldPos, _cinematicWorldRot);
+            }
+            if (playerVcam != null)
+            {
+                playerVcam.ForceCameraPosition(_cinematicWorldPos, _cinematicWorldRot);
+                if (_cinematicFov > 1f)
+                {
+                    var lens = playerVcam.Lens;
+                    lens.FieldOfView = _cinematicFov;
+                    playerVcam.Lens = lens;
+                }
+            }
+            var mainCam = Camera.main;
+            if (mainCam != null)
+            {
+                mainCam.transform.SetPositionAndRotation(_cinematicWorldPos, _cinematicWorldRot);
+                if (_cinematicFov > 1f)
+                {
+                    mainCam.fieldOfView = _cinematicFov;
+                }
+            }
+        }
+
         public void SetControlMode(bool allowMove, bool allowLook)
         {
             _movementEnabled = allowMove;
@@ -134,6 +327,10 @@ namespace Outstander.Gameplay
             if (!allowLook)
             {
                 SetMouseLookToggle(false);
+            }
+            if (!allowMove)
+            {
+                _currentHorizontalVel = Vector3.zero;
             }
         }
 
@@ -153,22 +350,35 @@ namespace Outstander.Gameplay
 
         private void Update()
         {
+            if (_cinematicPoseActive)
+            {
+                _handsAnimator?.SetMovementMotion(0f, _stepTimer);
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            float clampedDt = Mathf.Min(0.04f, dt);
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
             if (_cinematicSkyTiltActive)
             {
-                _autoLookRemaining = Mathf.Max(0f, _autoLookRemaining - Time.deltaTime);
+                _autoLookRemaining = Mathf.Max(0f, _autoLookRemaining - dt);
                 float t = 1f - (_autoLookRemaining / Mathf.Max(0.1f, _autoLookDuration));
                 float easeSpeed = Mathf.Lerp(1.1f, 2.2f, t);
-                _pitch = Mathf.Lerp(_pitch, _autoLookTargetPitch, Time.deltaTime * easeSpeed);
-                _smoothedPitch = Mathf.Lerp(_smoothedPitch, _pitch, Time.deltaTime * 6f);
-                _smoothedYaw = Mathf.LerpAngle(_smoothedYaw, _autoLookTargetYaw, Time.deltaTime * 3f);
+                _pitch = Mathf.Lerp(_pitch, _autoLookTargetPitch, dt * easeSpeed);
+                _smoothedPitch = Mathf.Lerp(_smoothedPitch, _pitch, dt * 6f);
+                _smoothedYaw = Mathf.LerpAngle(_smoothedYaw, _autoLookTargetYaw, dt * 3f);
 
                 transform.rotation = Quaternion.Euler(0f, _smoothedYaw, 0f);
+                StepCameraPunchAndShake(clampedDt, out Vector3 skyPunchPos, out Vector3 skyPunchRot);
                 if (cameraPivot != null)
                 {
-                    cameraPivot.localRotation = Quaternion.Euler(_smoothedPitch, 0f, 0f);
+                    cameraPivot.localPosition = _basePivotLocalPos + skyPunchPos;
+                    cameraPivot.localRotation = Quaternion.Euler(
+                        _smoothedPitch + skyPunchRot.x,
+                        skyPunchRot.y,
+                        skyPunchRot.z);
                 }
                 return;
             }
@@ -192,10 +402,10 @@ namespace Outstander.Gameplay
 
                 if (kb != null)
                 {
-                    if (kb.leftArrowKey.isPressed) lookDelta.x -= 68f * Time.deltaTime;
-                    if (kb.rightArrowKey.isPressed) lookDelta.x += 68f * Time.deltaTime;
-                    if (kb.upArrowKey.isPressed) lookDelta.y += 48f * Time.deltaTime;
-                    if (kb.downArrowKey.isPressed) lookDelta.y -= 48f * Time.deltaTime;
+                    if (kb.leftArrowKey.isPressed) lookDelta.x -= 68f * dt;
+                    if (kb.rightArrowKey.isPressed) lookDelta.x += 68f * dt;
+                    if (kb.upArrowKey.isPressed) lookDelta.y += 48f * dt;
+                    if (kb.downArrowKey.isPressed) lookDelta.y -= 48f * dt;
                 }
 
                 if (lookDelta.sqrMagnitude > 0.0001f)
@@ -205,8 +415,8 @@ namespace Outstander.Gameplay
 
                 if (_autoLookActive)
                 {
-                    _autoLookRemaining -= Time.deltaTime;
-                    float ease = Mathf.Clamp01(Time.deltaTime * (5.5f / Mathf.Max(0.25f, _autoLookDuration)));
+                    _autoLookRemaining -= dt;
+                    float ease = Mathf.Clamp01(dt * (5.5f / Mathf.Max(0.25f, _autoLookDuration)));
                     _yaw = Mathf.LerpAngle(_yaw, _autoLookTargetYaw, ease);
                     _pitch = Mathf.Lerp(_pitch, _autoLookTargetPitch, ease);
                     if (_autoLookRemaining <= 0f)
@@ -222,8 +432,8 @@ namespace Outstander.Gameplay
 
                 float viscosity = ordealController != null ? ordealController.LookViscosity : 0f;
                 float smoothSpeed = Mathf.Lerp(26f, 3.2f, viscosity);
-                _smoothedYaw = Mathf.Lerp(_smoothedYaw, _yaw, Time.deltaTime * smoothSpeed);
-                _smoothedPitch = Mathf.Lerp(_smoothedPitch, _pitch, Time.deltaTime * smoothSpeed);
+                _smoothedYaw = Mathf.Lerp(_smoothedYaw, _yaw, dt * smoothSpeed);
+                _smoothedPitch = Mathf.Lerp(_smoothedPitch, _pitch, dt * smoothSpeed);
 
                 if (_handsAnimator == null && handsVisualRoot != null)
                 {
@@ -235,13 +445,12 @@ namespace Outstander.Gameplay
                 }
 
                 transform.rotation = Quaternion.Euler(0f, _smoothedYaw, 0f);
-                if (cameraPivot != null)
-                {
-                    cameraPivot.localRotation = Quaternion.Euler(_smoothedPitch, 0f, 0f);
-                }
             }
 
-            if (_movementEnabled && _cc != null && kb != null)
+            float mult = ordealController != null ? ordealController.MoveSpeedMultiplier : 1f;
+            float speed01 = 0f;
+
+            if (_movementEnabled && _cc != null && _cc.enabled && kb != null)
             {
                 Vector2 move = Vector2.zero;
                 if (kb.wKey.isPressed) move.y += 1f;
@@ -250,8 +459,15 @@ namespace Outstander.Gameplay
                 if (kb.aKey.isPressed) move.x -= 1f;
 
                 if (move.sqrMagnitude > 1f) move.Normalize();
-                float mult = ordealController != null ? ordealController.MoveSpeedMultiplier : 1f;
-                Vector3 worldMove = (transform.forward * move.y + transform.right * move.x) * (baseWalkSpeed * mult);
+                Vector3 desiredHoriz = (transform.forward * move.y + transform.right * move.x) * (baseWalkSpeed * mult);
+
+                // Smooth horizontal acceleration / deceleration inertia
+                float rate = move.sqrMagnitude > 0.01f ? 12.0f : 10.5f;
+                _currentHorizontalVel = Vector3.Lerp(_currentHorizontalVel, desiredHoriz, 1f - Mathf.Exp(-rate * dt));
+                if (move.sqrMagnitude <= 0.01f && _currentHorizontalVel.sqrMagnitude < 0.0009f)
+                {
+                    _currentHorizontalVel = Vector3.zero;
+                }
 
                 // Grounded check + smooth gravity accumulation instead of constant downward shove
                 if (_cc.isGrounded && _verticalVelocity < 0f)
@@ -260,51 +476,155 @@ namespace Outstander.Gameplay
                 }
                 else
                 {
-                    _verticalVelocity = Mathf.Max(_verticalVelocity - 18.0f * Time.deltaTime, -20.0f);
+                    _verticalVelocity = Mathf.Max(_verticalVelocity - 18.0f * dt, -20.0f);
                 }
-                worldMove.y = _verticalVelocity;
-                _cc.Move(worldMove * Time.deltaTime);
 
-                if (move.sqrMagnitude > 0.05f)
+                Vector3 worldMove = _currentHorizontalVel;
+                worldMove.y = _verticalVelocity;
+                _cc.Move(worldMove * dt);
+
+                speed01 = Mathf.Clamp01(_currentHorizontalVel.magnitude / Mathf.Max(0.1f, baseWalkSpeed));
+                if (speed01 > 0.06f)
                 {
                     float cadence = mult < 0.6f ? 3.4f : 6.4f;
-                    _stepTimer += Time.deltaTime * cadence;
+                    _stepTimer += dt * cadence * Mathf.Clamp(speed01 / Mathf.Max(0.25f, mult), 0.35f, 1.15f);
 
                     int halfCycle = Mathf.FloorToInt(_stepTimer / Mathf.PI);
                     if (halfCycle > _lastStepHalfCycle)
                     {
                         _lastStepHalfCycle = halfCycle;
+                        // Grounded footstep landing micro-dip impulse
+                        _stepDipVel -= 0.19f * Mathf.Clamp01(0.55f + speed01 * 0.45f);
                         OnFootstep?.Invoke();
                     }
 
-                    if (cameraPivot != null)
-                    {
-                        float sink = ordealController != null ? ordealController.StepSinkDepth : 0.018f;
-                        float offsetY = -Mathf.Abs(Mathf.Sin(_stepTimer)) * sink;
-                        cameraPivot.localPosition = Vector3.Lerp(
-                            cameraPivot.localPosition,
-                            _basePivotLocalPos + new Vector3(0f, offsetY, 0f),
-                            Time.deltaTime * 10f);
-                    }
+                    float sink = ordealController != null ? ordealController.StepSinkDepth : 0.018f;
+                    float targetBobY = -Mathf.Abs(Mathf.Sin(_stepTimer)) * sink * speed01;
+                    _strideBobOffsetY = Mathf.Lerp(_strideBobOffsetY, targetBobY, 1f - Mathf.Exp(-12f * dt));
 
-                    _handsAnimator?.SetMovementMotion(move.magnitude * mult, _stepTimer);
+                    // Subtle ±0.45° gait camera roll synchronized to footstep cycle
+                    float targetRoll = Mathf.Sin(_stepTimer) * 0.45f * speed01;
+                    _currentGaitRoll = Mathf.Lerp(_currentGaitRoll, targetRoll, 1f - Mathf.Exp(-10f * dt));
+
+                    _handsAnimator?.SetMovementMotion(speed01, _stepTimer);
                 }
                 else
                 {
-                    if (cameraPivot != null)
-                    {
-                        cameraPivot.localPosition = Vector3.Lerp(
-                            cameraPivot.localPosition,
-                            _basePivotLocalPos,
-                            Time.deltaTime * 6f);
-                    }
+                    _strideBobOffsetY = Mathf.Lerp(_strideBobOffsetY, 0f, 1f - Mathf.Exp(-8f * dt));
+                    _currentGaitRoll = Mathf.Lerp(_currentGaitRoll, 0f, 1f - Mathf.Exp(-8f * dt));
                     _handsAnimator?.SetMovementMotion(0f, _stepTimer);
                 }
             }
             else
             {
+                _currentHorizontalVel = Vector3.zero;
+                _strideBobOffsetY = Mathf.Lerp(_strideBobOffsetY, 0f, 1f - Mathf.Exp(-8f * dt));
+                _currentGaitRoll = Mathf.Lerp(_currentGaitRoll, 0f, 1f - Mathf.Exp(-8f * dt));
                 _handsAnimator?.SetMovementMotion(0f, _stepTimer);
             }
+
+            // Integrate footstep landing micro-dip spring (critically damped, feels grounded & weighty)
+            if (Mathf.Abs(_stepDipPos) > 0.0001f || Mathf.Abs(_stepDipVel) > 0.0005f)
+            {
+                const float dipOmega = 20f;
+                const float dipZeta = 0.88f;
+                float dipAcc = -(dipOmega * dipOmega) * _stepDipPos - (2f * dipZeta * dipOmega) * _stepDipVel;
+                _stepDipVel += dipAcc * clampedDt;
+                _stepDipPos = Mathf.Clamp(_stepDipPos + _stepDipVel * clampedDt, -0.022f, 0.010f);
+            }
+            else
+            {
+                _stepDipPos = _stepDipVel = 0f;
+            }
+
+            // Integrate 2nd-order camera punch & decaying trauma shake (runs even when movement/look are locked!)
+            StepCameraPunchAndShake(clampedDt, out Vector3 punchOffsetPos, out Vector3 punchOffsetRot);
+
+            if (cameraPivot != null)
+            {
+                Vector3 strideOffset = new Vector3(0f, _strideBobOffsetY + _stepDipPos, 0f);
+                cameraPivot.localPosition = _basePivotLocalPos + strideOffset + punchOffsetPos;
+                cameraPivot.localRotation = Quaternion.Euler(
+                    _smoothedPitch + punchOffsetRot.x,
+                    punchOffsetRot.y,
+                    _currentGaitRoll + punchOffsetRot.z);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_cinematicPoseActive)
+            {
+                ApplyCinematicCameraPoseNow();
+            }
+        }
+
+        private void StepCameraPunchAndShake(float dt, out Vector3 totalPosOffset, out Vector3 totalRotOffset)
+        {
+            // 2nd-order damped punch spring
+            bool punchActive =
+                _punchPos.sqrMagnitude > 0.000001f || _punchPosVel.sqrMagnitude > 0.00001f ||
+                _punchRot.sqrMagnitude > 0.0001f || _punchRotVel.sqrMagnitude > 0.001f;
+
+            if (punchActive)
+            {
+                const float omega = 19.0f;
+                const float zeta = 0.56f;
+                const float w2 = omega * omega;
+                const float twoZetaW = 2f * zeta * omega;
+
+                int steps = dt > 0.02f ? 2 : 1;
+                float h = dt / steps;
+                for (int s = 0; s < steps; s++)
+                {
+                    Vector3 posAcc = -w2 * _punchPos - twoZetaW * _punchPosVel;
+                    _punchPosVel += posAcc * h;
+                    _punchPos += _punchPosVel * h;
+
+                    Vector3 rotAcc = -w2 * _punchRot - twoZetaW * _punchRotVel;
+                    _punchRotVel += rotAcc * h;
+                    _punchRot += _punchRotVel * h;
+                }
+
+                _punchPos = Vector3.ClampMagnitude(_punchPos, 0.25f);
+                _punchRot = new Vector3(
+                    Mathf.Clamp(_punchRot.x, -18f, 18f),
+                    Mathf.Clamp(_punchRot.y, -14f, 14f),
+                    Mathf.Clamp(_punchRot.z, -14f, 14f));
+            }
+            else
+            {
+                _punchPos = _punchPosVel = Vector3.zero;
+                _punchRot = _punchRotVel = Vector3.zero;
+            }
+
+            // Decaying high-frequency trauma shake
+            Vector3 shakePos = Vector3.zero;
+            Vector3 shakeRot = Vector3.zero;
+            if (_shakeRemaining > 0f && _shakeAmp > 0.0001f)
+            {
+                _shakeRemaining = Mathf.Max(0f, _shakeRemaining - dt);
+                float remain01 = _shakeRemaining / Mathf.Max(0.01f, _shakeDuration);
+                float trauma = remain01 * remain01;
+                float amp = _shakeAmp * trauma;
+                float t = Time.unscaledTime * 38f + _shakeSeed;
+
+                float nx = Mathf.Sin(t * 1.13f) * 0.65f + Mathf.Cos(t * 2.31f) * 0.35f;
+                float ny = Mathf.Cos(t * 1.47f) * 0.65f + Mathf.Sin(t * 2.73f) * 0.35f;
+                float nz = Mathf.Sin(t * 1.89f) * 0.60f + Mathf.Cos(t * 3.11f) * 0.40f;
+
+                shakePos = new Vector3(nx, ny, nz * 0.5f) * amp;
+                shakeRot = new Vector3(ny * 26f, nx * 20f, nz * 38f) * amp;
+
+                if (_shakeRemaining <= 0f)
+                {
+                    _shakeAmp = 0f;
+                    _shakeDuration = 0.25f;
+                }
+            }
+
+            totalPosOffset = _punchPos + shakePos;
+            totalRotOffset = _punchRot + shakeRot;
         }
     }
 }

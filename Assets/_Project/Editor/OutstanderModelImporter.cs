@@ -189,7 +189,8 @@ namespace Outstander.EditorTools
                 }
                 else
                 {
-                    bool isOneShot = lower.Contains("collapse") || lower.Contains("fall");
+                    bool isOneShot = lower.Contains("collapse") || lower.Contains("fall")
+                        || lower.Contains("recoil") || lower.Contains("stagger");
                     clip.loopTime = !isOneShot;
                     clip.loopPose = !isOneShot;
                     clip.lockRootRotation = true;

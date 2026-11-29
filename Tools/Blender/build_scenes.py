@@ -28,7 +28,7 @@ EXPECTED_FILES = [
     "Vigil_WoodenChair.fbx",
     "Vigil_SideTableCoffee.fbx",
     "Vigil_VaultedBackWall.fbx",
-    # Algiers (8: 6 upgraded + 2 NEW)
+    # Algiers (18: 8 existing + 10 NEW Belcourt Landmarks & Details)
     "Algiers_FacadeArcadeUnit.fbx",
     "Algiers_OverhangingBalcony.fbx",
     "Algiers_Streetcar.fbx",
@@ -37,6 +37,16 @@ EXPECTED_FILES = [
     "Algiers_Sailboat.fbx",
     "Algiers_StreetLamp.fbx",
     "Algiers_CatenaryArch.fbx",
+    "Algiers_ExteriorStaircase.fbx",
+    "Algiers_TramBusStop.fbx",
+    "Algiers_NewsstandKiosk.fbx",
+    "Algiers_CinemaFacade.fbx",
+    "Algiers_BathingJettyRaft.fbx",
+    "Algiers_BathingRaft.fbx",
+    "Algiers_HarborCranePier.fbx",
+    "Algiers_AlleyArchBridge.fbx",
+    "Algiers_CornerFountain.fbx",
+    "Algiers_GrocerStall.fbx",
     # Courtroom (8: 7 upgraded + 1 NEW)
     "Court_CofferedCeilingTile.fbx",
     "Court_CeilingFan.fbx",
@@ -180,7 +190,7 @@ def main():
     results.extend(build_all_courtroom(out_dir))
     results.extend(build_all_beach_prison_fp(out_dir))
 
-    print("\n=== EXPORT & RE-IMPORT VERIFICATION SUMMARY (31 FBX ASSETS) ===")
+    print(f"\n=== EXPORT & RE-IMPORT VERIFICATION SUMMARY ({len(EXPECTED_FILES)} FBX ASSETS) ===")
     by_name = {}
     errors = []
     total_tris_all = 0
@@ -225,7 +235,7 @@ def main():
             print("  ERROR:", e)
         sys.exit(1)
 
-    print("ALL 31 HIGH-PRECISION V4 SCENE & FP FBX ASSETS VERIFIED CLEANLY (0 INVERTED NORMALS)!")
+    print(f"ALL {len(EXPECTED_FILES)} HIGH-PRECISION V4 SCENE & FP FBX ASSETS VERIFIED CLEANLY (0 INVERTED NORMALS)!")
 
 
 if __name__ == "__main__":

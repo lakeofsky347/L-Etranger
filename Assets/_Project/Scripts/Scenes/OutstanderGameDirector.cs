@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -63,6 +64,7 @@ namespace Outstander.Scenes
         public WorldInteractor worldInteractor;
         public PhysiologicalAudioDirector audioDirector;
         public AlgiersScheduleDirector scheduleDirector;
+        public EndingCinematicDirector endingCinematicDirector;
 
         public GameStage CurrentStage { get; private set; } = GameStage.Title;
         public EndingId ResolvedEnding { get; private set; } = EndingId.None;
@@ -118,11 +120,10 @@ namespace Outstander.Scenes
         private bool _prePauseLookAllowed;
         private bool _prePauseInteractorEnabled;
 
-        // Active Algiers dialogue NPC animation/facing restoration
+        // Active Algiers dialogue NPC animation/facing restoration & 5-shot beach coroutine
         private ActorPoseInitializer _activeDialoguePose;
-        private Transform _activeDialogueNpcTransform;
-        private Quaternion _activeDialoguePrevRot;
         private bool _hasActiveDialogueNpc;
+        private Coroutine _beachShotsRoutine;
 
         private void Awake()
         {
@@ -181,10 +182,20 @@ namespace Outstander.Scenes
             {
                 scheduleDirector.Initialize(algiersRoot, courtRoot, mainDirectionalLight, daySkyMaterial, nightSkyMaterial);
             }
+            if (endingCinematicDirector == null) endingCinematicDirector = FindAnyObjectByType<EndingCinematicDirector>();
+            if (endingCinematicDirector != null)
+            {
+                endingCinematicDirector.Initialize(this);
+            }
         }
 
         private void Update()
         {
+            if (endingCinematicDirector != null && endingCinematicDirector.IsPlaying)
+            {
+                return;
+            }
+
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
@@ -615,6 +626,9 @@ namespace Outstander.Scenes
 
         public void EnterTitle()
         {
+            if (_beachShotsRoutine != null) { StopCoroutine(_beachShotsRoutine); _beachShotsRoutine = null; }
+            endingCinematicDirector?.StopCinematic(restoreHud: true);
+            endingCinematicDirector?.RestoreDefaultStaging();
             CurrentStage = GameStage.Title;
             ResolvedEnding = EndingId.None;
             _pauseOpen = false;
@@ -683,6 +697,9 @@ namespace Outstander.Scenes
 
         public void JumpToStage(GameStage stage)
         {
+            if (_beachShotsRoutine != null) { StopCoroutine(_beachShotsRoutine); _beachShotsRoutine = null; }
+            endingCinematicDirector?.StopCinematic(restoreHud: true);
+            endingCinematicDirector?.RestoreDefaultStaging();
             _pauseOpen = false;
             _calendarOpen = false;
             _prisonCalendarOpen = false;
@@ -1500,6 +1517,46 @@ namespace Outstander.Scenes
             }
         }
 
+        private string ComputeDistanceLabelForEvent(string eventId)
+        {
+            if (playerController == null) return "";
+            string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
+            if (_algiersEventSpots.TryGetValue(norm, out var spot) && spot != null)
+            {
+                float d = Vector3.Distance(playerController.transform.position, spot.transform.position);
+                return $"约 {d:F0}m";
+            }
+            return "";
+        }
+
+        private Vector2 ComputeDynamicMapPinPos(string eventId)
+        {
+            string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
+            if (norm == "marie")
+            {
+                var b = Engine.Bonds[NpcId.Marie];
+                bool atCinema = (b.casualHangouts == 1 || b.casualHangouts == 2) && !b.CanTriggerMilestone && !b.IsFinalized;
+                return atCinema ? new Vector2(0.62f, 0.36f) : new Vector2(0.15f, 0.72f);
+            }
+            if (norm == "raymond")
+            {
+                var b = Engine.Bonds[NpcId.Raymond];
+                if (b.CanTriggerMilestone) return new Vector2(0.49f, 0.16f);
+                if (b.casualHangouts == 1) return new Vector2(0.39f, 0.49f);
+                return new Vector2(0.71f, 0.33f);
+            }
+            if (norm == "robot")
+            {
+                var b = Engine.Bonds[NpcId.RobotWoman];
+                return (b.casualHangouts == 1 && !b.IsFinalized) ? new Vector2(0.39f, 0.56f) : new Vector2(0.63f, 0.48f);
+            }
+            if (norm == "celeste") return new Vector2(0.56f, 0.51f);
+            if (norm == "boss") return new Vector2(0.74f, 0.64f);
+            if (norm == "salamano") return new Vector2(0.14f, 0.36f);
+            if (norm == "balcony") return new Vector2(0.35f, 0.17f);
+            return new Vector2(0.45f, 0.45f);
+        }
+
         private List<CalendarCardSpec> BuildAlgiersMapCardsForCurrentDay()
         {
             var list = new List<CalendarCardSpec>();
@@ -1511,16 +1568,19 @@ namespace Outstander.Scenes
             list.Add(new CalendarCardSpec
             {
                 id = "marie",
-                locationTitle = marieMs ? "【转折】海滨栈道 · 玛丽的求婚拷问" : (marieBond.casualHangouts >= 2 ? "海滨街角 · 傍晚流言与并肩" : "城外海滨木筏 · 咸湿午后"),
+                locationTitle = marieMs ? "【转折】西港浴场栈桥 · 玛丽的求婚拷问" : ((marieBond.casualHangouts == 1 || marieBond.casualHangouts == 2) ? "费尔南德尔影院 · 傍晚流言与并肩" : "西港浴场浮筏 · 咸湿午后"),
                 npcTag = $"玛丽 · {(marieMs ? "关键抉择" : (marieBond.casualHangouts >= 2 ? "暗流渐起" : "日常相处"))}",
                 summary = marieLocked ? marieReason : (marieMs
-                    ? "几次海泳之后，穿红橙条纹裙的玛丽直视着你，想听一句关于爱的实话。"
-                    : (marieBond.casualHangouts >= 2
-                        ? "散场后的街区闷热，玛丽走在你身侧，街坊的低语飘了过来。"
-                        : "和玛丽坐巴士去城外海滩游泳，趴在晒烫的木筏上吹风。")),
+                    ? "几次海泳之后，穿红橙条纹裙的玛丽站在西港浴场栈桥尽头直视着你，想听一句关于爱的实话。"
+                    : ((marieBond.casualHangouts == 1 || marieBond.casualHangouts == 2)
+                        ? "费尔南德尔影院散场后的街角闷热，玛丽走在你身侧，街坊的低语飘了过来。"
+                        : "在西港木栈桥与浮筏旁游泳晒太阳，吹着地中海咸湿的午后微风。")),
+                distanceLabel = ComputeDistanceLabelForEvent("marie"),
+                customMapPinPos = ComputeDynamicMapPinPos("marie"),
                 accentColor = Palette.MarieStripeCrimson,
                 locked = marieLocked,
-                onSelect = () => TrackAlgiersEventFromMap("marie")
+                onSelect = () => TrackAlgiersEventFromMap("marie"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("marie")
             });
 
             // 2. Celeste
@@ -1530,16 +1590,19 @@ namespace Outstander.Scenes
             list.Add(new CalendarCardSpec
             {
                 id = "celeste",
-                locationTitle = celMs ? "【转折】塞莱斯特餐馆 · 茴香酒与真挚锚点" : (celBond.casualHangouts >= 1 ? "小餐馆 · 冰水与街坊流言" : "塞莱斯特小餐馆 · 热炖牛肉"),
+                locationTitle = celMs ? "【转折】塞莱斯特餐馆 · 茴香酒与真挚锚点" : (celBond.casualHangouts >= 1 ? "塞莱斯特餐馆 · 冰水与街坊流言" : "塞莱斯特餐馆 · 露台热炖牛肉"),
                 npcTag = $"塞莱斯特 · {(celMs ? "真挚锚点" : (celBond.casualHangouts >= 1 ? "暗流渐起" : "日常简餐"))}",
                 summary = celLocked ? celReason : (celMs
                     ? "午后空荡的餐馆里，塞莱斯特解下围裙坐到你对面，倒了两杯茴香酒。"
                     : (celBond.casualHangouts >= 1
                         ? "临桌码头工正低声议论葬礼传闻，塞莱斯特端来一杯冰水。"
                         : "在塞莱斯特的油布桌前吃顿咸香炖牛肉，听海风拍打门帘。")),
+                distanceLabel = ComputeDistanceLabelForEvent("celeste"),
+                customMapPinPos = ComputeDynamicMapPinPos("celeste"),
                 accentColor = Palette.TurquoiseSea,
                 locked = celLocked,
-                onSelect = () => TrackAlgiersEventFromMap("celeste")
+                onSelect = () => TrackAlgiersEventFromMap("celeste"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("celeste")
             });
 
             // 3. Robot Woman
@@ -1549,16 +1612,19 @@ namespace Outstander.Scenes
             list.Add(new CalendarCardSpec
             {
                 id = "robot",
-                locationTitle = robotMs ? "【转折】餐馆临窗 · 递来的广播节目表" : (robotBond.casualHangouts >= 1 ? "阿尔及尔骑楼 · 街角尾随与秩序" : "临窗卡座 · 自动人偶女人"),
-                npcTag = $"自动人偶女人 · {(robotMs ? "规律同化" : (robotBond.casualHangouts >= 1 ? "机械诱惑" : "静默观察"))}",
+                locationTitle = robotMs ? "【转折】餐馆临窗 · 递来的广播节目表" : (robotBond.casualHangouts == 1 ? "里昂街电车站 · 街角尾随与秩序" : "餐馆临窗卡座 · 自动人偶女人"),
+                npcTag = $"自动人偶女人 · {(robotMs ? "规律同化" : (robotBond.casualHangouts == 1 ? "机械诱惑" : "静默观察"))}",
                 summary = robotLocked ? robotReason : (robotMs
                     ? "戴柠檬黄圆顶礼帽的女人把一份空白时刻表推到你面前：『把每一格填满，就不会失控。』"
-                    : (robotBond.casualHangouts >= 1
-                        ? "她如精准的子弹走出餐馆，你出于闲散好奇在烈日阴影里跟了三条街。"
+                    : (robotBond.casualHangouts == 1
+                        ? "她如精准的子弹走出餐馆停在里昂街电车站前，你出于闲散好奇在烈日阴影里跟了过来。"
                         : "看她像上了发条般切开面包，用削尖的铅笔在广播节目单上画满小钩。")),
+                distanceLabel = ComputeDistanceLabelForEvent("robot"),
+                customMapPinPos = ComputeDynamicMapPinPos("robot"),
                 accentColor = Palette.AccentCanary,
                 locked = robotLocked,
-                onSelect = () => TrackAlgiersEventFromMap("robot")
+                onSelect = () => TrackAlgiersEventFromMap("robot"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("robot")
             });
 
             // 4. Salamano
@@ -1568,16 +1634,19 @@ namespace Outstander.Scenes
             list.Add(new CalendarCardSpec
             {
                 id = "salamano",
-                locationTitle = salMs ? "【转折】楼梯口 · 失狗之夜与老城港口" : (salBond.casualHangouts >= 1 ? "公寓台阶 · 药膏气味与谈起母亲" : "公寓楼梯走廊 · 柠檬黄狗绳"),
+                locationTitle = salMs ? "【转折】老城煤油灯巷口 · 失狗之夜与寻狗" : (salBond.casualHangouts >= 1 ? "老城拱巷 · 药膏气味与谈起母亲" : "老城卡斯巴拱巷 · 柠檬黄狗绳"),
                 npcTag = $"老萨拉马诺 · {(salMs ? "老城寻狗" : (salBond.casualHangouts >= 1 ? "暗流渐起" : "日常偶遇"))}",
                 summary = salLocked ? salReason : (salMs
-                    ? "那条老狗彻底走丢了。隔着虚掩的房门传来压抑抽泣，或许可以陪他去老城港口找一找。"
+                    ? "那条老狗彻底走丢了。老城拱桥煤油灯下传来老人压抑的抽泣，或许可以陪他去西港找一找。"
                     : (salBond.casualHangouts >= 1
-                        ? "傍晚老人坐在台阶上给老狗涂药膏，忽然压低声音提起养老院与你的母亲。"
-                        : "柠檬黄狗绳绷得笔直，老人一边咒骂老狗，一边和它步调一致地挪下楼。")),
+                        ? "傍晚老人坐在拱巷台阶上给老狗涂药膏，忽然压低声音提起养老院与你的母亲。"
+                        : "柠檬黄狗绳绷得笔直，老人一边咒骂老狗，一边和它步调一致地挪过拱巷。")),
+                distanceLabel = ComputeDistanceLabelForEvent("salamano"),
+                customMapPinPos = ComputeDynamicMapPinPos("salamano"),
                 accentColor = Palette.SunGold,
                 locked = salLocked,
-                onSelect = () => TrackAlgiersEventFromMap("salamano")
+                onSelect = () => TrackAlgiersEventFromMap("salamano"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("salamano")
             });
 
             // 5. Raymond
@@ -1587,16 +1656,19 @@ namespace Outstander.Scenes
             list.Add(new CalendarCardSpec
             {
                 id = "raymond",
-                locationTitle = rayMs ? "【转折】雷蒙屋里 · 红酒血肠与代写设局信" : (rayBond.casualHangouts >= 1 ? "电车站阴影 · 街口的注视" : "街角台球吧 · 紫红手绷带"),
-                npcTag = $"雷蒙 · {(rayMs ? "道德分水岭" : (rayBond.casualHangouts >= 1 ? "暗流渐起" : "日常闲聊"))}",
+                locationTitle = rayMs ? "【转折】二楼走廊雷蒙房门 · 红酒血肠与代写信" : (rayBond.casualHangouts == 1 ? "里昂街电车站阴影 · 街口的注视" : "东南角台球吧 · 紫红手绷带"),
+                npcTag = $"雷蒙 · {(rayMs ? "道德分水岭" : (rayBond.casualHangouts == 1 ? "暗流渐起" : "日常闲聊"))}",
                 summary = rayLocked ? rayReason : (rayMs
-                    ? "红酒与血肠已经摆好，雷蒙把钢笔推过来，想请你替他写一封羞辱并诱骗情妇的信。"
-                    : (rayBond.casualHangouts >= 1
-                        ? "雷蒙指着马路对面抽烟的年轻人，邀你过几天去他屋里吃血肠喝红酒。"
-                        : "雷蒙缠着紫红手绷带靠在台球桌旁，邀你喝杯茴香酒。")),
+                    ? "顺外楼梯登上公寓二楼，红酒与血肠已经摆好，雷蒙想请你替他写一封羞辱并诱骗情妇的信。"
+                    : (rayBond.casualHangouts == 1
+                        ? "雷蒙躲在里昂街电车站阴影里，指着马路对面抽烟的身影邀你过两天去楼上喝红酒。"
+                        : "雷蒙缠着紫红手绷带靠在台球吧门廊下，邀你喝杯茴香酒。")),
+                distanceLabel = ComputeDistanceLabelForEvent("raymond"),
+                customMapPinPos = ComputeDynamicMapPinPos("raymond"),
                 accentColor = Palette.RaymondTieCobalt,
                 locked = rayLocked,
-                onSelect = () => TrackAlgiersEventFromMap("raymond")
+                onSelect = () => TrackAlgiersEventFromMap("raymond"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("raymond")
             });
 
             // 6. Boss
@@ -1606,31 +1678,73 @@ namespace Outstander.Scenes
             list.Add(new CalendarCardSpec
             {
                 id = "boss",
-                locationTitle = bossMs ? "【转折】货运行办公室 · 巴黎调职提议" : (bossBond.casualHangouts >= 1 ? "港口窗前 · 试探你的野心" : "港口货运行 · 航运提单与销假"),
+                locationTitle = bossMs ? "【转折】东港货运行 · 巴黎调职提议" : (bossBond.casualHangouts >= 1 ? "东港吊机码头 · 试探你的野心" : "东港货运行 · 航运提单与销假"),
                 npcTag = $"货运行老板 · {(bossMs ? "世俗升迁" : (bossBond.casualHangouts >= 1 ? "职场试探" : "职场日常"))}",
                 summary = bossLocked ? bossReason : (bossMs
-                    ? "老板提起巴黎新分社的体面职位，等着你流露出年轻人应有的上进心。"
+                    ? "老板在东港货运行提起巴黎新分社的体面职位，等着你流露出年轻人应有的上进心。"
                     : (bossBond.casualHangouts >= 1
-                        ? "老板指着窗外吞吐货物的蒸汽轮船，问你有没有往高处走的野心。"
+                        ? "老板站在港口吊机旁指着吞吐货物的蒸汽轮船，问你有没有往高处走的野心。"
                         : "核对四个小时航运提单，应付老板关于母亲后事的几句试探。")),
+                distanceLabel = ComputeDistanceLabelForEvent("boss"),
+                customMapPinPos = ComputeDynamicMapPinPos("boss"),
                 accentColor = Palette.CobaltSky,
                 locked = bossLocked,
-                onSelect = () => TrackAlgiersEventFromMap("boss")
+                onSelect = () => TrackAlgiersEventFromMap("boss"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("boss")
             });
 
-            // 7. Balcony
+            // 7. Balcony (Real 2nd Floor y = 4.35m!)
             list.Add(new CalendarCardSpec
             {
                 id = "balcony",
-                locationTitle = "二楼铁艺阳台 · 抽烟独处 / 入睡",
+                locationTitle = "二楼实景铁艺阳台 · 抽烟独处 / 入睡",
                 npcTag = "独处放空 · 随时可用",
-                summary = "不想应付任何人。走回阳台反坐椅子看红黄电车驶过，在热风里消磨这一时段。",
+                summary = "沿外阶登上二楼铁艺阳台，反坐椅子俯瞰里昂街红黄电车与滑稽影院，在热风里消磨这一时段。",
+                distanceLabel = ComputeDistanceLabelForEvent("balcony"),
+                customMapPinPos = ComputeDynamicMapPinPos("balcony"),
                 accentColor = Palette.ActorCoolSlate,
                 locked = false,
-                onSelect = () => TrackAlgiersEventFromMap("balcony")
+                onSelect = () => TrackAlgiersEventFromMap("balcony"),
+                onFastTravel = () => FastTravelToAlgiersEventFromMap("balcony")
             });
 
             return list;
+        }
+
+        private void FastTravelToAlgiersEventFromMap(string eventId)
+        {
+            string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
+            if (IsAlgiersEventLocked(norm, out _)) return;
+
+            _trackedAlgiersEventId = norm;
+            CloseAlgiersCalendar();
+
+            if (_algiersEventSpots.TryGetValue(norm, out var spot) && spot != null && playerController != null)
+            {
+                Vector3 targetPos = spot.transform.position;
+                Vector3 approachOffset;
+                if (norm == "balcony")
+                {
+                    approachOffset = new Vector3(1.15f, 0.08f, -0.55f);
+                }
+                else
+                {
+                    Vector3 fwd = spot.transform.forward;
+                    fwd.y = 0f;
+                    if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+                    approachOffset = fwd.normalized * 1.95f + Vector3.up * 0.06f;
+                }
+                Vector3 dest = targetPos + approachOffset;
+                Vector3 toTarget = (targetPos - dest);
+                toTarget.y = 0f;
+                float yaw = toTarget.sqrMagnitude > 0.01f
+                    ? Quaternion.LookRotation(toTarget.normalized, Vector3.up).eulerAngles.y
+                    : 0f;
+                playerController.TeleportTo(dest, yaw, 2f);
+            }
+
+            ShowAlgiersStreetExplorationHint(
+                $"已快速抵达：{GetAlgiersEventShortTitle(norm)} — 按 [E] 立即开始互动。");
         }
 
         private void TrackAlgiersEventFromMap(string eventId)
@@ -2606,18 +2720,8 @@ namespace Outstander.Scenes
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
 
-            audioDirector?.PlayTriggerClick();
-            audioDirector?.PlayGunshotEcho();
-            handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
-            handsAnimator?.TriggerRecoil();
-            handsAnimator?.SetTremor(0.95f);
-
-            // Trigger Musa's collapse animation on gunshot!
-            if (beachRoot != null)
-            {
-                var musaPose = beachRoot.GetComponentInChildren<ActorPoseInitializer>(true);
-                musaPose?.PlayState("Musa_Collapse", 0.12f);
-            }
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
 
             Engine.AddEvidence(
                 "E12_BEACH_SHOTS",
@@ -2626,8 +2730,51 @@ namespace Outstander.Scenes
                 "如同在不幸之门上接连叩响的四声重击——冷血蓄意的补枪！",
                 "法医与检察官");
 
-            playerController?.SetControlMode(false, true);
-            worldInteractor?.SetEnabled(false);
+            if (_beachShotsRoutine != null) StopCoroutine(_beachShotsRoutine);
+            _beachShotsRoutine = StartCoroutine(RunBeachFiveShotSequence());
+        }
+
+        private IEnumerator RunBeachFiveShotSequence()
+        {
+            // Shot 1: Decisive heavy first gunshot + muzzle flash + camera kick + Musa impact stagger & collapse!
+            audioDirector?.PlayTriggerClick();
+            audioDirector?.PlayGunshotEcho();
+            handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
+            handsAnimator?.TriggerRecoil(1.25f);
+            handsAnimator?.TriggerMuzzleFlash(0.08f);
+            handsAnimator?.SetTremor(0.95f);
+            playerController?.TriggerCameraPunch(
+                new Vector3(0f, -0.02f, -0.08f),
+                new Vector3(-5.5f, 0.8f, 1.8f),
+                0.035f,
+                0.28f);
+
+            if (beachRoot != null)
+            {
+                var musaPose = beachRoot.GetComponentInChildren<ActorPoseInitializer>(true);
+                musaPose?.PlayState("Musa_Collapse", 0.06f);
+                musaPose?.TriggerImpulse(ActorImpulse.RecoilStagger, 1.3f);
+            }
+
+            // Heavy Camusian silence between the 1st shot and the 4 rapid knocks on the door of unhappiness
+            yield return new WaitForSeconds(0.85f);
+
+            for (int shot = 0; shot < 4; shot++)
+            {
+                audioDirector?.PlayGunshotEcho();
+                handsAnimator?.TriggerRecoil(0.95f);
+                handsAnimator?.TriggerMuzzleFlash(0.065f);
+                float yawKick = (shot % 2 == 0) ? 0.65f : -0.65f;
+                float rollKick = (shot % 2 == 0) ? 1.45f : -1.45f;
+                playerController?.TriggerCameraPunch(
+                    new Vector3(0f, -0.015f, -0.06f),
+                    new Vector3(-4.2f, yawKick, rollKick),
+                    0.026f,
+                    0.22f);
+                yield return new WaitForSeconds(0.38f);
+            }
+
+            _beachShotsRoutine = null;
 
             ShowDialogueBeat(
                 "【五声枪响】\n扳机松动了。清脆而震耳的爆裂声撕开正午的寂静。一切都结束了。你抖掉汗水和阳光，知道自己打破了这片海滩上非同寻常的寂静。于是你又对着一动不动的躯体连开了四枪——仿佛在不幸之门上接连叩响了四下短促的重击。",
@@ -2722,6 +2869,9 @@ namespace Outstander.Scenes
             if (_trialStep == 1)
             {
                 marionetteStage?.SetTheaterActive(true, 1.0f);
+                marionetteStage?.TriggerGavelPuppetYank(1.1f);
+                TriggerCourtProsecutorSlam(1.15f);
+                playerController?.TriggerCameraPunch(new Vector3(0f, -0.02f, -0.04f), new Vector3(-3.0f, 0.5f, 1.2f), 0.024f, 0.26f);
                 vertigoDirector?.SetVertigoTarget(0.82f);
                 audioDirector?.SetPhysiologicalState(0.76f, 0.72f, false);
                 audioDirector?.PlayPuppetSnap();
@@ -2817,6 +2967,9 @@ namespace Outstander.Scenes
                 audioDirector?.PlayGavelStrike();
                 audioDirector?.PlayPuppetSnap();
                 marionetteStage?.SetTheaterActive(true, 1.15f);
+                marionetteStage?.TriggerGavelPuppetYank(1.15f);
+                TriggerCourtProsecutorSlam(1.15f);
+                playerController?.TriggerCameraPunch(new Vector3(0f, -0.028f, -0.05f), new Vector3(-3.6f, -0.6f, 1.6f), 0.028f, 0.30f);
                 vertigoDirector?.SetVertigoTarget(0.92f);
 
                 int witnessCount = Engine.CountAuthenticWitnesses();
@@ -2856,6 +3009,7 @@ namespace Outstander.Scenes
             _catharsisActive = false;
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
+            endingCinematicDirector?.RestoreDefaultStaging();
 
             bool hasPrisonZone = prisonRoot != null;
             SetZoneActive(vigil: false, algiers: false, beach: false, court: !hasPrisonZone, prison: hasPrisonZone);
@@ -2939,6 +3093,15 @@ namespace Outstander.Scenes
                 presentation: ChoicePresentation.TornPaper);
         }
 
+        private void TriggerCourtProsecutorSlam(float intensity)
+        {
+            if (courtRoot == null) return;
+            Transform pros = courtRoot.Find("Court_Prosecutor");
+            if (pros == null) return;
+            var pose = pros.GetComponentInChildren<ActorPoseInitializer>(true);
+            pose?.TriggerImpulse(ActorImpulse.SlamLectern, intensity);
+        }
+
         private void TriggerChaplainCatharsisBurst()
         {
             if (_chaplainResolved) return;
@@ -2946,10 +3109,20 @@ namespace Outstander.Scenes
             DisarmHoldAction();
 
             Engine.BurstAtChaplain = true;
+
+            // Physical two-hand collar surge + heavy camera lunge + Chaplain recoil stagger!
+            handsAnimator?.TriggerTwoHandSurge(0.60f);
+            playerController?.TriggerCameraPunch(
+                new Vector3(0f, 0.01f, 0.09f),
+                new Vector3(-3.8f, 0f, 1.6f),
+                0.03f,
+                0.34f);
+
             if (prisonRoot != null)
             {
                 var chaplainPose = prisonRoot.GetComponentInChildren<ActorPoseInitializer>(true);
-                chaplainPose?.PlayState("Chaplain_Hands", 0.2f);
+                chaplainPose?.PlayState("Chaplain_Recoil_Stagger", 0.08f);
+                chaplainPose?.TriggerImpulse(ActorImpulse.RecoilStagger, 1.25f);
             }
             EndingId resolved = Engine.EvaluateTrialEnding();
 
@@ -3135,7 +3308,6 @@ namespace Outstander.Scenes
         private void FinishWithEnding(EndingId ending)
         {
             ResolvedEnding = ending;
-            CurrentStage = GameStage.JudicialDossier;
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
@@ -3143,16 +3315,31 @@ namespace Outstander.Scenes
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
 
-            if (ending == EndingId.MarionetteMask_3C)
-            {
-                marionetteStage?.AttachStringsToPlayerHands();
-            }
-
             playerController?.SetControlMode(false, false);
             worldInteractor?.SetEnabled(false);
             ordealController?.SetOrdealState(false);
             ui?.CancelActiveChoiceTransition();
             ui?.HideInteractPrompt();
+
+            if (endingCinematicDirector != null && Application.isPlaying)
+            {
+                endingCinematicDirector.PlayEndingCinematic(ending, () => ShowFinalJudicialDossier(ending));
+            }
+            else
+            {
+                ShowFinalJudicialDossier(ending);
+            }
+        }
+
+        private void ShowFinalJudicialDossier(EndingId ending)
+        {
+            CurrentStage = GameStage.JudicialDossier;
+            if (ending == EndingId.MarionetteMask_3C)
+            {
+                marionetteStage?.AttachStringsToPlayerHands();
+            }
+            ui?.SetGameplayHudChromeVisible(true);
+            ui?.ShowEndingCinematicOverlay(false);
             ui?.ShowJudicialDossier(ending, Engine);
         }
 
@@ -3239,8 +3426,6 @@ namespace Outstander.Scenes
             GameObject npcGo = scheduleDirector.GetAlgiersNpcObject(eventKey);
             if (npcGo == null) return;
 
-            _activeDialogueNpcTransform = npcGo.transform;
-            _activeDialoguePrevRot = npcGo.transform.localRotation;
             _activeDialoguePose = npcGo.GetComponentInChildren<ActorPoseInitializer>(true);
             _hasActiveDialogueNpc = true;
 
@@ -3252,10 +3437,11 @@ namespace Outstander.Scenes
                     toPlayer.y = 0f;
                     if (toPlayer.sqrMagnitude > 0.01f)
                     {
-                        npcGo.transform.rotation = Quaternion.LookRotation(toPlayer.normalized, Vector3.up);
+                        _activeDialoguePose.SetFacingOverride(Quaternion.LookRotation(toPlayer.normalized, Vector3.up), 5.5f);
                     }
                     _activeDialoguePose.PlayState("Talk_Restrained", 0.2f);
                 }
+                _activeDialoguePose.TriggerImpulse(ActorImpulse.EmphaticNod, 0.72f);
                 if (playerCameraPivot != null)
                 {
                     _activeDialoguePose.SetTemporaryLookTarget(playerCameraPivot);
@@ -3269,14 +3455,10 @@ namespace Outstander.Scenes
             if (_activeDialoguePose != null)
             {
                 _activeDialoguePose.ClearTemporaryLookTarget();
+                _activeDialoguePose.ClearFacingOverride(4.0f);
                 _activeDialoguePose.RevertToInitialState(0.25f);
             }
-            if (_activeDialogueNpcTransform != null)
-            {
-                _activeDialogueNpcTransform.localRotation = _activeDialoguePrevRot;
-            }
             _activeDialoguePose = null;
-            _activeDialogueNpcTransform = null;
             _hasActiveDialogueNpc = false;
         }
 

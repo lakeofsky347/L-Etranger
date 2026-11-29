@@ -1099,9 +1099,12 @@ namespace Outstander.UI
         public string locationTitle;
         public string npcTag;
         public string summary;
+        public string distanceLabel;
         public Color accentColor;
         public bool locked;
+        public Vector2? customMapPinPos;
         public Action onSelect;
+        public Action onFastTravel;
     }
 
     /// <summary>
@@ -1157,6 +1160,11 @@ namespace Outstander.UI
         private GameObject _closeMapBtnObj;
 
         // Top-Left Cotton Bookmark & Open-Air HUD
+        private GameObject _hudBookmarkRoot;
+        private GameObject _hudKeyLegendObj;
+        private GameObject _hudReticleHaloObj;
+        private GameObject _hudReticleDotObj;
+        private bool _hudChromeVisible = true;
         private TextMeshProUGUI _hudDateText;
         private TextMeshProUGUI _hudTempText;
         private Image _hudTempSealImg;
@@ -1164,6 +1172,14 @@ namespace Outstander.UI
         private readonly List<Image> _hudSlotPips = new List<Image>();
         private GameObject _hudPipsRow;
         private TextMeshProUGUI _gazeHintText;
+
+        // 3D Ending Cinematic Editorial Overlay (translucent letterbox + lower-third ivory title & epigraph)
+        private GameObject _endingCinematicOverlay;
+        private CanvasGroup _endingOverlayGroup;
+        private TextMeshProUGUI _endingOverlayTitleText;
+        private TextMeshProUGUI _endingOverlayEpigraphText;
+        private GameObject _endingOverlayDividerObj;
+        private bool _endingOverlayVisible;
 
         // Open-Air Subtitles + Whisper-Soft Feathered Scrim
         private Image _subtitleScrimImg;
@@ -1218,6 +1234,10 @@ namespace Outstander.UI
         private TextMeshProUGUI _previewNpcText;
         private TextMeshProUGUI _previewSummaryText;
         private TextMeshProUGUI _previewActionHintText;
+        private GameObject _previewActionButtonsRoot;
+        private Button _previewWalkBtn;
+        private Button _previewFastTravelBtn;
+        private CalendarCardSpec _activePreviewSpec;
         private Action _calendarOnClose;
         private readonly List<RectTransform> _pulsingPinRings = new List<RectTransform>();
 
@@ -1299,10 +1319,13 @@ namespace Outstander.UI
         private readonly List<RectTransform> _fadingUnselectedRts = new List<RectTransform>();
         private readonly List<Vector2> _fadingUnselectedStartPos = new List<Vector2>();
 
-        // Mode A — Full-Screen Trapezoid Tear + Smoldering Ember Transition (~0.82s snappy!)
-        private const float TornRipDuration = 0.82f;
-        private const float TearPhaseDuration = 0.28f;
-        private const float BurnStartTime = 0.24f;
+        // Mode A — Full-Screen Trapezoid Tear + Smoldering Ember Transition (1.62s: anticipation -> fibrous tear -> ember burn)
+        private const float TornRipDuration = 1.62f;
+        private const float AnticipationDuration = 0.16f;
+        private const float TearPhaseDuration = 0.56f;
+        private const float BurnStartTime = 0.62f;
+        private const float TornSkipReadyTime = 1.05f;
+        private const float UnselectedFadeDuration = 0.28f;
         private GameObject _canvasTearOverlayObj;
         private RawImage _canvasTearRawImg;
         private Material _canvasTearMat;
@@ -1311,9 +1334,13 @@ namespace Outstander.UI
         private CanvasGroup _leadingStripGroup;
         private Vector2 _leadingStripStartPos;
         private float _leadingStripStartAngle;
+        private Color _tearPaperTint = PaperIvory;
+        private Vector2 _tearChosenSize = new Vector2(544f, 102f);
+        private int _tearChosenIndex;
         private float _tearStripCenterY = 0.5f;
         private float _tearStripHalfH = 0.052f;
         private float _tearSeed = 1.0f;
+        private bool _tearShredsSpawned;
         private bool _emberParticlesSpawned;
         private bool _suppressCancelDuringCanvasTear;
         private readonly List<PaperShredState> _ripShreds = new List<PaperShredState>();
@@ -1326,9 +1353,9 @@ namespace Outstander.UI
         private static readonly int ShaderPropFlareBot = Shader.PropertyToID("_FlareBot");
         private static readonly int ShaderPropSeed = Shader.PropertyToID("_Seed");
 
-        // Mode B — CardToSubtitleFlight actors
-        private const float CardFlightDuration = 0.42f;
-        private const float CardHoldDuration = 0.44f;
+        // Mode B — CardToSubtitleFlight actors (1.12s total: 0.52s flight + 0.60s hold)
+        private const float CardFlightDuration = 0.52f;
+        private const float CardHoldDuration = 0.60f;
         private GameObject _flyingCardObj;
         private RectTransform _flyingCardRt;
         private CanvasGroup _flyingCardBackingGroup;
@@ -1410,6 +1437,7 @@ namespace Outstander.UI
             canvasGo.AddComponent<GraphicRaycaster>();
 
             BuildEditorialGameplayHud(canvasGo.transform);
+            BuildEndingCinematicOverlay(canvasGo.transform);
             BuildInteractAndHoldPrompts(canvasGo.transform);
             BuildDayTransitionBanner(canvasGo.transform);
             BuildAlgiersEventMapOverlay(canvasGo.transform);
@@ -1423,6 +1451,8 @@ namespace Outstander.UI
             IsPauseMenuOpen = false;
             _interactPromptRequested = false;
             _holdPromptRequested = false;
+            _hudChromeVisible = true;
+            _endingOverlayVisible = false;
             // Pre-warm the full-screen trapezoid tear & ember material at startup to avoid first-click Metal shader hitch
             GetOrCreateCanvasTearMaterial();
             RefreshLayerVisibility();
@@ -1448,6 +1478,7 @@ namespace Outstander.UI
 
             // --- TOP-LEFT FOLDED COTTON-PAPER DATE & WEATHER BOOKMARK ---
             var bookmarkAnchor = new GameObject("EditorialDateBookmark");
+            _hudBookmarkRoot = bookmarkAnchor;
             bookmarkAnchor.transform.SetParent(_letterboxGroup.transform, false);
             var bRt = bookmarkAnchor.AddComponent<RectTransform>();
             bRt.anchorMin = new Vector2(0f, 1f);
@@ -1563,6 +1594,7 @@ namespace Outstander.UI
 
             // Top-right understated open-air key legend
             var keyHint = CJKFontProvider.CreateText("KeyLegend", _letterboxGroup.transform, "[M] / [Tab]  阿尔及尔地图      [Esc]  菜单设置", 17.5f, new Color(0.99f, 0.97f, 0.93f, 0.88f), TextAlignmentOptions.Right, openAirOutline: true);
+            _hudKeyLegendObj = keyHint.gameObject;
             keyHint.characterSpacing = 1.2f;
             var khRt = keyHint.rectTransform;
             khRt.anchorMin = new Vector2(1f, 1f);
@@ -1573,10 +1605,12 @@ namespace Outstander.UI
 
             // --- DIEGETIC CENTER RETICLE (crisp ivory pinpoint + faint indigo rim) ---
             var reticleHalo = CJKFontProvider.CreateShape("ReticleHalo", _letterboxGroup.transform, CJKFontProvider.GetCircleSprite(), new Color(0.09f, 0.14f, 0.24f, 0.36f));
+            _hudReticleHaloObj = reticleHalo.gameObject;
             reticleHalo.rectTransform.anchorMin = reticleHalo.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             reticleHalo.rectTransform.sizeDelta = new Vector2(9f, 9f);
 
             var reticleDot = CJKFontProvider.CreateShape("ReticleDot", _letterboxGroup.transform, CJKFontProvider.GetCircleSprite(), SubtitleIvory);
+            _hudReticleDotObj = reticleDot.gameObject;
             reticleDot.rectTransform.anchorMin = reticleDot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             reticleDot.rectTransform.sizeDelta = new Vector2(5f, 5f);
 
@@ -1677,6 +1711,102 @@ namespace Outstander.UI
             transGo.transform.SetParent(_letterboxGroup.transform, false);
             _choiceTransitionRoot = transGo.AddComponent<RectTransform>();
             StretchFull(_choiceTransitionRoot);
+        }
+
+        // =====================================================================
+        // 1B. 3D ENDING CINEMATIC EDITORIAL LETTERBOX & LOWER-THIRD OVERLAY
+        // =====================================================================
+
+        private void BuildEndingCinematicOverlay(Transform root)
+        {
+            var overlayGo = new GameObject("EndingCinematicOverlay");
+            overlayGo.transform.SetParent(root, false);
+            _endingCinematicOverlay = overlayGo;
+            var rt = overlayGo.AddComponent<RectTransform>();
+            StretchFull(rt);
+
+            _endingOverlayGroup = overlayGo.AddComponent<CanvasGroup>();
+            _endingOverlayGroup.alpha = 1f;
+            _endingOverlayGroup.interactable = false;
+            _endingOverlayGroup.blocksRaycasts = false;
+
+            // Understated editorial translucent-scrim top letterbox bar
+            Color scrimBarCol = new Color(0.048f, 0.072f, 0.140f, 0.72f);
+            Color goldHairlineCol = new Color(AntiqueGold.r, AntiqueGold.g, AntiqueGold.b, 0.45f);
+
+            var topBar = CJKFontProvider.CreatePanel("EndingLetterboxTop", rt, scrimBarCol);
+            topBar.raycastTarget = false;
+            topBar.rectTransform.anchorMin = new Vector2(0f, 0.905f);
+            topBar.rectTransform.anchorMax = new Vector2(1f, 1f);
+            topBar.rectTransform.offsetMin = topBar.rectTransform.offsetMax = Vector2.zero;
+
+            var topRule = CJKFontProvider.CreatePanel("EndingTopRule", topBar.transform, goldHairlineCol);
+            topRule.raycastTarget = false;
+            topRule.rectTransform.anchorMin = new Vector2(0.06f, 0f);
+            topRule.rectTransform.anchorMax = new Vector2(0.94f, 0f);
+            topRule.rectTransform.pivot = new Vector2(0.5f, 0f);
+            topRule.rectTransform.sizeDelta = new Vector2(0f, 1f);
+
+            // Soft feathered atmospheric gradient lifting gently above lower-third title
+            var lowerScrim = CJKFontProvider.CreateShape("EndingLowerScrim", rt, CJKFontProvider.GetBottomScrimSprite(), Color.white);
+            lowerScrim.raycastTarget = false;
+            lowerScrim.rectTransform.anchorMin = new Vector2(0f, 0.135f);
+            lowerScrim.rectTransform.anchorMax = new Vector2(1f, 0.36f);
+            lowerScrim.rectTransform.offsetMin = lowerScrim.rectTransform.offsetMax = Vector2.zero;
+
+            // Understated editorial translucent-scrim bottom letterbox bar
+            var botBar = CJKFontProvider.CreatePanel("EndingLetterboxBottom", rt, new Color(0.048f, 0.072f, 0.140f, 0.78f));
+            botBar.raycastTarget = false;
+            botBar.rectTransform.anchorMin = new Vector2(0f, 0f);
+            botBar.rectTransform.anchorMax = new Vector2(1f, 0.135f);
+            botBar.rectTransform.offsetMin = botBar.rectTransform.offsetMax = Vector2.zero;
+
+            var botRule = CJKFontProvider.CreatePanel("EndingBottomRule", botBar.transform, goldHairlineCol);
+            botRule.raycastTarget = false;
+            botRule.rectTransform.anchorMin = new Vector2(0.06f, 1f);
+            botRule.rectTransform.anchorMax = new Vector2(0.94f, 1f);
+            botRule.rectTransform.pivot = new Vector2(0.5f, 1f);
+            botRule.rectTransform.sizeDelta = new Vector2(0f, 1f);
+
+            // Centered lower-third ivory ending title
+            _endingOverlayTitleText = CJKFontProvider.CreateText(
+                "EndingOverlayTitle",
+                rt,
+                "",
+                36f,
+                SubtitleIvory,
+                TextAlignmentOptions.Center,
+                openAirOutline: true);
+            _endingOverlayTitleText.fontStyle = FontStyles.Bold;
+            _endingOverlayTitleText.characterSpacing = 3.2f;
+            _endingOverlayTitleText.rectTransform.anchorMin = new Vector2(0.12f, 0.158f);
+            _endingOverlayTitleText.rectTransform.anchorMax = new Vector2(0.88f, 0.242f);
+            _endingOverlayTitleText.rectTransform.offsetMin = _endingOverlayTitleText.rectTransform.offsetMax = Vector2.zero;
+
+            // Delicate centered antique-gold rule separating title and epigraph
+            var midRule = CJKFontProvider.CreatePanel("EndingTitleDivider", rt, new Color(AntiqueGold.r, AntiqueGold.g, AntiqueGold.b, 0.72f));
+            midRule.raycastTarget = false;
+            _endingOverlayDividerObj = midRule.gameObject;
+            midRule.rectTransform.anchorMin = new Vector2(0.41f, 0.148f);
+            midRule.rectTransform.anchorMax = new Vector2(0.59f, 0.151f);
+            midRule.rectTransform.offsetMin = midRule.rectTransform.offsetMax = Vector2.zero;
+
+            // Centered lower-third ivory literary epigraph
+            _endingOverlayEpigraphText = CJKFontProvider.CreateText(
+                "EndingOverlayEpigraph",
+                rt,
+                "",
+                21.5f,
+                new Color(0.97f, 0.94f, 0.87f, 0.94f),
+                TextAlignmentOptions.Center,
+                openAirOutline: true);
+            _endingOverlayEpigraphText.lineSpacing = 7f;
+            _endingOverlayEpigraphText.characterSpacing = 1.4f;
+            _endingOverlayEpigraphText.rectTransform.anchorMin = new Vector2(0.14f, 0.024f);
+            _endingOverlayEpigraphText.rectTransform.anchorMax = new Vector2(0.86f, 0.132f);
+            _endingOverlayEpigraphText.rectTransform.offsetMin = _endingOverlayEpigraphText.rectTransform.offsetMax = Vector2.zero;
+
+            _endingCinematicOverlay.SetActive(false);
         }
 
         // =====================================================================
@@ -2061,17 +2191,66 @@ namespace Outstander.UI
             prevRule.rectTransform.anchorMax = new Vector2(0.95f, 0.550f);
             prevRule.rectTransform.offsetMin = prevRule.rectTransform.offsetMax = Vector2.zero;
 
-            _previewSummaryText = CJKFontProvider.CreateText("PreviewSummary", previewCard.transform, "在地图上查看阿尔及尔今日可触发的人物与事件，点击标记后走近交互。", 17.5f, IndigoInkSoft, TextAlignmentOptions.TopLeft);
-            _previewSummaryText.lineSpacing = 5f;
-            _previewSummaryText.rectTransform.anchorMin = new Vector2(0.05f, 0.21f);
-            _previewSummaryText.rectTransform.anchorMax = new Vector2(0.95f, 0.52f);
+            _previewSummaryText = CJKFontProvider.CreateText("PreviewSummary", previewCard.transform, "在地图上查看阿尔及尔今日可触发的人物与事件，点击标记后走近交互。", 17.0f, IndigoInkSoft, TextAlignmentOptions.TopLeft);
+            _previewSummaryText.lineSpacing = 4.5f;
+            _previewSummaryText.rectTransform.anchorMin = new Vector2(0.05f, 0.27f);
+            _previewSummaryText.rectTransform.anchorMax = new Vector2(0.95f, 0.53f);
             _previewSummaryText.rectTransform.offsetMin = _previewSummaryText.rectTransform.offsetMax = Vector2.zero;
 
-            _previewActionHintText = CJKFontProvider.CreateText("PreviewHint", previewCard.transform, "→ 点击设为步行目标，回到街道走近按 [E] 交互", 16.5f, MediterraneanCobalt, TextAlignmentOptions.MidlineLeft);
+            _previewActionHintText = CJKFontProvider.CreateText("PreviewHint", previewCard.transform, "→ 点击地标标定步行，或快速前往对应街区", 15.5f, MediterraneanCobalt, TextAlignmentOptions.MidlineLeft);
             _previewActionHintText.fontStyle = FontStyles.Bold;
             _previewActionHintText.rectTransform.anchorMin = new Vector2(0.05f, 0.05f);
-            _previewActionHintText.rectTransform.anchorMax = new Vector2(0.95f, 0.19f);
+            _previewActionHintText.rectTransform.anchorMax = new Vector2(0.95f, 0.22f);
             _previewActionHintText.rectTransform.offsetMin = _previewActionHintText.rectTransform.offsetMax = Vector2.zero;
+
+            // Compact dual action buttons inside preview card: [标定步行] + [快速前往]
+            _previewActionButtonsRoot = new GameObject("PreviewActionButtons");
+            _previewActionButtonsRoot.transform.SetParent(previewCard.transform, false);
+            var actRt = _previewActionButtonsRoot.AddComponent<RectTransform>();
+            actRt.anchorMin = new Vector2(0.05f, 0.055f);
+            actRt.anchorMax = new Vector2(0.95f, 0.235f);
+            actRt.offsetMin = actRt.offsetMax = Vector2.zero;
+
+            var walkImg = CJKFontProvider.CreatePaperPanel("PreviewWalkBtn", actRt, PaperArchival);
+            walkImg.rectTransform.anchorMin = new Vector2(0f, 0f);
+            walkImg.rectTransform.anchorMax = new Vector2(0.48f, 1f);
+            walkImg.rectTransform.offsetMin = walkImg.rectTransform.offsetMax = Vector2.zero;
+            AddInsetHairlineFrame(walkImg.rectTransform, IndigoInk, 2f, 1f);
+            _previewWalkBtn = walkImg.gameObject.AddComponent<Button>();
+            _previewWalkBtn.targetGraphic = walkImg;
+            _previewWalkBtn.onClick.AddListener(() =>
+            {
+                if (_activePreviewSpec != null && !_activePreviewSpec.locked)
+                {
+                    PlayUiTickSafe();
+                    _activePreviewSpec.onSelect?.Invoke();
+                }
+            });
+            var walkLbl = CJKFontProvider.CreateText("WalkBtnLbl", walkImg.transform, "标定步行", 16f, IndigoInk, TextAlignmentOptions.Center);
+            walkLbl.fontStyle = FontStyles.Bold;
+            StretchFull(walkLbl.rectTransform);
+
+            var ftImg = CJKFontProvider.CreatePaperPanel("PreviewFastTravelBtn", actRt, MediterraneanCobalt);
+            ftImg.rectTransform.anchorMin = new Vector2(0.52f, 0f);
+            ftImg.rectTransform.anchorMax = new Vector2(1f, 1f);
+            ftImg.rectTransform.offsetMin = ftImg.rectTransform.offsetMax = Vector2.zero;
+            AddInsetHairlineFrame(ftImg.rectTransform, AntiqueGold, 2f, 1f);
+            _previewFastTravelBtn = ftImg.gameObject.AddComponent<Button>();
+            _previewFastTravelBtn.targetGraphic = ftImg;
+            _previewFastTravelBtn.onClick.AddListener(() =>
+            {
+                if (_activePreviewSpec != null && !_activePreviewSpec.locked)
+                {
+                    PlayUiTickSafe();
+                    if (_activePreviewSpec.onFastTravel != null) _activePreviewSpec.onFastTravel.Invoke();
+                    else _activePreviewSpec.onSelect?.Invoke();
+                }
+            });
+            var ftLbl = CJKFontProvider.CreateText("FastTravelBtnLbl", ftImg.transform, "快速前往", 16f, PaperIvory, TextAlignmentOptions.Center);
+            ftLbl.fontStyle = FontStyles.Bold;
+            StretchFull(ftLbl.rectTransform);
+
+            _previewActionButtonsRoot.SetActive(false);
 
             _calendarOverlay.SetActive(false);
         }
@@ -2136,59 +2315,79 @@ namespace Outstander.UI
                 wave.rectTransform.offsetMin = wave.rectTransform.offsetMax = Vector2.zero;
             }
 
-            // Eastern Stone Harbor Jetty (cleanly attached to right shoreline away from Marie's pin)
+            // West Bathing Jetty + Floating Raft & East Harbor Cargo Crane Pier jutting into the bay
+            var westJetty = CJKFontProvider.CreatePaperPanel("WestBathingJetty", artRt, Palette.Hex("#DEC9A2"));
+            westJetty.raycastTarget = false;
+            westJetty.rectTransform.anchorMin = new Vector2(0.14f, 0.744f);
+            westJetty.rectTransform.anchorMax = new Vector2(0.19f, 0.828f);
+            westJetty.rectTransform.offsetMin = westJetty.rectTransform.offsetMax = Vector2.zero;
+            AddBorderFrame(westJetty.rectTransform, new Color(0.094f, 0.137f, 0.235f, 0.35f), 1f);
+
+            var raftSquare = CJKFontProvider.CreatePaperPanel("FloatingRaftArt", artRt, Palette.Hex("#E7DBBF"));
+            raftSquare.raycastTarget = false;
+            raftSquare.rectTransform.anchorMin = new Vector2(0.095f, 0.805f);
+            raftSquare.rectTransform.anchorMax = new Vector2(0.125f, 0.835f);
+            raftSquare.rectTransform.offsetMin = raftSquare.rectTransform.offsetMax = Vector2.zero;
+            AddBorderFrame(raftSquare.rectTransform, new Color(0.094f, 0.137f, 0.235f, 0.35f), 1f);
+
             var pier = CJKFontProvider.CreatePaperPanel("HarborPier", artRt, Palette.Hex("#E7DBBF"));
             pier.raycastTarget = false;
-            pier.rectTransform.anchorMin = new Vector2(0.84f, 0.744f);
-            pier.rectTransform.anchorMax = new Vector2(0.91f, 0.805f);
+            pier.rectTransform.anchorMin = new Vector2(0.81f, 0.744f);
+            pier.rectTransform.anchorMax = new Vector2(0.91f, 0.812f);
             pier.rectTransform.offsetMin = pier.rectTransform.offsetMax = Vector2.zero;
             AddBorderFrame(pier.rectTransform, new Color(0.094f, 0.137f, 0.235f, 0.35f), 1f);
 
-            var seaLabel = CJKFontProvider.CreateText("SeaTitle", artRt, "MEDITERRANEE  ·  地中海阿尔及尔湾", 18.5f, PaperIvory, TextAlignmentOptions.Center);
+            var seaLabel = CJKFontProvider.CreateText("SeaTitle", artRt, "MEDITERRANEE  ·  地中海贝尔库尔湾", 18.5f, PaperIvory, TextAlignmentOptions.Center);
             seaLabel.characterSpacing = 3.2f;
-            seaLabel.rectTransform.anchorMin = new Vector2(0.28f, 0.775f);
-            seaLabel.rectTransform.anchorMax = new Vector2(0.76f, 0.85f);
+            seaLabel.rectTransform.anchorMin = new Vector2(0.28f, 0.780f);
+            seaLabel.rectTransform.anchorMax = new Vector2(0.76f, 0.855f);
             seaLabel.rectTransform.offsetMin = seaLabel.rectTransform.offsetMax = Vector2.zero;
 
-            // Coastal Boulevard & Fine Cartographic Tramway Rails
+            // Harbor Promenade Boulevard (horizontal) + Central Rue de Lyon North-South Tramway Avenue!
             var mainRoad = CJKFontProvider.CreatePanel("MainBoulevard", artRt, new Color(0.89f, 0.82f, 0.67f, 0.75f));
             mainRoad.raycastTarget = false;
-            mainRoad.rectTransform.anchorMin = new Vector2(0.02f, 0.445f);
-            mainRoad.rectTransform.anchorMax = new Vector2(0.98f, 0.545f);
+            mainRoad.rectTransform.anchorMin = new Vector2(0.02f, 0.675f);
+            mainRoad.rectTransform.anchorMax = new Vector2(0.98f, 0.743f);
             mainRoad.rectTransform.offsetMin = mainRoad.rectTransform.offsetMax = Vector2.zero;
 
-            var tramTrack1 = CJKFontProvider.CreatePanel("TramTrack1", artRt, new Color(0.12f, 0.30f, 0.55f, 0.48f));
+            var rueDeLyon = CJKFontProvider.CreatePanel("RueDeLyonAvenue", artRt, new Color(0.89f, 0.82f, 0.67f, 0.78f));
+            rueDeLyon.raycastTarget = false;
+            rueDeLyon.rectTransform.anchorMin = new Vector2(0.415f, 0.145f);
+            rueDeLyon.rectTransform.anchorMax = new Vector2(0.515f, 0.743f);
+            rueDeLyon.rectTransform.offsetMin = rueDeLyon.rectTransform.offsetMax = Vector2.zero;
+
+            var tramTrack1 = CJKFontProvider.CreatePanel("TramTrack1", artRt, new Color(0.12f, 0.30f, 0.55f, 0.52f));
             tramTrack1.raycastTarget = false;
-            tramTrack1.rectTransform.anchorMin = new Vector2(0.02f, 0.488f);
-            tramTrack1.rectTransform.anchorMax = new Vector2(0.98f, 0.491f);
+            tramTrack1.rectTransform.anchorMin = new Vector2(0.448f, 0.165f);
+            tramTrack1.rectTransform.anchorMax = new Vector2(0.452f, 0.705f);
             tramTrack1.rectTransform.offsetMin = tramTrack1.rectTransform.offsetMax = Vector2.zero;
 
-            var tramTrack2 = CJKFontProvider.CreatePanel("TramTrack2", artRt, new Color(0.78f, 0.29f, 0.17f, 0.55f));
+            var tramTrack2 = CJKFontProvider.CreatePanel("TramTrack2", artRt, new Color(0.78f, 0.29f, 0.17f, 0.58f));
             tramTrack2.raycastTarget = false;
-            tramTrack2.rectTransform.anchorMin = new Vector2(0.02f, 0.504f);
-            tramTrack2.rectTransform.anchorMax = new Vector2(0.98f, 0.507f);
+            tramTrack2.rectTransform.anchorMin = new Vector2(0.464f, 0.165f);
+            tramTrack2.rectTransform.anchorMax = new Vector2(0.468f, 0.705f);
             tramTrack2.rectTransform.offsetMin = tramTrack2.rectTransform.offsetMax = Vector2.zero;
 
-            // Cross streets
-            var crossL = CJKFontProvider.CreatePanel("CrossStreetL", artRt, new Color(0.89f, 0.82f, 0.68f, 0.68f));
-            crossL.raycastTarget = false;
-            crossL.rectTransform.anchorMin = new Vector2(0.285f, 0.11f);
-            crossL.rectTransform.anchorMax = new Vector2(0.335f, 0.743f);
-            crossL.rectTransform.offsetMin = crossL.rectTransform.offsetMax = Vector2.zero;
+            // West Old-Town Casbah Stepped Alley branching west to the West Bathing Jetty
+            var casbahAlley = CJKFontProvider.CreatePanel("CasbahAlleyPath", artRt, new Color(0.89f, 0.82f, 0.68f, 0.68f));
+            casbahAlley.raycastTarget = false;
+            casbahAlley.rectTransform.anchorMin = new Vector2(0.145f, 0.425f);
+            casbahAlley.rectTransform.anchorMax = new Vector2(0.415f, 0.478f);
+            casbahAlley.rectTransform.offsetMin = casbahAlley.rectTransform.offsetMax = Vector2.zero;
 
-            var crossR = CJKFontProvider.CreatePanel("CrossStreetR", artRt, new Color(0.89f, 0.82f, 0.68f, 0.68f));
-            crossR.raycastTarget = false;
-            crossR.rectTransform.anchorMin = new Vector2(0.625f, 0.13f);
-            crossR.rectTransform.anchorMax = new Vector2(0.675f, 0.743f);
-            crossR.rectTransform.offsetMin = crossR.rectTransform.offsetMax = Vector2.zero;
+            var casbahLegN = CJKFontProvider.CreatePanel("CasbahAlleyNorth", artRt, new Color(0.89f, 0.82f, 0.68f, 0.68f));
+            casbahLegN.raycastTarget = false;
+            casbahLegN.rectTransform.anchorMin = new Vector2(0.145f, 0.425f);
+            casbahLegN.rectTransform.anchorMax = new Vector2(0.195f, 0.743f);
+            casbahLegN.rectTransform.offsetMin = casbahLegN.rectTransform.offsetMax = Vector2.zero;
 
-            // Refined Architectural City Blocks (muted archival printmaking tints + crisp 1px ink rules)
-            CreateMapBlock(artRt, "Block_Cinema", new Vector2(0.055f, 0.575f), new Vector2(0.255f, 0.705f), new Color(0.85f, 0.56f, 0.34f, 0.22f), "海滨浴场 · 滑稽影院");
-            CreateMapBlock(artRt, "Block_Celeste", new Vector2(0.365f, 0.575f), new Vector2(0.595f, 0.705f), new Color(0.24f, 0.56f, 0.66f, 0.18f), "塞莱斯特餐馆");
-            CreateMapBlock(artRt, "Block_Boss", new Vector2(0.705f, 0.575f), new Vector2(0.935f, 0.705f), new Color(0.15f, 0.32f, 0.56f, 0.18f), "阿尔及尔货运行");
-            CreateMapBlock(artRt, "Block_OldTown", new Vector2(0.055f, 0.145f), new Vector2(0.255f, 0.405f), new Color(0.82f, 0.65f, 0.30f, 0.24f), "老城港口 · 公寓走廊");
-            CreateMapBlock(artRt, "Block_Meursault", new Vector2(0.365f, 0.255f), new Vector2(0.595f, 0.415f), new Color(0.78f, 0.31f, 0.18f, 0.22f), "默尔索二楼阳台");
-            CreateMapBlock(artRt, "Block_Raymond", new Vector2(0.705f, 0.310f), new Vector2(0.935f, 0.415f), new Color(0.60f, 0.16f, 0.28f, 0.18f), "街角台球吧与楼道");
+            // 6 Canonical 1:1 Camus Belcourt Districts
+            CreateMapBlock(artRt, "Block_WestJetty",  new Vector2(0.035f, 0.515f), new Vector2(0.390f, 0.665f), new Color(0.24f, 0.56f, 0.66f, 0.18f), "⑤ 西港浴场栈桥 · 浮筏与喷泉");
+            CreateMapBlock(artRt, "Block_OldTown",    new Vector2(0.035f, 0.165f), new Vector2(0.390f, 0.405f), new Color(0.82f, 0.65f, 0.30f, 0.24f), "⑥ 老城卡斯巴拱巷 · 煤油壁灯");
+            CreateMapBlock(artRt, "Block_EastHarbor", new Vector2(0.545f, 0.560f), new Vector2(0.950f, 0.665f), new Color(0.15f, 0.32f, 0.56f, 0.18f), "⑤ 东港货运行 · 吊机码头与报刊亭");
+            CreateMapBlock(artRt, "Block_Celeste",    new Vector2(0.545f, 0.415f), new Vector2(0.950f, 0.540f), new Color(0.22f, 0.62f, 0.64f, 0.20f), "③ 塞莱斯特餐馆 · 临窗露台");
+            CreateMapBlock(artRt, "Block_CinemaBar",  new Vector2(0.545f, 0.295f), new Vector2(0.950f, 0.400f), new Color(0.85f, 0.50f, 0.30f, 0.22f), "④ 费尔南德尔影院 · 台球吧与杂货铺");
+            CreateMapBlock(artRt, "Block_Meursault",  new Vector2(0.325f, 0.095f), new Vector2(0.605f, 0.225f), new Color(0.78f, 0.31f, 0.18f, 0.22f), "① 默尔索二楼公寓 · 外阶与铁艺阳台");
 
             // Minimalist Cartographic Compass & Edition Colophon (bottom-left)
             var compass = CJKFontProvider.CreateShape("CompassRing", artRt, CJKFontProvider.GetEditorialRingSprite(), new Color(0.094f, 0.137f, 0.235f, 0.36f));
@@ -2568,9 +2767,67 @@ namespace Outstander.UI
                 _silenceActive = false;
                 _isCalendarVisible = false;
                 _isDossierVisible = false;
+                _endingOverlayVisible = false;
                 IsPauseMenuOpen = false;
             }
             _isTitleVisible = visible;
+            RefreshLayerVisibility();
+        }
+
+        /// <summary>
+        /// Toggles top-left bookmark/gaze/pips, key legend, reticle, and interact/hold prompts cleanly
+        /// during 3D ending cinematics without hiding the canvas or breaking subtitles/dossier.
+        /// </summary>
+        public void SetGameplayHudChromeVisible(bool visible)
+        {
+            _hudChromeVisible = visible;
+            if (_hudBookmarkRoot != null) _hudBookmarkRoot.SetActive(visible);
+            if (_gazeHintText != null) _gazeHintText.gameObject.SetActive(visible);
+            if (_hudKeyLegendObj != null) _hudKeyLegendObj.SetActive(visible);
+            if (_hudReticleHaloObj != null) _hudReticleHaloObj.SetActive(visible);
+            if (_hudReticleDotObj != null) _hudReticleDotObj.SetActive(visible);
+            RefreshLayerVisibility();
+        }
+
+        /// <summary>
+        /// Displays or hides the understated editorial translucent-scrim letterbox + centered lower-third
+        /// ivory title & epigraph overlay so full-screen 3D ending cinematography shines cleanly.
+        /// </summary>
+        public void ShowEndingCinematicOverlay(bool visible, string title = "", string epigraph = "", float alpha = 1f)
+        {
+            if (_endingCinematicOverlay == null && _canvas != null)
+            {
+                BuildEndingCinematicOverlay(_canvas.transform);
+                if (_endingCinematicOverlay != null && _letterboxGroup != null)
+                {
+                    _endingCinematicOverlay.transform.SetSiblingIndex(_letterboxGroup.transform.GetSiblingIndex() + 1);
+                }
+            }
+
+            _endingOverlayVisible = visible;
+            if (_endingOverlayGroup != null)
+            {
+                _endingOverlayGroup.alpha = Mathf.Clamp01(alpha);
+            }
+            if (visible)
+            {
+                bool hasTitle = !string.IsNullOrWhiteSpace(title);
+                bool hasEpigraph = !string.IsNullOrWhiteSpace(epigraph);
+                if (_endingOverlayTitleText != null)
+                {
+                    _endingOverlayTitleText.text = title ?? "";
+                    _endingOverlayTitleText.gameObject.SetActive(hasTitle);
+                }
+                if (_endingOverlayEpigraphText != null)
+                {
+                    _endingOverlayEpigraphText.text = epigraph ?? "";
+                    _endingOverlayEpigraphText.gameObject.SetActive(hasEpigraph);
+                }
+                if (_endingOverlayDividerObj != null)
+                {
+                    _endingOverlayDividerObj.SetActive(hasTitle && hasEpigraph);
+                }
+            }
             RefreshLayerVisibility();
         }
 
@@ -2823,6 +3080,7 @@ namespace Outstander.UI
             _silenceActive = false;
             _isTitleVisible = false;
             _isCalendarVisible = false;
+            _endingOverlayVisible = false;
             IsPauseMenuOpen = false;
             _isDossierVisible = true;
 
@@ -2936,13 +3194,20 @@ namespace Outstander.UI
         }
 
         /// <summary>
-        /// Allows immediate Space/Click advance once a physical calling card has settled into Meursault's spoken subtitle.
+        /// Allows Space/Click advance once a physical calling card has settled into Meursault's spoken subtitle,
+        /// or once a TornPaperRip has cleared anticipation and core fibrous tear (>= 1.05s).
         /// </summary>
         public bool SkipCardHoldIfReady()
         {
             if (_transitionMode == ChoiceTransitionMode.CardToSubtitleFlight &&
                 _cardSettledIntoSubtitle &&
                 _transitionTimer >= CardFlightDuration + 0.08f)
+            {
+                CompleteActiveChoiceTransition();
+                return true;
+            }
+            if (_transitionMode == ChoiceTransitionMode.TornPaperRip &&
+                _transitionTimer >= TornSkipReadyTime)
             {
                 CompleteActiveChoiceTransition();
                 return true;
@@ -2958,6 +3223,7 @@ namespace Outstander.UI
             _transitionTimer = 0f;
             _pendingChoiceCallback = null;
             _cardSettledIntoSubtitle = false;
+            _tearShredsSpawned = false;
             _emberParticlesSpawned = false;
 
             ReleaseCanvasTearResources();
@@ -3167,6 +3433,7 @@ namespace Outstander.UI
             _transitionMode = ChoiceTransitionMode.TornPaperRip;
             _transitionTimer = 0f;
             _pendingChoiceCallback = null;
+            _tearShredsSpawned = false;
             _emberParticlesSpawned = false;
 
             _silenceActive = false;
@@ -3178,7 +3445,6 @@ namespace Outstander.UI
             // Compute chosen strip's exact canvas-local center & normalized UV Y before switching scenes
             Vector2 canvasCenterPos = GetRectCenterInTargetSpace(chosen.rt, _canvasRect);
             float canvasH = _canvasRect != null && _canvasRect.rect.height > 1f ? _canvasRect.rect.height : 1080f;
-            float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
             _tearStripCenterY = Mathf.Clamp((canvasCenterPos.y / canvasH) + 0.5f, 0.14f, 0.86f);
             _tearStripHalfH = Mathf.Clamp((chosen.size.y * 0.5f) / canvasH, 0.036f, 0.085f);
             _tearSeed = 1.37f + chosen.index * 3.91f + (Time.unscaledTime % 19.7f);
@@ -3227,10 +3493,45 @@ namespace Outstander.UI
                 }
             }
 
-            // Build the intact leading paper strip that curls & whips rapidly leftward along the active tear front
+            // Preserve unselected torn strips on top of the frozen canvas so they fade & drift cleanly over 0.28s
+            _fadingUnselectedGroups.Clear();
+            _fadingUnselectedRts.Clear();
+            _fadingUnselectedStartPos.Clear();
+            for (int i = 0; i < _activeChoiceVisuals.Count; i++)
+            {
+                var vis = _activeChoiceVisuals[i];
+                if (vis == null || vis == chosen || vis.root == null || vis.rt == null) continue;
+                Vector2 posInOverlay = GetRectCenterInTargetSpace(vis.rt, overlayRt);
+                float visAngle = vis.rt.localEulerAngles.z;
+                Vector2 visSize = vis.rt.sizeDelta;
+                Vector3 visScale = vis.rt.localScale;
+
+                _activeChoiceObjects.Remove(vis.root);
+                vis.rt.SetParent(overlayRt, false);
+                vis.rt.anchorMin = vis.rt.anchorMax = new Vector2(0.5f, 0.5f);
+                vis.rt.pivot = new Vector2(0.5f, 0.5f);
+                vis.rt.sizeDelta = visSize;
+                vis.rt.anchoredPosition = posInOverlay;
+                vis.rt.localEulerAngles = new Vector3(0f, 0f, visAngle);
+                vis.rt.localScale = visScale;
+
+                if (vis.group != null)
+                {
+                    vis.group.interactable = false;
+                    vis.group.blocksRaycasts = false;
+                    _fadingUnselectedGroups.Add(vis.group);
+                    _fadingUnselectedRts.Add(vis.rt);
+                    _fadingUnselectedStartPos.Add(posInOverlay);
+                }
+            }
+
+            // Build the intact leading paper strip that tensions during anticipation (0.00->0.16s), then whips leftward
             Color paperTint = chosen.spec.isHypocriticalMask ? PaperAgedMask : PaperIvory;
             Color inkCol = chosen.spec.isHypocriticalMask ? CrimsonSeal : IndigoInk;
             Color sealCol = chosen.spec.isHypocriticalMask ? CrimsonSeal : TerracottaFoil;
+            _tearPaperTint = paperTint;
+            _tearChosenSize = chosen.size;
+            _tearChosenIndex = chosen.index;
 
             _leadingStripRt = BuildLeadingTearStrip(
                 overlayRt,
@@ -3245,43 +3546,8 @@ namespace Outstander.UI
                 chosen.spec.label,
                 out _leadingStripGroup);
 
-            // Spawn crisp white cotton-fiber shreds right along the initial right-edge cracks
+            // Clear shreds; fiber burst will fire crisply as the tear initiates at t >= AnticipationDuration (0.16s)
             _ripShreds.Clear();
-            var rng = new System.Random(1942 + chosen.index * 53 + Mathf.RoundToInt(Time.unscaledTime * 100f));
-            const int initialShreds = 14;
-            for (int s = 0; s < initialShreds; s++)
-            {
-                bool upperCrack = (s % 2 == 0);
-                var shImg = CJKFontProvider.CreateShape($"TearFiberShred_{s}", overlayRt, CJKFontProvider.GetPaperShredSprite(s % 3), Color.Lerp(paperTint, Color.white, 0.45f));
-                var shRt = shImg.rectTransform;
-                shRt.anchorMin = shRt.anchorMax = new Vector2(0.5f, 0.5f);
-                shRt.pivot = new Vector2(0.5f, 0.5f);
-
-                float sz = Mathf.Lerp(8f, 18f, (float)rng.NextDouble());
-                shRt.sizeDelta = new Vector2(sz, sz * Mathf.Lerp(0.55f, 1.25f, (float)rng.NextDouble()));
-
-                float xFrac = Mathf.Lerp(0.18f, 0.50f, (float)rng.NextDouble());
-                float yOff = (upperCrack ? 1f : -1f) * (chosen.size.y * 0.48f + (0.50f - xFrac) * canvasH * 0.28f);
-                Vector2 startPos = new Vector2(xFrac * canvasW, canvasCenterPos.y + yOff);
-                shRt.anchoredPosition = startPos;
-
-                float vx = -Mathf.Lerp(260f, 680f, (float)rng.NextDouble());
-                float vy = (upperCrack ? 1f : -1f) * Mathf.Lerp(70f, 220f, (float)rng.NextDouble());
-
-                _ripShreds.Add(new PaperShredState
-                {
-                    rt = shRt,
-                    img = shImg,
-                    pos = startPos,
-                    vel = new Vector2(vx, vy),
-                    rot = (float)rng.NextDouble() * 360f,
-                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(240f, 620f, (float)rng.NextDouble()),
-                    flutterPhase = (float)rng.NextDouble() * 6.28f,
-                    flutterAmp = Mathf.Lerp(24f, 60f, (float)rng.NextDouble()),
-                    life = 0f,
-                    maxLife = Mathf.Lerp(0.30f, 0.46f, (float)rng.NextDouble())
-                });
-            }
 
             // Immediately execute the choice callback so the brand-new 3D stage/scene is LIVE underneath
             // on frame 1 of the trapezoid rip — zero waiting!
@@ -3300,6 +3566,52 @@ namespace Outstander.UI
             if (_canvasTearOverlayObj != null)
             {
                 _canvasTearOverlayObj.transform.SetAsLastSibling();
+            }
+        }
+
+        private void SpawnTearFiberShreds()
+        {
+            if (_canvasTearOverlayObj == null) return;
+            var overlayRt = _canvasTearOverlayObj.GetComponent<RectTransform>();
+            if (overlayRt == null) return;
+
+            float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
+            float canvasH = _canvasRect != null && _canvasRect.rect.height > 1f ? _canvasRect.rect.height : 1080f;
+            var rng = new System.Random(1942 + _tearChosenIndex * 53 + Mathf.RoundToInt(_tearSeed * 100f));
+
+            const int initialShreds = 14;
+            for (int s = 0; s < initialShreds; s++)
+            {
+                bool upperCrack = (s % 2 == 0);
+                var shImg = CJKFontProvider.CreateShape($"TearFiberShred_{s}", overlayRt, CJKFontProvider.GetPaperShredSprite(s % 3), Color.Lerp(_tearPaperTint, Color.white, 0.45f));
+                var shRt = shImg.rectTransform;
+                shRt.anchorMin = shRt.anchorMax = new Vector2(0.5f, 0.5f);
+                shRt.pivot = new Vector2(0.5f, 0.5f);
+
+                float sz = Mathf.Lerp(8f, 18f, (float)rng.NextDouble());
+                shRt.sizeDelta = new Vector2(sz, sz * Mathf.Lerp(0.55f, 1.25f, (float)rng.NextDouble()));
+
+                float xFrac = Mathf.Lerp(0.18f, 0.50f, (float)rng.NextDouble());
+                float yOff = (upperCrack ? 1f : -1f) * (_tearChosenSize.y * 0.48f + (0.50f - xFrac) * canvasH * 0.28f);
+                Vector2 startPos = new Vector2(xFrac * canvasW, _leadingStripStartPos.y + yOff);
+                shRt.anchoredPosition = startPos;
+
+                float vx = -Mathf.Lerp(260f, 680f, (float)rng.NextDouble());
+                float vy = (upperCrack ? 1f : -1f) * Mathf.Lerp(70f, 220f, (float)rng.NextDouble());
+
+                _ripShreds.Add(new PaperShredState
+                {
+                    rt = shRt,
+                    img = shImg,
+                    pos = startPos,
+                    vel = new Vector2(vx, vy),
+                    rot = (float)rng.NextDouble() * 360f,
+                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(240f, 620f, (float)rng.NextDouble()),
+                    flutterPhase = (float)rng.NextDouble() * 6.28f,
+                    flutterAmp = Mathf.Lerp(24f, 60f, (float)rng.NextDouble()),
+                    life = 0f,
+                    maxLife = Mathf.Lerp(1.10f, 1.55f, (float)rng.NextDouble())
+                });
             }
         }
 
@@ -3461,7 +3773,7 @@ namespace Outstander.UI
                     flutterPhase = (float)rng.NextDouble() * 6.28f,
                     flutterAmp = Mathf.Lerp(18f, 52f, (float)rng.NextDouble()),
                     life = 0f,
-                    maxLife = Mathf.Lerp(0.32f, 0.50f, (float)rng.NextDouble())
+                    maxLife = Mathf.Lerp(1.10f, 1.55f, (float)rng.NextDouble())
                 });
             }
         }
@@ -3826,7 +4138,7 @@ namespace Outstander.UI
                 var c = cards[i];
                 Vector2 normPos = isPrisonCollapse && cards.Count == 1
                     ? new Vector2(0.44f, 0.52f)
-                    : ResolveDistrictPinPosition(c.id, i, fallbackSlots);
+                    : (c.customMapPinPos.HasValue ? c.customMapPinPos.Value : ResolveDistrictPinPosition(c.id, i, fallbackSlots));
 
                 var pinRoot = new GameObject($"MapPin_{c.id}");
                 pinRoot.transform.SetParent(_calPinsRoot, false);
@@ -3888,9 +4200,10 @@ namespace Outstander.UI
                 stripe.rectTransform.sizeDelta = new Vector2(4.5f, 0f);
 
                 string statusBadge = c.locked ? "<color=#6E7A8E>闭锁</color>" : (isMilestone ? "<color=#A81B22>转折</color>" : "<color=#1E4E8C>前往</color>");
+                string distSuffix = (!c.locked && !string.IsNullOrEmpty(c.distanceLabel)) ? $" <size=12><color=#5E6C84>{c.distanceLabel}</color></size>" : "";
                 string shortNpc = c.npcTag != null && c.npcTag.Length > 10 ? c.npcTag.Substring(0, 10) : (c.npcTag ?? "");
                 string shortLoc = c.locationTitle != null && c.locationTitle.Length > 13 ? c.locationTitle.Substring(0, 13) + "…" : (c.locationTitle ?? "");
-                string tagBody = $"<b>{shortNpc}</b>  <size=13>[{statusBadge}]</size>\n<size=13.5><color=#4B5770>{shortLoc}</color></size>";
+                string tagBody = $"<b>{shortNpc}</b>  <size=13>[{statusBadge}]</size>{distSuffix}\n<size=13.5><color=#4B5770>{shortLoc}</color></size>";
 
                 var tagTxt = CJKFontProvider.CreateText("TagText", tagBg.transform, tagBody, 15.5f, c.locked ? Palette.ActorCoolSlate : IndigoInk, TextAlignmentOptions.MidlineLeft);
                 tagTxt.overflowMode = TextOverflowModes.Ellipsis;
@@ -3952,21 +4265,32 @@ namespace Outstander.UI
 
         private void UpdateMapPreviewCard(CalendarCardSpec spec, bool isPrisonCollapse)
         {
+            _activePreviewSpec = spec;
             if (spec == null)
             {
-                if (_previewTitleText != null) _previewTitleText.text = "阿尔及尔滨海街区";
+                if (_previewTitleText != null) _previewTitleText.text = "贝尔库尔滨海六区地图";
                 if (_previewNpcText != null) _previewNpcText.text = "暂无待触发日程";
                 if (_previewSummaryText != null) _previewSummaryText.text = "按 [Tab] 返回街道自由观察。";
-                if (_previewActionHintText != null) _previewActionHintText.text = "";
+                if (_previewActionHintText != null)
+                {
+                    _previewActionHintText.text = "";
+                    _previewActionHintText.gameObject.SetActive(true);
+                }
+                if (_previewActionButtonsRoot != null) _previewActionButtonsRoot.SetActive(false);
                 return;
             }
 
             if (_previewAccentBar != null) _previewAccentBar.color = spec.locked ? Palette.ActorCoolSlate : spec.accentColor;
             if (_previewTitleText != null) _previewTitleText.text = spec.locationTitle ?? "";
-            if (_previewNpcText != null) _previewNpcText.text = spec.npcTag ?? "";
+            string distTag = (!spec.locked && !string.IsNullOrEmpty(spec.distanceLabel)) ? $"  ·  {spec.distanceLabel}" : "";
+            if (_previewNpcText != null) _previewNpcText.text = (spec.npcTag ?? "") + distTag;
             if (_previewSummaryText != null) _previewSummaryText.text = spec.summary ?? "";
+
+            bool showDualBtns = !spec.locked && !isPrisonCollapse && spec.onFastTravel != null;
+            if (_previewActionButtonsRoot != null) _previewActionButtonsRoot.SetActive(showDualBtns);
             if (_previewActionHintText != null)
             {
+                _previewActionHintText.gameObject.SetActive(!showDualBtns);
                 if (spec.locked)
                     _previewActionHintText.text = "× 该人物路线已闭锁，无法前往";
                 else if (isPrisonCollapse)
@@ -3979,13 +4303,14 @@ namespace Outstander.UI
         private static Vector2 ResolveDistrictPinPosition(string cardId, int fallbackIndex, Vector2[] fallbackSlots)
         {
             string id = (cardId ?? "").Trim().ToLowerInvariant();
-            if (id.Contains("marie") || id.Contains("beach") || id.Contains("cinema")) return new Vector2(0.11f, 0.71f);
-            if (id.Contains("robot")) return new Vector2(0.55f, 0.56f);
-            if (id.Contains("celeste") || id.Contains("cafe")) return new Vector2(0.33f, 0.65f);
-            if (id.Contains("boss") || id.Contains("office") || id.Contains("shipping")) return new Vector2(0.73f, 0.69f);
-            if (id.Contains("salamano") || id.Contains("oldtown") || id.Contains("musa")) return new Vector2(0.11f, 0.27f);
-            if (id.Contains("balcony") || id.Contains("home") || id.Contains("sleep") || id.Contains("apartment")) return new Vector2(0.37f, 0.36f);
-            if (id.Contains("raymond") || id.Contains("billiard")) return new Vector2(0.69f, 0.38f);
+            if (id.Contains("marie") || id.Contains("beach") || id.Contains("jetty")) return new Vector2(0.15f, 0.72f);
+            if (id.Contains("cinema")) return new Vector2(0.62f, 0.36f);
+            if (id.Contains("robot")) return new Vector2(0.63f, 0.49f);
+            if (id.Contains("celeste") || id.Contains("cafe")) return new Vector2(0.56f, 0.50f);
+            if (id.Contains("boss") || id.Contains("office") || id.Contains("shipping") || id.Contains("crane")) return new Vector2(0.74f, 0.64f);
+            if (id.Contains("salamano") || id.Contains("oldtown") || id.Contains("musa")) return new Vector2(0.14f, 0.34f);
+            if (id.Contains("balcony") || id.Contains("home") || id.Contains("sleep") || id.Contains("apartment")) return new Vector2(0.36f, 0.18f);
+            if (id.Contains("raymond") || id.Contains("billiard")) return new Vector2(0.71f, 0.34f);
             if (id.Contains("prison") || id.Contains("trial") || id.Contains("court")) return new Vector2(0.44f, 0.52f);
             return fallbackSlots[fallbackIndex % fallbackSlots.Length];
         }
@@ -4132,8 +4457,12 @@ namespace Outstander.UI
             if (_pauseOverlay != null) _pauseOverlay.SetActive(IsPauseMenuOpen && !_isTitleVisible && !_isDossierVisible);
 
             if (_letterboxGroup != null) _letterboxGroup.SetActive(gameplayHudAllowed);
-            if (_interactPromptRoot != null) _interactPromptRoot.SetActive(gameplayHudAllowed && _interactPromptRequested);
-            if (_holdPromptRoot != null) _holdPromptRoot.SetActive(gameplayHudAllowed && _holdPromptRequested);
+            if (_endingCinematicOverlay != null)
+            {
+                _endingCinematicOverlay.SetActive(_endingOverlayVisible && !_isTitleVisible && !_isDossierVisible && !_isCalendarVisible);
+            }
+            if (_interactPromptRoot != null) _interactPromptRoot.SetActive(gameplayHudAllowed && _hudChromeVisible && _interactPromptRequested);
+            if (_holdPromptRoot != null) _holdPromptRoot.SetActive(gameplayHudAllowed && _hudChromeVisible && _holdPromptRequested);
         }
 
         private void ClearChoices()
@@ -4377,25 +4706,33 @@ namespace Outstander.UI
         {
             _transitionTimer += udt;
 
-            // Fade & drift unselected choices out over first 0.22s
-            float unFade = Mathf.Clamp01(_transitionTimer / 0.22f);
+            // Fade & drift unselected choices out cleanly over 0.28s
+            float unFade = Mathf.Clamp01(_transitionTimer / UnselectedFadeDuration);
+            float unEase = EaseOutCubic(unFade);
             for (int i = 0; i < _fadingUnselectedGroups.Count; i++)
             {
                 var grp = _fadingUnselectedGroups[i];
-                if (grp != null) grp.alpha = 1f - unFade;
+                if (grp != null) grp.alpha = 1f - unEase;
                 if (i < _fadingUnselectedRts.Count && _fadingUnselectedRts[i] != null)
                 {
-                    _fadingUnselectedRts[i].anchoredPosition = _fadingUnselectedStartPos[i] + new Vector2(18f * unFade, -24f * unFade);
+                    _fadingUnselectedRts[i].anchoredPosition = _fadingUnselectedStartPos[i] + new Vector2(22f * unEase, -26f * unEase);
                 }
             }
 
             if (_transitionMode == ChoiceTransitionMode.TornPaperRip)
             {
-                // Phase 1 (0.00s - 0.24s): Snappy right-to-left rip along strip flaring into irregular trapezoid!
-                float tearRaw = Mathf.Clamp01(_transitionTimer / TearPhaseDuration);
+                // Phase 0 (0.00s - 0.16s): Crisp anticipation tension — strip scales up (1.0 -> 1.045) & lifts +6px before whipping leftward
+                bool inAnticipation = _transitionTimer < AnticipationDuration;
+                float anticRaw = Mathf.Clamp01(_transitionTimer / AnticipationDuration);
+                float anticEase = EaseOutCubic(anticRaw);
+
+                // Phase 1 (0.16s - 0.72s): Fibrous right-to-left rip along strip flaring into irregular trapezoid!
+                float tearRaw = inAnticipation
+                    ? 0f
+                    : Mathf.Clamp01((_transitionTimer - AnticipationDuration) / TearPhaseDuration);
                 float tearU = 1f - (1f - tearRaw) * (1f - tearRaw); // Snappy EaseOutQuad
 
-                // Phase 2 (0.20s - 0.68s): Rapid smoldering ember ignition burning remaining old canvas to ash!
+                // Phase 2 (0.62s - 1.62s): Smoldering ember ignition burning remaining old canvas to ash!
                 float burnRaw = Mathf.Clamp01((_transitionTimer - BurnStartTime) / Mathf.Max(0.05f, TornRipDuration - BurnStartTime));
                 float burnU = burnRaw * burnRaw * (3f - 2f * burnRaw);
 
@@ -4405,20 +4742,39 @@ namespace Outstander.UI
                     _canvasTearMat.SetFloat(ShaderPropBurnProgress, burnU);
                 }
 
-                // Whip & curl the leading wax-seal strip leftward right along the advancing tear front
+                // Spawn cotton-fiber shreds right as the tear phase initiates at t >= 0.16s
+                if (!inAnticipation && !_tearShredsSpawned)
+                {
+                    _tearShredsSpawned = true;
+                    SpawnTearFiberShreds();
+                }
+
+                // Animate the leading wax-seal strip: tension & lift during anticipation, then whip & curl leftward
                 if (_leadingStripRt != null)
                 {
-                    float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
-                    float travelX = -(canvasW * 0.92f) * tearU;
-                    float liftY = Mathf.Sin(tearU * Mathf.PI) * 34f;
-                    _leadingStripRt.anchoredPosition = _leadingStripStartPos + new Vector2(travelX, liftY);
-                    _leadingStripRt.localEulerAngles = new Vector3(0f, 0f, _leadingStripStartAngle + 14f * tearU);
-                    // Subtle horizontal curl foreshortening as the strip rolls back during the pull
-                    float curlScaleX = Mathf.Lerp(1.0f, 0.64f, tearU);
-                    _leadingStripRt.localScale = new Vector3(curlScaleX, 1.0f + 0.05f * tearU, 1f);
-                    if (_leadingStripGroup != null)
+                    if (inAnticipation)
                     {
-                        _leadingStripGroup.alpha = tearRaw > 0.62f ? 1f - Mathf.SmoothStep(0f, 1f, (tearRaw - 0.62f) / 0.38f) : 1f;
+                        float sc = Mathf.Lerp(1.0f, 1.045f, anticEase);
+                        _leadingStripRt.anchoredPosition = _leadingStripStartPos + new Vector2(4f * anticEase, 6f * anticEase);
+                        _leadingStripRt.localEulerAngles = new Vector3(0f, 0f, _leadingStripStartAngle - 1.5f * anticEase);
+                        _leadingStripRt.localScale = new Vector3(sc, sc, 1f);
+                        if (_leadingStripGroup != null) _leadingStripGroup.alpha = 1f;
+                    }
+                    else
+                    {
+                        float canvasW = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
+                        float travelX = Mathf.Lerp(4f, -(canvasW * 0.92f), tearU);
+                        float liftY = Mathf.Lerp(6f, 0f, tearU) + Mathf.Sin(tearU * Mathf.PI) * 34f;
+                        _leadingStripRt.anchoredPosition = _leadingStripStartPos + new Vector2(travelX, liftY);
+                        _leadingStripRt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(_leadingStripStartAngle - 1.5f, _leadingStripStartAngle + 14f, tearU));
+                        // Subtle horizontal curl foreshortening as the strip rolls back during the pull
+                        float curlScaleX = Mathf.Lerp(1.045f, 0.64f, tearU);
+                        float curlScaleY = Mathf.Lerp(1.045f, 1.05f, tearU);
+                        _leadingStripRt.localScale = new Vector3(curlScaleX, curlScaleY, 1f);
+                        if (_leadingStripGroup != null)
+                        {
+                            _leadingStripGroup.alpha = tearRaw > 0.62f ? 1f - Mathf.SmoothStep(0f, 1f, (tearRaw - 0.62f) / 0.38f) : 1f;
+                        }
                     }
                 }
 
@@ -4437,9 +4793,9 @@ namespace Outstander.UI
                     sh.life += udt;
                     float su = Mathf.Clamp01(sh.life / sh.maxLife);
 
-                    sh.vel.x *= Mathf.Exp(-2.8f * udt);
-                    sh.vel.y *= Mathf.Exp(-1.2f * udt);
-                    float flutterX = Mathf.Sin(_transitionTimer * 16f + sh.flutterPhase) * sh.flutterAmp * udt;
+                    sh.vel.x *= Mathf.Exp(-2.1f * udt);
+                    sh.vel.y *= Mathf.Exp(-0.95f * udt);
+                    float flutterX = Mathf.Sin(_transitionTimer * 14f + sh.flutterPhase) * sh.flutterAmp * udt;
                     sh.pos += sh.vel * udt + new Vector2(flutterX, 0f);
                     sh.rot += sh.rotSpeed * udt;
 
@@ -4448,7 +4804,7 @@ namespace Outstander.UI
                     if (sh.img != null)
                     {
                         var c = sh.img.color;
-                        c.a = su > 0.42f ? 1f - Mathf.SmoothStep(0f, 1f, (su - 0.42f) / 0.58f) : 1f;
+                        c.a = su > 0.45f ? 1f - Mathf.SmoothStep(0f, 1f, (su - 0.45f) / 0.55f) : 1f;
                         sh.img.color = c;
                     }
                 }

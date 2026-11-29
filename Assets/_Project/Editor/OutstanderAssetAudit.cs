@@ -10,8 +10,11 @@ using UnityEngine.Animations;
 using UnityEngine.Playables;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 using Outstander.Core;
 using Outstander.Gameplay;
+using Outstander.Scenes;
+using Outstander.Visuals;
 
 namespace Outstander.EditorTools
 {
@@ -23,6 +26,20 @@ namespace Outstander.EditorTools
     public static class OutstanderAssetAudit
     {
         private static string BrainScreenshotDir => Environment.GetEnvironmentVariable("OUTSTANDER_QA_ARTIFACT_DIR");
+
+        private static readonly string[] ExpectedBelcourtLandmarks =
+        {
+            "Algiers_ExteriorStaircase.fbx",
+            "Algiers_TramBusStop.fbx",
+            "Algiers_NewsstandKiosk.fbx",
+            "Algiers_CinemaFacade.fbx",
+            "Algiers_BathingJettyRaft.fbx",
+            "Algiers_BathingRaft.fbx",
+            "Algiers_HarborCranePier.fbx",
+            "Algiers_AlleyArchBridge.fbx",
+            "Algiers_CornerFountain.fbx",
+            "Algiers_GrocerStall.fbx"
+        };
 
         private static readonly string[] ExpectedHumanoidCharacters =
         {
@@ -170,7 +187,29 @@ namespace Outstander.EditorTools
                 }
             }
 
-            // 6. Audit all 12 Shared Motions for 0 animationImportWarnings & Rebuild Both AnimatorControllers
+            // 5B. Audit all 10 NEW V2 Belcourt Landmark FBXs (valid mesh + generateSecondaryUV == true)
+            int foundBelcourt = 0;
+            foreach (string bname in ExpectedBelcourtLandmarks)
+            {
+                string path = $"Assets/_Project/Models/Scenes/{bname}";
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (go == null || mi == null)
+                {
+                    Debug.LogError($"[AUDIT FAIL] Missing Belcourt landmark FBX: {path}");
+                    continue;
+                }
+                if (!mi.generateSecondaryUV)
+                {
+                    Debug.LogError($"[AUDIT FAIL] {bname} missing generateSecondaryUV=true!");
+                }
+                foundBelcourt++;
+                var mf = go.GetComponentInChildren<MeshFilter>(true);
+                int tris = mf != null && mf.sharedMesh != null ? mf.sharedMesh.triangles.Length / 3 : 0;
+                Debug.Log($"[AUDIT BELCOURT] {bname} | Tris={tris} | LightmapUV={mi.generateSecondaryUV}");
+            }
+
+            // 6. Audit all 14 Shared Motions for 0 animationImportWarnings & Rebuild Both AnimatorControllers
             int motionClipCount = 0;
             if (AssetDatabase.IsValidFolder("Assets/_Project/Animations/SharedMotions"))
             {
@@ -178,22 +217,36 @@ namespace Outstander.EditorTools
                 foreach (string g in guids)
                 {
                     string mpath = AssetDatabase.GUIDToAssetPath(g);
+                    string fname = Path.GetFileName(mpath);
                     var clips = AssetDatabase.LoadAllAssetsAtPath(mpath).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToList();
                     var av = AssetDatabase.LoadAllAssetsAtPath(mpath).OfType<Avatar>().FirstOrDefault();
                     string mWarn = GetAnimationImportWarnings(mpath);
                     if (!string.IsNullOrEmpty(mWarn))
                     {
                         totalAnimWarnings++;
-                        Debug.LogError($"[AUDIT ANIM WARN] {Path.GetFileName(mpath)}: {mWarn}");
+                        Debug.LogError($"[AUDIT ANIM WARN] {fname}: {mWarn}");
+                    }
+                    bool expectOneShot = fname.IndexOf("Collapse", StringComparison.OrdinalIgnoreCase) >= 0
+                        || fname.IndexOf("Recoil_Stagger", StringComparison.OrdinalIgnoreCase) >= 0;
+                    foreach (var cl in clips)
+                    {
+                        if (expectOneShot && cl.isLooping)
+                        {
+                            Debug.LogError($"[AUDIT FAIL] {fname} clip {cl.name} MUST be non-looping!");
+                        }
+                        else if (!expectOneShot && !cl.isLooping)
+                        {
+                            Debug.LogError($"[AUDIT FAIL] {fname} clip {cl.name} expected looping=true!");
+                        }
                     }
                     motionClipCount += clips.Count;
-                    Debug.Log($"[AUDIT MOTION] {Path.GetFileName(mpath)} | Humanoid={(av != null && av.isHuman && av.isValid)} | Clips={clips.Count} ({string.Join(",", clips.Select(c => $"{c.name}:{c.length:F1}s"))}) | AnimWarn={(string.IsNullOrEmpty(mWarn) ? "0" : "WARN")}");
+                    Debug.Log($"[AUDIT MOTION] {fname} | Humanoid={(av != null && av.isHuman && av.isValid)} | Clips={clips.Count} ({string.Join(",", clips.Select(c => $"{c.name}:{c.length:F1}s:loop={c.isLooping}"))}) | AnimWarn={(string.IsNullOrEmpty(mWarn) ? "0" : "WARN")}");
                 }
             }
 
-            if (motionClipCount < 12)
+            if (motionClipCount < 14)
             {
-                Debug.LogError($"[AUDIT FAIL] SharedMotions expected 12 Humanoid clips, found {motionClipCount}");
+                Debug.LogError($"[AUDIT FAIL] SharedMotions expected 14 Humanoid clips, found {motionClipCount}");
             }
 
             OutstanderAnimatorBuilder.EnsureSharedActorController();
@@ -214,13 +267,13 @@ namespace Outstander.EditorTools
                 Debug.Log("[AUDIT GI] BakePrototypeLighting() verified LightingData.asset + lightmaps cleanly.");
             }
 
-            // 9. Automated Runtime/Scene Verification Pass (Schedules, Dog Controller, Seated Poses, FP Bones)
+            // 9. Automated Runtime/Scene Verification Pass (6-District Town, 2F Balcony, 8 Inspections, Dynamic Relocation, 8 Endings)
             bool qaPass = RunAutomatedSceneAndScheduleVerification();
 
-            // 10. Capture 5-Act + Close-up Visual QA Snapshots to BOTH project QA folder AND brain artifact folder
+            // 10. Capture FULL V2 Screenshot Matrix (5 Acts + 6 Belcourt Town Views + 8 Ending Keyframes)
             CaptureAllQaSnapshots();
 
-            Debug.Log($"[OutstanderAssetAudit] === SUMMARY: Humanoid={validHumanoid}/14 (missing={missingChars}), HeroProps={foundProps}/10, MotionClips={motionClipCount}, AnimWarnings={totalAnimWarnings}, VolumeComps={nonNullVolumeComps}/6, BakedGI={bakeOk}, AutomatedQA={qaPass} ===");
+            Debug.Log($"[OutstanderAssetAudit] === SUMMARY: Humanoid={validHumanoid}/14 (missing={missingChars}), HeroProps={foundProps}/10, BelcourtLandmarks={foundBelcourt}/10, MotionClips={motionClipCount}, AnimWarnings={totalAnimWarnings}, VolumeComps={nonNullVolumeComps}/6, BakedGI={bakeOk}, AutomatedQA={qaPass} ===");
             AssetDatabase.SaveAssets();
         }
 
@@ -327,15 +380,109 @@ namespace Outstander.EditorTools
             bool d10S2Ok = sched.CurrentTimeOfDay == AlgiersTimeOfDay.SaturdayDusk && !sched.IsNpcVisibleInScene(NpcId.Boss);
             LogQaAssert("Day10_Sat_Slot2_Dusk", d10S2Ok, ref allOk);
 
-            // Day 11 Night: Lost Dog! Char_SalamanoDog.activeSelf MUST be false, TimeOfDay == Day11Night
+            // Day 11 Night: Lost Dog! Char_SalamanoDog.activeSelf MUST be false, TimeOfDay == Day11Night, Kerosene Lamp ON!
             eng.AdvanceToNextDay(1); // Day 11
             eng.Day11IncidentResolved = true;
             sched.RefreshAlgiersWorldForCurrentTime(eng, null, null);
             bool d11Ok = sched.CurrentTimeOfDay == AlgiersTimeOfDay.Day11Night
                 && !sched.IsSalamanoDogVisibleInScene()
                 && sched.IsNpcVisibleInScene(NpcId.Salamano)
+                && sched.IsOldTownKeroseneLightLit()
                 && !sched.IsNpcVisibleInScene(NpcId.Boss);
-            LogQaAssert("Day11_Night_LostDogHidden", d11Ok, ref allOk);
+            LogQaAssert("Day11_Night_LostDogHidden_KeroseneLit", d11Ok, ref allOk);
+
+            // E. Verify 2F Real Balcony height >= 4.2m, all 6 Belcourt districts, and all 8 new [E] inspection triggers
+            if (algiers != null)
+            {
+                Transform balSpot = algiers.transform.Find("Spot_BalconyChair");
+                bool balHeightOk = balSpot != null && balSpot.localPosition.y >= 4.2f;
+                LogQaAssert($"Belcourt_2F_Balcony_Height({(balSpot != null ? balSpot.localPosition.y : -1f):F2}m)", balHeightOk, ref allOk);
+
+                string[] requiredLandmarks =
+                {
+                    "MeursaultExteriorStaircase", "MeursaultOverhangingBalcony", "AlgiersTramBusStop",
+                    "AlgiersNewsstandKiosk", "AlgiersCornerFountain", "AlgiersCinemaFernandel",
+                    "AlgiersGrocerStall", "AlgiersWestBathingJetty", "AlgiersFloatingBathingRaft",
+                    "AlgiersHarborCranePier", "AlgiersAlleyArch_Main", "AlgiersAlleyArch_North"
+                };
+                bool allLandmarksPresent = requiredLandmarks.All(n => algiers.transform.Find(n) != null);
+                LogQaAssert("Belcourt_6Districts_AllLandmarksPresent", allLandmarksPresent, ref allOk);
+
+                var interIds = new HashSet<string>(
+                    algiers.GetComponentsInChildren<WorldInteractable>(true).Select(w => w.interactId),
+                    StringComparer.OrdinalIgnoreCase);
+                string[] requiredInspections =
+                {
+                    "belcourt_cinema", "belcourt_raft", "belcourt_newsstand", "belcourt_fountain",
+                    "belcourt_grocer", "belcourt_crane", "belcourt_kerosene", "belcourt_busstop"
+                };
+                bool allInspOk = requiredInspections.All(id => interIds.Contains(id));
+                LogQaAssert("Belcourt_8NewInspectionsPresent", allInspOk, ref allOk);
+            }
+
+            // F. Verify Dynamic NPC Relocation across Beats (Raymond 3 stages, RobotWoman 2 stages, Marie 2 stages + Milestone)
+            {
+                var relEng = new HiddenNarrativeEngine();
+                relEng.StartJuneSummerCalendar();
+                relEng.AdvanceToNextDay(14); // Day 17 Sat Slot 1 (all NPCs present)
+                sched.RefreshAlgiersWorldForCurrentTime(relEng, null, null);
+                Vector3 ray0 = sched.GetNpcLocalPosition(NpcId.Raymond);
+                Vector3 rob0 = sched.GetNpcLocalPosition(NpcId.RobotWoman);
+                Vector3 mar0 = sched.GetNpcLocalPosition(NpcId.Marie);
+
+                relEng.RecordCasualHangout(NpcId.Raymond); // 1 -> Tram Stop shadow
+                relEng.RecordCasualHangout(NpcId.RobotWoman); // 1 -> Tram Stop standing
+                relEng.RecordCasualHangout(NpcId.Marie); // 1 -> Cinema Fernandel
+                sched.RefreshAlgiersWorldForCurrentTime(relEng, null, null);
+                Vector3 ray1 = sched.GetNpcLocalPosition(NpcId.Raymond);
+                Vector3 rob1 = sched.GetNpcLocalPosition(NpcId.RobotWoman);
+                Vector3 mar1 = sched.GetNpcLocalPosition(NpcId.Marie);
+                bool tramShadowsOn = sched.IsTramShadowFiguresVisible();
+
+                relEng.RecordCasualHangout(NpcId.Raymond); // 2 -> Milestone on 2F Apartment landing!
+                relEng.RecordCasualHangout(NpcId.Marie);   // 2
+                relEng.RecordCasualHangout(NpcId.Marie);   // 3 -> Milestone back on West Bathing Jetty!
+                sched.RefreshAlgiersWorldForCurrentTime(relEng, null, null);
+                Vector3 ray2 = sched.GetNpcLocalPosition(NpcId.Raymond);
+                Vector3 marMs = sched.GetNpcLocalPosition(NpcId.Marie);
+
+                bool relocOk = ray0.x > 10f && ray1.x < -4f && tramShadowsOn && ray2.y >= 4.2f
+                    && rob0.x > 12f && rob1.x < -4f
+                    && mar0.z > 30f && mar1.x > 12f && mar1.z < -3f && marMs.z > 30f;
+                LogQaAssert("Belcourt_DynamicNpcRelocation_AllBeats", relocOk, ref allOk);
+            }
+
+            // G. Verify All 8 Endings Cinematic Keyframe Staging via EndingCinematicDirector
+            var endDir = UnityEngine.Object.FindAnyObjectByType<EndingCinematicDirector>(FindObjectsInactive.Include);
+            if (endDir == null)
+            {
+                Debug.LogError("[QA FAIL] EndingCinematicDirector not found in scene!");
+                allOk = false;
+            }
+            else
+            {
+                EndingId[] allEndings =
+                {
+                    EndingId.EternalSunday_1A, EndingId.GreyParis_1B, EndingId.DarkSea_2,
+                    EndingId.GentleIndifference_3A, EndingId.IsolatedScapegoat_3B,
+                    EndingId.MarionetteMask_3C, EndingId.ThreeYearsLight_3D, EndingId.InvincibleSummer_4
+                };
+                bool endingsOk = true;
+                foreach (var eId in allEndings)
+                {
+                    if (!endDir.ConfigureEndingKeyFrame(eId, out var zGo, out _, out _, out _) || zGo == null)
+                    {
+                        Debug.LogError($"[QA FAIL] EndingCinematicDirector failed staging for {eId}");
+                        endingsOk = false;
+                    }
+                }
+                endDir.RestoreDefaultStaging();
+                Transform restoredChaplain = endDir.prisonRoot != null ? endDir.prisonRoot.Find("Prison_Chaplain") : null;
+                bool chaplainRestored = restoredChaplain != null
+                    && restoredChaplain.gameObject.activeSelf
+                    && Vector3.Distance(restoredChaplain.localPosition, new Vector3(0.45f, 0f, 1.35f)) < 0.02f;
+                LogQaAssert("EndingCinematicDirector_All8EndingsStaged_AndRestored", endingsOk && chaplainRestored, ref allOk);
+            }
 
             // Day 17 (Sat Slot 1): All non-finalized NPCs present, dog STILL hidden after Day 11
             eng.AdvanceToNextDay(6); // Day 17
@@ -417,28 +564,37 @@ namespace Outstander.EditorTools
             var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
 
             string[] allZones = { "Zone_MarengoVigil", "Zone_AlgiersBalcony", "Zone_BlindingBeach", "Zone_MarionetteCourt", "Zone_PrisonCell" };
+            var zoneSet = new HashSet<string>(allZones, StringComparer.Ordinal);
             var zoneGos = new Dictionary<string, GameObject>();
             var prevActive = new Dictionary<string, bool>();
-            foreach (string z in allZones)
+            GameObject playerObj = null;
+            Light sunLight = null;
+            foreach (GameObject rootGo in SceneManager.GetActiveScene().GetRootGameObjects())
             {
-                var go = GameObject.Find(z);
-                if (go != null)
+                if (zoneSet.Contains(rootGo.name))
                 {
-                    zoneGos[z] = go;
-                    prevActive[z] = go.activeSelf;
+                    zoneGos[rootGo.name] = rootGo;
+                    prevActive[rootGo.name] = rootGo.activeSelf;
+                }
+                else if (rootGo.name == "MeursaultPlayer")
+                {
+                    playerObj = rootGo;
+                }
+                else if (rootGo.name == "Sun Key Light")
+                {
+                    sunLight = rootGo.GetComponent<Light>();
                 }
             }
 
-            // CRITICAL FIX: Hide MeursaultPlayer (NOT old "PlayerRig") so FP hands NEVER photobomb third-person overview captures!
-            var playerObj = GameObject.Find("MeursaultPlayer");
+            // CRITICAL FIX: Hide MeursaultPlayer so FP hands NEVER photobomb third-person overview captures!
             bool prevPlayerActive = playerObj != null && playerObj.activeSelf;
             if (playerObj != null) playerObj.SetActive(false);
 
             var daySky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/VibrantDaySky.mat");
             var beachSky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/BeachBlazingSky.mat");
             var nightSky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/StarryNightSky.mat");
-            var sunLight = GameObject.Find("Sun Key Light")?.GetComponent<Light>();
             var sched = UnityEngine.Object.FindAnyObjectByType<AlgiersScheduleDirector>(FindObjectsInactive.Include);
+            Palette.ResetGlobalVisualState();
 
             // 1. Five-Act Overview Captures (driven directly by each zone's child AuditCameraAnchor & AuditLookAtAnchor!)
             var actShots = new (string file, string zone, Material sky, Color sunCol, float sunInt, Vector3 sunRot, Color ambSky, Color ambEq, Color ambGnd)[]
@@ -475,45 +631,52 @@ namespace Outstander.EditorTools
                 RenderZoneSnapshot(cam, camGo, rt, tex, activeZone, stateClipMap, cPos, lPos, 56f, shot.file, projOutDir);
             }
 
-            // 2. Close-up QA: Vigil Coffin Screws + Geodesic Lamp + Nurse/Caretaker
-            if (zoneGos.TryGetValue("Zone_MarengoVigil", out var vigilZone))
-            {
-                SetOnlyZoneActive(zoneGos, "Zone_MarengoVigil");
-                if (daySky != null) RenderSettings.skybox = daySky;
-                RenderSettings.ambientSkyColor = new Color(0.54f, 0.44f, 0.30f);
-                RenderSettings.ambientEquatorColor = Outstander.Visuals.Palette.SaffronWall * 0.44f;
-                RenderSettings.ambientGroundColor = Outstander.Visuals.Palette.UltramarineShadow * 0.56f;
-                Vector3 orig = vigilZone.transform.position;
-                RenderZoneSnapshot(cam, camGo, rt, tex, vigilZone, stateClipMap,
-                    orig + new Vector3(-1.35f, 1.85f, -0.85f),
-                    orig + new Vector3(0.05f, 1.12f, 1.35f),
-                    48f, "qa_vigil_closeup.png", projOutDir);
-            }
-
-            // 3. Close-up QA: Algiers Salamano + Dog on RIGHT side + Yellow Dynamic Leash
+            // 2. SIX Belcourt Coastal Town Showcase Captures (Sunlit Day 17 cast + Day 11 Lost Dog Night!)
             if (zoneGos.TryGetValue("Zone_AlgiersBalcony", out var algiersZone))
             {
                 SetOnlyZoneActive(zoneGos, "Zone_AlgiersBalcony");
+                Palette.ResetGlobalVisualState();
                 if (sched != null)
                 {
-                    var d5 = new HiddenNarrativeEngine();
-                    d5.StartJuneSummerCalendar();
-                    d5.AdvanceToNextDay(2); // Day 5 sunlit afternoon, Salamano + dog active
-                    sched.RefreshAlgiersWorldForCurrentTime(d5, null, null);
-                }
-                Transform sal = algiersZone.transform.Find("Street_Salamano");
-                if (sal != null)
-                {
-                    Vector3 salPos = sal.position;
-                    Vector3 fwd = sal.forward;
-                    Vector3 right = sal.right;
-                    RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
-                        salPos + fwd * 2.55f + right * 0.55f + Vector3.up * 1.15f,
-                        salPos + right * 0.25f + Vector3.up * 0.78f,
-                        44f, "qa_algiers_salamano.png", projOutDir);
+                    var d17 = new HiddenNarrativeEngine();
+                    d17.StartJuneSummerCalendar();
+                    d17.AdvanceToNextDay(14); // Day 17 Slot 1: all 6 NPCs + dog visible in sunlit town
+                    sched.RefreshAlgiersWorldForCurrentTime(d17, null, null);
                 }
 
-                // 4. Close-up QA: Algiers Day 11 Night (Night sky + Streetlamps ON + Dog HIDDEN + Salamano mourning)
+                Vector3 aOrig = algiersZone.transform.position;
+
+                // (1) Sweeping Town Overview from elevated South-West overlooking Rue de Lyon, 2F Balcony, Cinema, Café, Tram & Sea
+                RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
+                    aOrig + new Vector3(-13.5f, 15.5f, -20.5f),
+                    aOrig + new Vector3(4.5f, 1.5f, 14.0f),
+                    58f, "town_overview.png", projOutDir);
+
+                // (2) Real 2F Balcony View (y = 4.35m + eye height 1.50m) looking down Rue de Lyon, Streetcar & Cinéma Fernandel
+                RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
+                    aOrig + new Vector3(0.55f, 5.85f, -18.55f),
+                    aOrig + new Vector3(2.5f, 2.2f, 5.5f),
+                    58f, "town_balcony_view.png", projOutDir);
+
+                // (3) Cinéma Fernandel Art-Deco Marquee + Café Céleste Terrace + Grocer Stall + Billiard Bar (clear of catenary poles!)
+                RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
+                    aOrig + new Vector3(9.8f, 3.2f, -12.4f),
+                    aOrig + new Vector3(20.0f, 3.2f, -2.8f),
+                    56f, "town_cinema_cafe.png", projOutDir);
+
+                // (4) West Port Bathing Jetty with Striped Cabanas, Marie, Floating Bathing Raft & Sailboats
+                RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
+                    aOrig + new Vector3(-22.2f, 4.4f, 26.2f),
+                    aOrig + new Vector3(-17.4f, 0.9f, 35.6f),
+                    54f, "town_bathing_jetty.png", projOutDir);
+
+                // (5) East Harbor Shipping Office + 7.7m Lattice Cargo Crane Pier + Newsstand Kiosk + Boss
+                RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
+                    aOrig + new Vector3(9.8f, 4.2f, 15.8f),
+                    aOrig + new Vector3(22.2f, 2.8f, 25.6f),
+                    54f, "town_harbor_crane.png", projOutDir);
+
+                // (6) Day 11 Lost Dog Night inside Old-Town Casbah Alley: Arch Bridge, Glowing Wall Kerosene Lantern & Stooped Salamano (Dog Hidden!)
                 if (sched != null)
                 {
                     var d11 = new HiddenNarrativeEngine();
@@ -522,69 +685,60 @@ namespace Outstander.EditorTools
                     d11.Day11IncidentResolved = true;
                     sched.RefreshAlgiersWorldForCurrentTime(d11, null, null);
                 }
-                Vector3 aOrig = algiersZone.transform.position;
                 RenderZoneSnapshot(cam, camGo, rt, tex, algiersZone, stateClipMap,
-                    aOrig + new Vector3(-4.8f, 1.65f, -5.6f),
-                    aOrig + new Vector3(-8.1f, 0.92f, -2.8f),
-                    50f, "qa_algiers_day11_night.png", projOutDir);
+                    aOrig + new Vector3(-11.2f, 2.15f, 2.35f),
+                    aOrig + new Vector3(-18.2f, 1.45f, 0.40f),
+                    54f, "town_old_alley_night.png", projOutDir);
 
                 // Restore Day 17 sunlit state
                 if (sched != null)
                 {
-                    var d17 = new HiddenNarrativeEngine();
-                    d17.StartJuneSummerCalendar();
-                    d17.AdvanceToNextDay(14);
-                    sched.RefreshAlgiersWorldForCurrentTime(d17, null, null);
+                    var d17r = new HiddenNarrativeEngine();
+                    d17r.StartJuneSummerCalendar();
+                    d17r.AdvanceToNextDay(14);
+                    sched.RefreshAlgiersWorldForCurrentTime(d17r, null, null);
                 }
             }
 
-            // 5. Close-up QA: Rigged 12-Bone First-Person Hands gripping Revolver over Sunlit Beach!
-            if (zoneGos.TryGetValue("Zone_BlindingBeach", out var beachZone) && playerObj != null)
+            // 3. ALL 8 BESPOKE 3D ENDING KEYFRAME CAPTURES (via EndingCinematicDirector.ConfigureEndingKeyFrame!)
+            var endingDir = UnityEngine.Object.FindAnyObjectByType<EndingCinematicDirector>(FindObjectsInactive.Include);
+            if (endingDir != null)
             {
-                SetOnlyZoneActive(zoneGos, "Zone_BlindingBeach");
-                if (beachSky != null) RenderSettings.skybox = beachSky;
-                RenderSettings.ambientSkyColor = Outstander.Visuals.Palette.BeachSkyTop * 0.68f;
-                RenderSettings.ambientEquatorColor = Outstander.Visuals.Palette.BeachSkyHorizon * 0.58f;
-                RenderSettings.ambientGroundColor = Outstander.Visuals.Palette.CoralTerracotta * 0.48f;
-                if (sunLight != null)
+                var endingShots = new (EndingId id, string file)[]
                 {
-                    sunLight.color = new Color(1f, 0.88f, 0.56f);
-                    sunLight.intensity = 1.65f;
-                    sunLight.transform.rotation = Quaternion.Euler(42f, -38f, 0f);
-                }
+                    (EndingId.EternalSunday_1A,      "ending_1a.png"),
+                    (EndingId.GreyParis_1B,          "ending_1b.png"),
+                    (EndingId.DarkSea_2,             "ending_2.png"),
+                    (EndingId.GentleIndifference_3A, "ending_3a.png"),
+                    (EndingId.IsolatedScapegoat_3B,  "ending_3b.png"),
+                    (EndingId.MarionetteMask_3C,     "ending_3c.png"),
+                    (EndingId.ThreeYearsLight_3D,    "ending_3d.png"),
+                    (EndingId.InvincibleSummer_4,    "ending_4.png")
+                };
 
-                playerObj.SetActive(true);
-                Transform beachSpawn = beachZone.transform.Find("BeachSpawn");
-                if (beachSpawn != null)
+                foreach (var es in endingShots)
                 {
-                    playerObj.transform.position = beachSpawn.position;
-                    playerObj.transform.rotation = beachSpawn.rotation;
+                    if (endingDir.ConfigureEndingKeyFrame(es.id, out GameObject activeEndingZone, out Vector3 eCamPos, out Vector3 eLookAt, out float eFov) && activeEndingZone != null)
+                    {
+                        RenderZoneSnapshot(cam, camGo, rt, tex, activeEndingZone, stateClipMap, eCamPos, eLookAt, eFov, es.file, projOutDir);
+                    }
+                    else
+                    {
+                        Debug.LogError($"[AUDIT SHOT FAIL] Could not stage ending keyframe {es.id}");
+                    }
                 }
+            }
 
-                Transform pivot = playerObj.transform.Find("CameraPivot");
-                var fpHands = playerObj.GetComponentInChildren<FirstPersonHandsAnimator>(true);
-                if (fpHands != null)
-                {
-                    fpHands.gameObject.SetActive(true);
-                    fpHands.SetHeldItem(HeldItemMode.Revolver);
-                    fpHands.ApplyPoseImmediate();
-                }
-
-                if (pivot != null)
-                {
-                    cam.fieldOfView = 56f;
-                    camGo.transform.position = pivot.position;
-                    camGo.transform.rotation = pivot.rotation * Quaternion.Euler(4f, 0f, 0f);
-                    cam.Render();
-                    SaveRenderTexture(rt, tex, "qa_fp_hands.png", projOutDir);
-                }
-
-                if (fpHands != null)
-                {
-                    fpHands.SetHeldItem(HeldItemMode.None);
-                    fpHands.ApplyPoseImmediate();
-                }
-                playerObj.SetActive(false);
+            // Reset all ending staging mutations cleanly after ending shots
+            if (endingDir != null)
+            {
+                endingDir.RestoreDefaultStaging();
+            }
+            else
+            {
+                Palette.ResetGlobalVisualState();
+                var mStage = UnityEngine.Object.FindAnyObjectByType<MarionetteCourtStage>(FindObjectsInactive.Include);
+                mStage?.SetTheaterActive(false);
             }
 
             // Cleanup & restore original active states

@@ -37,10 +37,16 @@ namespace Outstander.Gameplay
         [SerializeField] private Transform playerHandRight;
 
         private readonly List<PlayerWristLink> _playerWristLinks = new List<PlayerWristLink>();
+        private readonly List<Vector3> _paddleBaseLocalPos = new List<Vector3>();
         private GameObject _playerPaddleObj;
         private bool _theaterActive;
         private float _dramaIntensity = 1f;
         private Material _stringMat;
+
+        // 2nd-order spring state for synchronized gavel puppet-yank & string tension spike
+        private float _yankSpringPos;
+        private float _yankSpringVel;
+        private float _stringTensionSpike;
 
         public void Initialize(Transform courtRoot, Transform leftHand, Transform rightHand, GameObject daySunbeamsRoot = null)
         {
@@ -169,6 +175,28 @@ namespace Outstander.Gameplay
             if (normalDaySunbeams != null) normalDaySunbeams.SetActive(!active);
         }
 
+        /// <summary>
+        /// Triggers a synchronized upward string-yank impulse (ActorImpulse.PuppetYank) on all bound
+        /// courtroom puppets along with a temporary elastic tension spike on overhead paddles & silver strings.
+        /// </summary>
+        public void TriggerGavelPuppetYank(float intensity = 1.0f)
+        {
+            float k = Mathf.Clamp(intensity, 0.2f, 2.2f);
+            _yankSpringVel += 16.5f * k;
+            _stringTensionSpike = Mathf.Clamp01(_stringTensionSpike + 1.0f * k);
+
+            for (int i = 0; i < actors.Count; i++)
+            {
+                var actor = actors[i];
+                if (actor == null || !actor.gameObject.activeInHierarchy) continue;
+                var pose = actor.GetComponentInChildren<ActorPoseInitializer>(true);
+                if (pose != null)
+                {
+                    pose.TriggerImpulse(ActorImpulse.PuppetYank, k);
+                }
+            }
+        }
+
         public void AttachStringsToPlayerHands()
         {
             ClearPlayerStrings();
@@ -226,6 +254,34 @@ namespace Outstander.Gameplay
 
             if (!_theaterActive) return;
 
+            float dt = Mathf.Min(0.04f, Time.deltaTime);
+
+            // Lazily capture serialized paddle rest positions so gavel yank lift returns cleanly
+            while (_paddleBaseLocalPos.Count < crossPaddles.Count)
+            {
+                Transform p = crossPaddles[_paddleBaseLocalPos.Count];
+                _paddleBaseLocalPos.Add(p != null ? p.localPosition : Vector3.zero);
+            }
+
+            // Integrate underdamped string-yank spring & tension spike decay
+            if (Mathf.Abs(_yankSpringPos) > 0.0005f || Mathf.Abs(_yankSpringVel) > 0.001f)
+            {
+                const float omega = 18.0f;
+                const float zeta = 0.34f;
+                float acc = -(omega * omega) * _yankSpringPos - (2f * zeta * omega) * _yankSpringVel;
+                _yankSpringVel += acc * dt;
+                _yankSpringPos = Mathf.Clamp(_yankSpringPos + _yankSpringVel * dt, -0.45f, 1.35f);
+            }
+            else
+            {
+                _yankSpringPos = 0f;
+                _yankSpringVel = 0f;
+            }
+            if (_stringTensionSpike > 0.001f)
+            {
+                _stringTensionSpike = Mathf.MoveTowards(_stringTensionSpike, 0f, dt * 2.4f);
+            }
+
             // Eerie stop-motion stepped marionette cadence (~3.8 FPS quantized jerks)
             // Runs in LateUpdate() so overrides layer cleanly on top of Unity Humanoid Animator evaluation!
             float stepped = Mathf.Floor(Time.time * 3.8f) / 3.8f;
@@ -234,9 +290,11 @@ namespace Outstander.Gameplay
             {
                 if (crossPaddles[i] == null) continue;
                 float phase = i * 0.75f;
-                float roll = Mathf.Sin(stepped * 2.6f + phase) * 16f * _dramaIntensity;
-                float pitch = Mathf.Cos(stepped * 1.9f + phase) * 8f * _dramaIntensity;
+                float roll = Mathf.Sin(stepped * 2.6f + phase) * 16f * _dramaIntensity + _yankSpringPos * 12f * ((i % 2 == 0) ? 1f : -1f);
+                float pitch = Mathf.Cos(stepped * 1.9f + phase) * 8f * _dramaIntensity - _yankSpringPos * 9f;
                 crossPaddles[i].localRotation = Quaternion.Euler(pitch, crossPaddles[i].localEulerAngles.y, roll);
+                Vector3 basePos = _paddleBaseLocalPos[i];
+                crossPaddles[i].localPosition = new Vector3(basePos.x, basePos.y + _yankSpringPos * 0.14f, basePos.z);
             }
 
             for (int i = 0; i < actors.Count; i++)
@@ -292,6 +350,7 @@ namespace Outstander.Gameplay
                 }
             }
 
+            float tensionWidthMult = 1f + _stringTensionSpike * 0.55f + Mathf.Abs(_yankSpringPos) * 0.35f;
             for (int i = 0; i < links.Count; i++)
             {
                 var link = links[i];
@@ -299,6 +358,7 @@ namespace Outstander.Gameplay
                 bool visible = link.bodyAnchor.gameObject.activeInHierarchy;
                 link.line.enabled = visible;
                 if (!visible) continue;
+                link.line.widthMultiplier = tensionWidthMult;
                 link.line.SetPosition(0, link.topPaddlePoint.position);
                 link.line.SetPosition(1, link.bodyAnchor.position);
             }

@@ -1121,6 +1121,7 @@ namespace Outstander.UI
 
         public bool IsPauseMenuOpen { get; private set; }
         public bool IsChoiceTransitioning => _transitionMode != ChoiceTransitionMode.None;
+        public bool IsFreeExplorationMode => _freeExplorationMode;
 
         // =====================================================================
         // GALLIMARD FOLIO x MEDITERRANEAN COTTON STATIONERY PALETTE
@@ -1165,6 +1166,8 @@ namespace Outstander.UI
         private GameObject _hudReticleHaloObj;
         private GameObject _hudReticleDotObj;
         private bool _hudChromeVisible = true;
+        private bool _freeExplorationMode;
+        private bool _hudPipsRequested;
         private TextMeshProUGUI _hudDateText;
         private TextMeshProUGUI _hudTempText;
         private Image _hudTempSealImg;
@@ -1212,7 +1215,10 @@ namespace Outstander.UI
         private TextMeshProUGUI _dayTransSublineText;
         private float _dayTransTimer;
         private bool _dayTransActive;
-        private const float DayTransDuration = 2.15f;
+        private const float DayTransDuration = 3.60f;
+        private const float DayTransFadeInDuration = 0.65f;
+        private const float DayTransHoldDuration = 2.15f;
+        private const float DayTransFadeOutDuration = 0.80f;
 
         // Title Screen
         private TextMeshProUGUI _titleText;
@@ -1319,13 +1325,14 @@ namespace Outstander.UI
         private readonly List<RectTransform> _fadingUnselectedRts = new List<RectTransform>();
         private readonly List<Vector2> _fadingUnselectedStartPos = new List<Vector2>();
 
-        // Mode A — Full-Screen Trapezoid Tear + Smoldering Ember Transition (1.62s: anticipation -> fibrous tear -> ember burn)
-        private const float TornRipDuration = 1.62f;
-        private const float AnticipationDuration = 0.16f;
-        private const float TearPhaseDuration = 0.56f;
-        private const float BurnStartTime = 0.62f;
-        private const float TornSkipReadyTime = 1.05f;
-        private const float UnselectedFadeDuration = 0.28f;
+        // Mode A — Full-Screen Trapezoid Tear + Smoldering Ember Transition (V3 3.20s art-cinema breathing cadence)
+        private const float TornRipDuration = 3.20f;
+        private const float AnticipationDuration = 0.45f;
+        private const float TearPhaseDuration = 1.05f;
+        private const float BurnStartTime = 1.35f;
+        private const float TornSettleDuration = 0.35f;
+        private const float TornSkipReadyTime = 2.10f;
+        private const float UnselectedFadeDuration = 0.45f;
         private GameObject _canvasTearOverlayObj;
         private RawImage _canvasTearRawImg;
         private Material _canvasTearMat;
@@ -1353,9 +1360,9 @@ namespace Outstander.UI
         private static readonly int ShaderPropFlareBot = Shader.PropertyToID("_FlareBot");
         private static readonly int ShaderPropSeed = Shader.PropertyToID("_Seed");
 
-        // Mode B — CardToSubtitleFlight actors (1.12s total: 0.52s flight + 0.60s hold)
-        private const float CardFlightDuration = 0.52f;
-        private const float CardHoldDuration = 0.60f;
+        // Mode B — CardToSubtitleFlight actors (V3 1.85s total: 0.75s flight + 1.10s serene hold)
+        private const float CardFlightDuration = 0.75f;
+        private const float CardHoldDuration = 1.10f;
         private GameObject _flyingCardObj;
         private RectTransform _flyingCardRt;
         private CanvasGroup _flyingCardBackingGroup;
@@ -1368,7 +1375,8 @@ namespace Outstander.UI
         private string _cardSpokenFormatted;
         private bool _cardSettledIntoSubtitle;
 
-        // Silence / Heat / Visibility state
+        // Silence / Heat / Visibility state (V3: disable default hurried 9-11s timeouts; only explicit >= 30s courtroom pressure)
+        private const float MinExplicitPressureSilenceSeconds = 30.0f;
         private Action _onSilenceExpired;
         private float _silenceDuration;
         private float _silenceElapsed;
@@ -1452,6 +1460,8 @@ namespace Outstander.UI
             _interactPromptRequested = false;
             _holdPromptRequested = false;
             _hudChromeVisible = true;
+            _freeExplorationMode = false;
+            _hudPipsRequested = false;
             _endingOverlayVisible = false;
             // Pre-warm the full-screen trapezoid tear & ember material at startup to avoid first-click Metal shader hitch
             GetOrCreateCanvasTearMaterial();
@@ -2768,9 +2778,11 @@ namespace Outstander.UI
                 _isCalendarVisible = false;
                 _isDossierVisible = false;
                 _endingOverlayVisible = false;
+                _freeExplorationMode = false;
                 IsPauseMenuOpen = false;
             }
             _isTitleVisible = visible;
+            ApplyGameplayChromeVisibility();
             RefreshLayerVisibility();
         }
 
@@ -2781,12 +2793,55 @@ namespace Outstander.UI
         public void SetGameplayHudChromeVisible(bool visible)
         {
             _hudChromeVisible = visible;
-            if (_hudBookmarkRoot != null) _hudBookmarkRoot.SetActive(visible);
-            if (_gazeHintText != null) _gazeHintText.gameObject.SetActive(visible);
-            if (_hudKeyLegendObj != null) _hudKeyLegendObj.SetActive(visible);
-            if (_hudReticleHaloObj != null) _hudReticleHaloObj.SetActive(visible);
-            if (_hudReticleDotObj != null) _hudReticleDotObj.SetActive(visible);
+            ApplyGameplayChromeVisibility();
             RefreshLayerVisibility();
+        }
+
+        /// <summary>
+        /// V3 Pure Free-Exploration HUD Mode:
+        /// When freeExplore == true, hides bottom dialogue panel, choice cards, silence timepiece, and
+        /// day-action pressure chrome completely, keeping ONLY the restrained French paper gaze tag [E] ...
+        /// (plus pinpoint reticle) when looking at an interactable.
+        /// </summary>
+        public void SetFreeExplorationMode(bool freeExplore)
+        {
+            _freeExplorationMode = freeExplore;
+            if (freeExplore)
+            {
+                _silenceActive = false;
+            }
+            ApplyGameplayChromeVisibility();
+            RefreshLayerVisibility();
+        }
+
+        private void ApplyGameplayChromeVisibility()
+        {
+            bool showFullChrome = _hudChromeVisible && !_freeExplorationMode;
+            if (_hudBookmarkRoot != null) _hudBookmarkRoot.SetActive(showFullChrome);
+            if (_hudPipsRow != null) _hudPipsRow.SetActive(showFullChrome && _hudPipsRequested);
+            if (_gazeHintText != null) _gazeHintText.gameObject.SetActive(showFullChrome);
+            if (_hudKeyLegendObj != null) _hudKeyLegendObj.SetActive(showFullChrome);
+            if (_hudReticleHaloObj != null) _hudReticleHaloObj.SetActive(_hudChromeVisible);
+            if (_hudReticleDotObj != null) _hudReticleDotObj.SetActive(_hudChromeVisible);
+
+            if (_freeExplorationMode)
+            {
+                if (_subtitleRect != null) _subtitleRect.gameObject.SetActive(false);
+                if (_subtitleScrimImg != null) _subtitleScrimImg.gameObject.SetActive(false);
+                if (_subtitleAccentBar != null) _subtitleAccentBar.SetActive(false);
+                if (_choiceClusterRoot != null) _choiceClusterRoot.gameObject.SetActive(false);
+                if (_silenceBarRoot != null) _silenceBarRoot.SetActive(false);
+            }
+            else
+            {
+                if (_subtitleRect != null) _subtitleRect.gameObject.SetActive(true);
+                bool hasText = _subtitleText != null && !string.IsNullOrWhiteSpace(_subtitleText.text);
+                if (_subtitleScrimImg != null) _subtitleScrimImg.gameObject.SetActive(hasText);
+                if (_subtitleAccentBar != null) _subtitleAccentBar.SetActive(hasText);
+                bool hasChoices = _activeChoiceObjects.Count > 0;
+                if (_choiceClusterRoot != null) _choiceClusterRoot.gameObject.SetActive(hasChoices);
+                if (_silenceBarRoot != null) _silenceBarRoot.SetActive(_silenceActive && hasChoices);
+            }
         }
 
         /// <summary>
@@ -2842,10 +2897,11 @@ namespace Outstander.UI
         public void SetHudDayInfo(string dayHeader, int tempC, int remainingSlots = -1)
         {
             UpdateBookmarkHeader(dayHeader, tempC);
+            bool showPips = remainingSlots >= 0;
+            _hudPipsRequested = showPips;
             if (_hudPipsRow != null)
             {
-                bool showPips = remainingSlots >= 0;
-                _hudPipsRow.SetActive(showPips);
+                _hudPipsRow.SetActive(showPips && _hudChromeVisible && !_freeExplorationMode);
                 if (showPips)
                 {
                     for (int i = 0; i < _hudSlotPips.Count; i++)
@@ -2958,17 +3014,22 @@ namespace Outstander.UI
                 }
             }
 
-            _silenceDuration = silenceSeconds;
+            // V3 Pacing: remove default hurried 9-11s silence auto-timeouts.
+            // Only activate a calm courtroom pressure countdown when explicitly requested with >= 30f seconds;
+            // otherwise wait patiently for the player without hurrying.
+            bool allowPressureTimer = silenceSeconds >= MinExplicitPressureSilenceSeconds && onSilence != null && hasChoices;
+            _silenceDuration = allowPressureTimer ? silenceSeconds : 0f;
             _silenceElapsed = 0f;
-            _onSilenceExpired = onSilence;
-            _silenceActive = silenceSeconds > 0f && onSilence != null;
+            _onSilenceExpired = allowPressureTimer ? onSilence : null;
+            _silenceActive = allowPressureTimer;
             if (_silenceBarRoot != null)
             {
-                _silenceBarRoot.SetActive(_silenceActive && hasChoices);
+                _silenceBarRoot.SetActive(_silenceActive && hasChoices && !_freeExplorationMode);
                 if (_silenceRingFill != null) _silenceRingFill.fillAmount = 1f;
                 if (_silenceHairlineFill != null) _silenceHairlineFill.rectTransform.anchorMax = new Vector2(1f, 1f);
             }
 
+            ApplyGameplayChromeVisibility();
             RefreshLayerVisibility();
         }
 
@@ -2979,7 +3040,7 @@ namespace Outstander.UI
             {
                 _subtitleText.text = speakerAndLine ?? "";
             }
-            bool hasText = !string.IsNullOrWhiteSpace(speakerAndLine);
+            bool hasText = !string.IsNullOrWhiteSpace(speakerAndLine) && !_freeExplorationMode;
             if (_subtitleAccentBar != null) _subtitleAccentBar.SetActive(hasText);
             if (_subtitleScrimImg != null) _subtitleScrimImg.gameObject.SetActive(hasText);
         }
@@ -3195,7 +3256,7 @@ namespace Outstander.UI
 
         /// <summary>
         /// Allows Space/Click advance once a physical calling card has settled into Meursault's spoken subtitle,
-        /// or once a TornPaperRip has cleared anticipation and core fibrous tear (>= 1.05s).
+        /// or once a TornPaperRip has cleared anticipation and core fibrous tear (>= 2.10s).
         /// </summary>
         public bool SkipCardHoldIfReady()
         {
@@ -3596,8 +3657,8 @@ namespace Outstander.UI
                 Vector2 startPos = new Vector2(xFrac * canvasW, _leadingStripStartPos.y + yOff);
                 shRt.anchoredPosition = startPos;
 
-                float vx = -Mathf.Lerp(260f, 680f, (float)rng.NextDouble());
-                float vy = (upperCrack ? 1f : -1f) * Mathf.Lerp(70f, 220f, (float)rng.NextDouble());
+                float vx = -Mathf.Lerp(190f, 470f, (float)rng.NextDouble());
+                float vy = (upperCrack ? 1f : -1f) * Mathf.Lerp(55f, 165f, (float)rng.NextDouble());
 
                 _ripShreds.Add(new PaperShredState
                 {
@@ -3606,11 +3667,11 @@ namespace Outstander.UI
                     pos = startPos,
                     vel = new Vector2(vx, vy),
                     rot = (float)rng.NextDouble() * 360f,
-                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(240f, 620f, (float)rng.NextDouble()),
+                    rotSpeed = ((float)rng.NextDouble() > 0.5f ? 1f : -1f) * Mathf.Lerp(180f, 460f, (float)rng.NextDouble()),
                     flutterPhase = (float)rng.NextDouble() * 6.28f,
-                    flutterAmp = Mathf.Lerp(24f, 60f, (float)rng.NextDouble()),
+                    flutterAmp = Mathf.Lerp(26f, 64f, (float)rng.NextDouble()),
                     life = 0f,
-                    maxLife = Mathf.Lerp(1.10f, 1.55f, (float)rng.NextDouble())
+                    maxLife = Mathf.Lerp(2.40f, 3.20f, (float)rng.NextDouble())
                 });
             }
         }
@@ -3773,7 +3834,7 @@ namespace Outstander.UI
                     flutterPhase = (float)rng.NextDouble() * 6.28f,
                     flutterAmp = Mathf.Lerp(18f, 52f, (float)rng.NextDouble()),
                     life = 0f,
-                    maxLife = Mathf.Lerp(1.10f, 1.55f, (float)rng.NextDouble())
+                    maxLife = Mathf.Lerp(1.55f, 2.35f, (float)rng.NextDouble())
                 });
             }
         }
@@ -4633,11 +4694,12 @@ namespace Outstander.UI
                 }
             }
 
-            // 6. Literary Chapter Slip Day Transition (2.15s non-blocking)
+            // 6. Literary Chapter Slip Day Transition (V3 3.60s: 0.65s fade-in, 2.15s serene hold, 0.80s fade-out)
             if (_dayTransActive && _dayTransitionRoot != null)
             {
                 _dayTransTimer += udt;
                 float t = _dayTransTimer;
+                float holdEnd = DayTransFadeInDuration + DayTransHoldDuration;
                 if (t >= DayTransDuration)
                 {
                     _dayTransActive = false;
@@ -4645,20 +4707,20 @@ namespace Outstander.UI
                 }
                 else if (_dayTransGroup != null && _dayTransSlip != null)
                 {
-                    if (t < 0.34f)
+                    if (t < DayTransFadeInDuration)
                     {
-                        float u = EaseOutCubic(t / 0.34f);
+                        float u = EaseOutCubic(t / DayTransFadeInDuration);
                         _dayTransGroup.alpha = u;
                         _dayTransSlip.anchoredPosition = new Vector2(0f, Mathf.Lerp(26f, 0f, u));
                     }
-                    else if (t < 1.65f)
+                    else if (t < holdEnd)
                     {
                         _dayTransGroup.alpha = 1f;
                         _dayTransSlip.anchoredPosition = Vector2.zero;
                     }
                     else
                     {
-                        float u = Mathf.SmoothStep(0f, 1f, (t - 1.65f) / (DayTransDuration - 1.65f));
+                        float u = Mathf.SmoothStep(0f, 1f, (t - holdEnd) / Mathf.Max(0.05f, DayTransFadeOutDuration));
                         _dayTransGroup.alpha = 1f - u;
                         _dayTransSlip.anchoredPosition = new Vector2(0f, Mathf.Lerp(0f, -18f, u));
                     }
@@ -4721,19 +4783,21 @@ namespace Outstander.UI
 
             if (_transitionMode == ChoiceTransitionMode.TornPaperRip)
             {
-                // Phase 0 (0.00s - 0.16s): Crisp anticipation tension — strip scales up (1.0 -> 1.045) & lifts +6px before whipping leftward
+                // Phase 0 (0.00s - 0.45s): Breath-held anticipation tension — strip scales up (1.0 -> 1.045) & lifts +6px before whipping leftward
                 bool inAnticipation = _transitionTimer < AnticipationDuration;
                 float anticRaw = Mathf.Clamp01(_transitionTimer / AnticipationDuration);
                 float anticEase = EaseOutCubic(anticRaw);
 
-                // Phase 1 (0.16s - 0.72s): Fibrous right-to-left rip along strip flaring into irregular trapezoid!
+                // Phase 1 (0.45s - 1.50s): Deliberate fibrous right-to-left rip along strip flaring into irregular trapezoid
                 float tearRaw = inAnticipation
                     ? 0f
                     : Mathf.Clamp01((_transitionTimer - AnticipationDuration) / TearPhaseDuration);
-                float tearU = 1f - (1f - tearRaw) * (1f - tearRaw); // Snappy EaseOutQuad
+                float tearU = 1f - (1f - tearRaw) * (1f - tearRaw); // Smooth EaseOutQuad
 
-                // Phase 2 (0.62s - 1.62s): Smoldering ember ignition burning remaining old canvas to ash!
-                float burnRaw = Mathf.Clamp01((_transitionTimer - BurnStartTime) / Mathf.Max(0.05f, TornRipDuration - BurnStartTime));
+                // Phase 2 (1.35s - 2.85s): Smoldering ember ignition burning remaining old canvas to ash,
+                // followed by a calm 0.35s breathing settle (2.85s - 3.20s) while fibers/ash gently fade out.
+                float burnEnd = Mathf.Max(BurnStartTime + 0.1f, TornRipDuration - TornSettleDuration);
+                float burnRaw = Mathf.Clamp01((_transitionTimer - BurnStartTime) / (burnEnd - BurnStartTime));
                 float burnU = burnRaw * burnRaw * (3f - 2f * burnRaw);
 
                 if (_canvasTearMat != null)
@@ -4742,7 +4806,7 @@ namespace Outstander.UI
                     _canvasTearMat.SetFloat(ShaderPropBurnProgress, burnU);
                 }
 
-                // Spawn cotton-fiber shreds right as the tear phase initiates at t >= 0.16s
+                // Spawn cotton-fiber shreds right as the tear phase initiates at t >= AnticipationDuration (0.45s)
                 if (!inAnticipation && !_tearShredsSpawned)
                 {
                     _tearShredsSpawned = true;

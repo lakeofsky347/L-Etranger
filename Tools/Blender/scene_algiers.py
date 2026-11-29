@@ -1,9 +1,16 @@
 """The sunlit Algiers arcade, ironwork, street furniture and harbor."""
 
 import math
+import os
+import sys
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
 
 from scene_common import (
-    FacetedBuilder, add_cup, add_lantern, arch_profile, chamfered_rectangle, rectangular_ring,
+    CANONICAL_MATERIALS, FacetedBuilder, add_cup, add_lantern, arch_profile, b2u,
+    chamfered_rectangle, rectangular_ring, reset_scene, u2b,
 )
 
 CREAM = "Mat_CreamStone"
@@ -1279,6 +1286,1069 @@ def build_algiers_grocer_stall(out_dir):
     return b.export(out_dir)
 
 
+# ==============================================================================
+# V3 ZONE 2 BELCOURT PORT TOWN ADDITIONS (10 NEW ARCHITECTURAL MODULES)
+# ==============================================================================
+
+
+def _wall_shuttered_window(b, cx, y0, w, h, wall_z, facing_sign, shutter_mat,
+                           frame_mat=CREAM, pane_mat=TERRA_DARK, muntin_mat=None):
+    """Recessed Mediterranean window on a Z-facing wall with cream stone sill/frame
+    and splayed louvered shutter panels (no glass slot required).
+    """
+    s = facing_sign
+    hw = w * 0.5
+    muntin = frame_mat if muntin_mat is None else muntin_mat
+
+    # Outer stone frame surround
+    fa, fb = sorted((wall_z - s * 0.02, wall_z + s * 0.08))
+    b.box(cx - hw - 0.10, cx + hw + 0.10, y0 - 0.08, y0 + h + 0.10, fa, fb, frame_mat, bevel=0.014)
+    # Recessed dark window shadow pane
+    pa, pb = sorted((wall_z + s * 0.03, wall_z + s * 0.085))
+    b.box(cx - hw, cx + hw, y0, y0 + h, pa, pb, pane_mat)
+    # Cross muntins
+    ma, mb = sorted((wall_z + s * 0.075, wall_z + s * 0.105))
+    b.box(cx - 0.024, cx + 0.024, y0, y0 + h, ma, mb, muntin)
+    b.box(cx - hw, cx + hw, y0 + h * 0.52 - 0.024, y0 + h * 0.52 + 0.024, ma, mb, muntin)
+    # Projecting stone sill & lintel cornice
+    sa, sb = sorted((wall_z - s * 0.01, wall_z + s * 0.16))
+    b.box(cx - hw - 0.14, cx + hw + 0.14, y0 - 0.12, y0 - 0.01, sa, sb, frame_mat, bevel=0.014)
+    b.box(cx - hw - 0.12, cx + hw + 0.12, y0 + h + 0.04, y0 + h + 0.14, sa, sb, frame_mat, bevel=0.012)
+    # Splayed faceted shutter leaves flanking the opening
+    leaf_w = hw * 0.86
+    for side in (-1, 1):
+        hx = cx + side * (hw + 0.05)
+        ex = hx + side * leaf_w
+        z_in = wall_z + s * 0.075
+        z_out = wall_z + s * 0.165
+        t = s * 0.038
+        panel = [(hx, z_in), (ex, z_out), (ex, z_out + t), (hx, z_in + t)]
+        b.extrude_xz(panel, y0 + 0.02, y0 + h - 0.02, shutter_mat)
+
+
+def _side_shuttered_window(b, cz, y0, w, h, wall_x, facing_sign, shutter_mat,
+                           frame_mat=CREAM, pane_mat=TERRA_DARK, muntin_mat=None):
+    """Recessed Mediterranean window on an X-facing side wall with splayed shutters."""
+    s = facing_sign
+    hw = w * 0.5
+    muntin = frame_mat if muntin_mat is None else muntin_mat
+
+    fa, fb = sorted((wall_x - s * 0.02, wall_x + s * 0.08))
+    b.box(fa, fb, y0 - 0.08, y0 + h + 0.10, cz - hw - 0.10, cz + hw + 0.10, frame_mat, bevel=0.014)
+    pa, pb = sorted((wall_x + s * 0.03, wall_x + s * 0.085))
+    b.box(pa, pb, y0, y0 + h, cz - hw, cz + hw, pane_mat)
+    ma, mb = sorted((wall_x + s * 0.075, wall_x + s * 0.105))
+    b.box(ma, mb, y0, y0 + h, cz - 0.024, cz + 0.024, muntin)
+    b.box(ma, mb, y0 + h * 0.52 - 0.024, y0 + h * 0.52 + 0.024, cz - hw, cz + hw, muntin)
+    sa, sb = sorted((wall_x - s * 0.01, wall_x + s * 0.15))
+    b.box(sa, sb, y0 - 0.12, y0 - 0.01, cz - hw - 0.14, cz + hw + 0.14, frame_mat, bevel=0.014)
+    leaf_w = hw * 0.84
+    for side in (-1, 1):
+        hz = cz + side * (hw + 0.05)
+        ez = hz + side * leaf_w
+        x_in = wall_x + s * 0.075
+        x_out = wall_x + s * 0.155
+        t = s * 0.036
+        panel = [(x_in, hz), (x_out, ez), (x_out + t, ez), (x_in + t, hz)]
+        b.extrude_xz(panel, y0 + 0.02, y0 + h - 0.02, shutter_mat)
+
+
+def _hipped_roof(b, x0, x1, z0, z1, y_eave, y_ridge, ridge_half_x, ridge_half_z,
+                 tile_mat, trim_mat, tiers=4):
+    """Watertight multi-tiered hipped terracotta roof with raised ridge cap & hip ribs."""
+    cx = 0.5 * (x0 + x1)
+    cz = 0.5 * (z0 + z1)
+    w = x1 - x0
+    d = z1 - z0
+    # Eaves fascia slab
+    b.box(x0, x1, y_eave - 0.14, y_eave, z0, z1, trim_mat, bevel=0.020)
+    # Stepped hipped roof shell
+    rings = []
+    mats = [trim_mat]
+    for i in range(tiers + 1):
+        t = i / tiers
+        rw = w * (1.0 - t) + (2.0 * ridge_half_x) * t
+        rd = d * (1.0 - t) + (2.0 * ridge_half_z) * t
+        ry = y_eave + (y_ridge - 0.12 - y_eave) * t
+        rings.append(rectangular_ring(rw, rd, ry, cx, cz))
+        if i < tiers:
+            mats.append(tile_mat if i % 2 == 0 else trim_mat)
+    mats.append(trim_mat)
+    b.loft(rings, mats)
+    # Raised terracotta ridge cap reaching exact y_ridge
+    b.box(cx - ridge_half_x - 0.08, cx + ridge_half_x + 0.08,
+          y_ridge - 0.16, y_ridge,
+          cz - max(0.14, ridge_half_z), cz + max(0.14, ridge_half_z),
+          trim_mat, bevel=0.025)
+    # Four raised terracotta hip ribs along the 4 roof corners
+    eave_pts = [
+        (x0 + 0.06, y_eave, z0 + 0.06),
+        (x1 - 0.06, y_eave, z0 + 0.06),
+        (x1 - 0.06, y_eave, z1 - 0.06),
+        (x0 + 0.06, y_eave, z1 - 0.06),
+    ]
+    ridge_pts = [
+        (cx - ridge_half_x, y_ridge - 0.10, cz - ridge_half_z),
+        (cx + ridge_half_x, y_ridge - 0.10, cz - ridge_half_z),
+        (cx + ridge_half_x, y_ridge - 0.10, cz + ridge_half_z),
+        (cx - ridge_half_x, y_ridge - 0.10, cz + ridge_half_z),
+    ]
+    for ep, rp in zip(eave_pts, ridge_pts):
+        b.rod(ep, rp, 0.065, trim_mat, sides=4)
+
+
+def _iron_bollard(b, x, y, z, height=0.44):
+    """Heavy cast-iron dockside mooring bollard (100% Mat_WroughtIron) rising exact `height`."""
+    s = height / 0.44
+    b.box(x - 0.22 * s, x + 0.22 * s, y, y + 0.055 * s, z - 0.22 * s, z + 0.22 * s, IRON, bevel=0.012 * s)
+    b.turn([
+        (0.145 * s, 0.055 * s),
+        (0.115 * s, 0.14 * s),
+        (0.108 * s, 0.30 * s),
+        (0.165 * s, 0.36 * s),
+        (0.158 * s, 0.41 * s),
+        (0.088 * s, 0.44 * s),
+    ], IRON, (x, y, z), sides=10)
+    b.rod((x - 0.18 * s, y + 0.28 * s, z), (x + 0.18 * s, y + 0.28 * s, z), 0.024 * s, IRON, sides=6)
+
+
+def build_algiers_cargo_warehouse(out_dir):
+    """East Commercial Cargo Port warehouse (16.00m x 10.00m x 7.60m).
+    Loading arches face +Z, saffron/ochre plaster, hipped terracotta tile roof,
+    recessed iron cargo shutters, and stacked exterior shipping crates.
+    Canonical slots: Mat_SaffronWall, Mat_WarmOchre, Mat_CoralTerracotta,
+                     Mat_TerracottaDark, Mat_CreamStone, Mat_WroughtIron.
+    """
+    b = FacetedBuilder("Algiers_CargoWarehouse")
+
+    # 1. Main warehouse core masonry block (leaves front Z in [3.45, 4.40] for deep loading arches)
+    b.box(-7.65, 7.65, 0.0, 5.42, -4.65, 3.45, SAFFRON)
+    # Rusticated cream-stone perimeter plinth along sides and rear
+    b.box(-7.76, 7.76, 0.0, 0.78, -4.76, -4.60, CREAM, bevel=0.020)
+    for side in (-1, 1):
+        xa, xb = sorted((side * 7.60, side * 7.76))
+        b.box(xa, xb, 0.0, 0.78, -4.74, 4.44, CREAM, bevel=0.020)
+    # Low stone loading apron curb across the front (+Z) staying strictly within Z <= 5.00
+    b.box(-7.74, 7.74, 0.0, 0.14, 3.45, 4.98, CREAM, bevel=0.018)
+
+    # 2. Front +Z triple arched cargo loading facade (Z in [3.45, 4.40])
+    bay_edges = (-7.65, -2.55, 2.55, 7.65)
+    for left, right in zip(bay_edges, bay_edges[1:]):
+        cx = 0.5 * (left + right)
+        inner = arch_profile(cx, 0.14, 2.55, 1.56, 1.46, segments=12)
+        outer = arch_profile(cx, 0.14, 2.55, 1.80, 1.70, segments=12)
+        b.arch_spandrel(outer, left, right, 5.42, 3.45, 4.40, SAFFRON)
+        b.arch_band(inner, outer, 3.44, 4.46, CREAM)
+        # Ochre stone keystone at arch crown
+        b.box(cx - 0.22, cx + 0.22, 3.98, 4.38, 4.38, 4.52, OCHRE, bevel=0.018)
+        # Recessed dark loading bay shadow back & corrugated raised iron shutter
+        b.box(cx - 1.56, cx + 1.56, 0.14, 4.02, 3.44, 3.56, IRON)
+        for slat in range(5):
+            sy = 2.86 + slat * 0.21
+            b.box(cx - 1.50, cx + 1.50, sy, sy + 0.17, 3.56, 3.68, TERRA_DARK if slat % 2 == 0 else IRON)
+        # Iron vertical guide channels & overhead iron lintel beam
+        for sx in (-1, 1):
+            gx = cx + sx * 1.52
+            b.box(gx - 0.05, gx + 0.05, 0.14, 2.88, 3.55, 3.68, IRON)
+        b.box(cx - 1.56, cx + 1.56, 2.78, 2.88, 3.56, 3.72, IRON)
+
+    # Cream-stone lower pier collars & ochre vertical pilaster strips between loading bays
+    for px0, px1 in ((-7.72, -6.92), (-3.28, -1.82), (1.82, 3.28), (6.92, 7.72)):
+        b.box(px0, px1, 0.14, 0.82, 3.42, 4.48, CREAM, bevel=0.018)
+        pc = 0.5 * (px0 + px1)
+        b.box(pc - 0.26, pc + 0.26, 0.82, 5.14, 4.38, 4.50, OCHRE, bevel=0.015)
+
+    # 3. Side & rear warehouse pilasters and high clerestory louvered vents
+    for side in (-1, 1):
+        wx = side * 7.65
+        pa, pb = sorted((wx, wx + side * 0.14))
+        for pz in (-3.20, 0.0, 3.20):
+            b.box(pa, pb, 0.78, 5.18, pz - 0.28, pz + 0.28, OCHRE, bevel=0.015)
+        for vz in (-1.60, 1.60):
+            va, vb = sorted((wx - side * 0.02, wx + side * 0.10))
+            b.box(va, vb, 3.48, 4.52, vz - 0.96, vz + 0.96, CREAM, bevel=0.018)
+            la, lb = sorted((wx + side * 0.05, wx + side * 0.12))
+            b.box(la, lb, 3.60, 4.40, vz - 0.82, vz + 0.82, IRON)
+    for rx in (-5.10, 0.0, 5.10):
+        b.box(rx - 0.96, rx + 0.96, 3.48, 4.52, -4.74, -4.62, CREAM, bevel=0.018)
+        b.box(rx - 0.82, rx + 0.82, 3.60, 4.40, -4.77, -4.68, IRON)
+    for px in (-7.35, -2.55, 2.55, 7.35):
+        b.box(px - 0.26, px + 0.26, 0.78, 5.18, -4.78, -4.64, OCHRE, bevel=0.015)
+
+    # 4. Upper stone frieze & cornice band
+    b.box(-7.82, 7.82, 5.14, 5.42, -4.80, 4.58, CREAM, bevel=0.025)
+    b.box(-7.76, 7.76, 5.02, 5.16, -4.74, 4.52, OCHRE)
+
+    # 5. Classic Mediterranean hipped terracotta tile roof (exact outer eaves 16.00 x 10.00, peak Y = 7.60m)
+    _hipped_roof(b, -8.00, 8.00, -5.00, 5.00, 5.54, 7.60, 3.20, 0.18, CORAL, TERRA_DARK, tiers=4)
+
+    # 6. Stacked exterior dockside cargo crates along front apron & piers (strictly within Z <= 4.96)
+    # Left-center pier cluster
+    _crate(b, -2.58, 0.14, 4.66, 0.96, 0.84, 0.56, OCHRE, TERRA_DARK)
+    _crate(b, -2.52, 0.98, 4.66, 0.74, 0.66, 0.50, TERRA_DARK, OCHRE)
+    # Right-center pier cluster
+    _crate(b, 2.55, 0.14, 4.66, 1.02, 0.88, 0.56, OCHRE, TERRA_DARK)
+    _crate(b, 2.60, 1.02, 4.68, 0.78, 0.68, 0.48, OCHRE, TERRA_DARK)
+    # Crates staged inside/at the mouth of the left and right loading arches
+    _crate(b, -5.60, 0.14, 4.30, 1.08, 0.92, 0.96, OCHRE, TERRA_DARK)
+    _crate(b, -4.52, 0.14, 4.26, 0.88, 0.78, 0.86, TERRA_DARK, OCHRE)
+    _crate(b, -5.18, 1.06, 4.28, 0.82, 0.72, 0.76, OCHRE, TERRA_DARK)
+    _crate(b, 5.55, 0.14, 4.28, 1.04, 0.90, 0.94, OCHRE, TERRA_DARK)
+    _crate(b, 4.56, 0.14, 4.24, 0.86, 0.74, 0.82, TERRA_DARK, OCHRE)
+    # Iron corner straps on hero front crates
+    for cx_s in (-2.58, 2.55):
+        b.box(cx_s - 0.49, cx_s + 0.49, 0.52, 0.58, 4.37, 4.95, IRON)
+
+    return b.export(out_dir)
+
+
+def build_algiers_harbor_lighthouse(out_dir):
+    """Tapered whitewashed Mediterranean breakwater lighthouse (4.40m x 4.40m x 14.50m)
+    with stepped octagonal plinth, corbelled lantern gallery, wrought-iron railing,
+    glowing Fresnel beacon (Accent_WindowGlow), and domed cupola spire.
+    Canonical slots: Mat_WarmPlaster, Mat_CreamStone, Mat_WroughtIron,
+                     Mat_BrassGold, Accent_WindowGlow.
+    """
+    b = FacetedBuilder("Algiers_HarborLighthouse")
+
+    # 1. Stepped octagonal cream-stone breakwater plinth (exact 4.40m x 4.40m at base)
+    b.turn([
+        (2.20, 0.0),
+        (2.20, 0.48),
+        (2.06, 0.62),
+        (2.02, 1.28),
+        (1.88, 1.44),
+    ], CREAM, sides=8)
+
+    # 2. Tapered 12-sided whitewashed plaster shaft (Y = 1.44 -> 10.30m)
+    b.turn([
+        (1.74, 1.44),
+        (1.62, 4.10),
+        (1.48, 7.20),
+        (1.32, 10.30),
+    ], PLASTER, sides=12)
+    # Cream-stone horizontal masonry belt courses
+    for by, br in ((4.10, 1.67), (7.20, 1.53), (10.22, 1.38)):
+        b.turn([(br - 0.04, by - 0.10), (br, by - 0.06), (br, by + 0.08), (br - 0.04, by + 0.12)],
+               CREAM, sides=12)
+
+    # 3. Arched entrance doorway facing +Z + entry steps on plinth
+    b.box(-0.62, 0.62, 1.44, 3.26, 1.46, 1.84, CREAM, bevel=0.025)
+    b.box(-0.42, 0.42, 1.44, 3.04, 1.78, 1.88, IRON, bevel=0.012)
+    b.turn([(0.045, 1.86), (0.045, 1.93)], BRASS, (0.28, 2.24, 0.0), sides=8, axis="z")
+    # Stepped access stair block on +Z plinth side
+    b.box(-0.66, 0.66, 0.48, 0.96, 1.72, 2.12, CREAM, bevel=0.015)
+    b.box(-0.62, 0.62, 0.96, 1.44, 1.66, 1.96, CREAM, bevel=0.015)
+
+    # 4. Recessed vertical tower stair slit windows (front +Z & sides ±X)
+    b.box(-0.26, 0.26, 4.86, 5.92, 1.44, 1.62, CREAM, bevel=0.015)
+    b.box(-0.14, 0.14, 4.98, 5.80, 1.56, 1.64, IRON)
+    for side in (-1, 1):
+        xa, xb = sorted((side * 1.32, side * 1.50))
+        b.box(xa, xb, 7.78, 8.82, -0.26, 0.26, CREAM, bevel=0.015)
+        ia, ib = sorted((side * 1.44, side * 1.52))
+        b.box(ia, ib, 7.90, 8.70, -0.14, 0.14, IRON)
+
+    # 5. Corbelled stone gallery deck (Y = 10.28 -> 11.10m) & 12 stone brackets
+    b.turn([
+        (1.34, 10.28),
+        (1.48, 10.56),
+        (1.74, 10.88),
+        (1.76, 11.10),
+    ], CREAM, sides=12)
+    for i in range(12):
+        ang = math.tau * i / 12.0
+        nx, nz = math.cos(ang), math.sin(ang)
+        b.rod((1.30 * nx, 10.18, 1.30 * nz), (1.68 * nx, 10.92, 1.68 * nz), 0.075, CREAM, sides=4)
+
+    # 6. Wrought-iron lantern gallery railing (12 stanchions + top/mid/bottom rings)
+    r_rail = 1.66
+    for i in range(12):
+        a0 = math.tau * i / 12.0
+        a1 = math.tau * ((i + 1) % 12) / 12.0
+        x0, z0 = r_rail * math.cos(a0), r_rail * math.sin(a0)
+        x1, z1 = r_rail * math.cos(a1), r_rail * math.sin(a1)
+        b.rod((x0, 11.10, z0), (x0, 12.04, z0), 0.026, IRON, sides=4)
+        b.turn([(0.042, 12.02), (0.032, 12.10)], BRASS, (x0, 0.0, z0), sides=6)
+        for ry, rr in ((11.24, 0.018), (11.62, 0.018), (12.02, 0.028)):
+            b.rod((x0, ry, z0), (x1, ry, z1), rr, IRON, sides=4)
+
+    # 7. Watchroom parapet & glowing Fresnel beacon lantern room (Y = 11.10 -> 13.06m)
+    b.turn([(1.16, 11.10), (1.16, 11.72)], PLASTER, sides=12)
+    b.turn([(1.20, 11.68), (1.20, 11.76)], IRON, sides=12)
+    # Glowing Mediterranean beacon lens core
+    b.turn([(0.98, 11.74), (0.98, 12.98)], GLOW, sides=12)
+    # Brass Fresnel cornice rings & 8 diagonal-braced wrought-iron lantern astragals
+    b.turn([(1.12, 11.74), (1.12, 11.82)], BRASS, sides=12)
+    b.turn([(1.14, 12.92), (1.14, 13.02)], BRASS, sides=12)
+    for i in range(8):
+        a0 = math.tau * i / 8.0
+        a1 = math.tau * ((i + 1) % 8) / 8.0
+        x0, z0 = 1.07 * math.cos(a0), 1.07 * math.sin(a0)
+        x1, z1 = 1.07 * math.cos(a1), 1.07 * math.sin(a1)
+        b.rod((x0, 11.74, z0), (x0, 13.00, z0), 0.024, IRON, sides=4)
+        b.rod((x0, 11.78, z0), (x1, 12.96, z1), 0.015, IRON, sides=4)
+
+    # 8. Domed wrought-iron cupola cap, brass ribs, ventilator ball & spire to EXACT Y = 14.50m
+    b.turn([
+        (1.22, 13.00),
+        (1.20, 13.14),
+        (1.06, 13.42),
+        (0.80, 13.70),
+        (0.46, 13.90),
+        (0.20, 14.00),
+    ], IRON, sides=12)
+    for i in range(6):
+        ang = math.tau * i / 6.0
+        nx, nz = math.cos(ang), math.sin(ang)
+        b.rod((1.16 * nx, 13.08, 1.16 * nz), (0.78 * nx, 13.72, 0.78 * nz), 0.022, BRASS, sides=4)
+        b.rod((0.78 * nx, 13.72, 0.78 * nz), (0.20 * nx, 14.00, 0.20 * nz), 0.020, BRASS, sides=4)
+    b.turn([
+        (0.16, 13.98),
+        (0.24, 14.12),
+        (0.14, 14.24),
+        (0.05, 14.32),
+        (0.022, 14.500),
+    ], BRASS, sides=8)
+
+    return b.export(out_dir)
+
+
+def build_algiers_shipping_office(out_dir):
+    """2-story French colonial port shipping office (12.00m x 8.50m x 8.80m) with
+    walkable shaded colonnaded portico alcove and interior mahogany clerk desk facing +Z.
+    Canonical slots: Mat_WarmPlaster, Mat_CreamStone, Mat_SaffronWall, Mat_TerracottaDark,
+                     Mat_CobaltShutter, Mat_MahoganyWood, Mat_BrassGold.
+    """
+    b = FacetedBuilder("Algiers_ShippingOffice")
+
+    # 1. Ground floor enclosed rear office block (Z in [-4.00, +1.20], Y in [0, 4.18])
+    b.box(-5.75, 5.75, 0.0, 4.18, -4.00, 1.20, PLASTER)
+    # Cream-stone lower perimeter plinth around rear and sides
+    b.box(-5.82, 5.82, 0.0, 0.68, -4.08, 1.22, CREAM, bevel=0.018)
+
+    # 2. Walkable shaded front portico floor deck (Z in [1.20, 4.14], Y = 0.00..0.14)
+    b.box(-5.80, 5.80, 0.0, 0.14, 1.20, 4.12, CREAM, bevel=0.018)
+    b.box(-5.65, 5.65, 0.0, 0.07, 4.10, 4.24, CREAM, bevel=0.010)
+
+    # 3. Open front arched colonnade along Z in [3.55, 4.02] (3 wide walkable portico bays)
+    bay_edges = (-5.75, -1.92, 1.92, 5.75)
+    for left, right in zip(bay_edges, bay_edges[1:]):
+        cx = 0.5 * (left + right)
+        inner = arch_profile(cx, 0.14, 2.48, 1.44, 1.10, segments=10)
+        outer = arch_profile(cx, 0.14, 2.48, 1.62, 1.26, segments=10)
+        b.arch_spandrel(outer, left, right, 4.18, 3.55, 4.02, PLASTER)
+        b.arch_band(inner, outer, 3.53, 4.06, CREAM)
+    # Stone pier bases & impost capitals on the 4 portico piers
+    for px in (-5.50, -1.92, 1.92, 5.50):
+        hw = 0.28 if abs(px) > 4.0 else 0.34
+        b.box(px - hw, px + hw, 0.14, 0.50, 3.50, 4.08, CREAM, bevel=0.018)
+        b.box(px - hw, px + hw, 2.40, 2.54, 3.50, 4.08, CREAM, bevel=0.016)
+    # Open side portico arches (X = ±5.75..-5.30, Z in [1.20, 3.55])
+    for side in (-1, 1):
+        xa, xb = sorted((side * 5.32, side * 5.75))
+        b.box(xa, xb, 3.36, 4.18, 1.20, 3.56, PLASTER)
+        b.box(xa - 0.02, xb + 0.02, 3.24, 3.40, 1.20, 3.56, CREAM, bevel=0.014)
+    # Exposed mahogany timber ceiling beams inside the shaded portico
+    for bx in (-4.40, -3.00, -1.50, 0.0, 1.50, 3.00, 4.40):
+        b.box(bx - 0.08, bx + 0.08, 3.92, 4.14, 1.20, 3.56, WOOD)
+
+    # 4. Rear portico wall: double mahogany entrance doors + twin shuttered windows
+    b.box(-1.08, 1.08, 0.14, 2.94, 1.18, 1.32, CREAM, bevel=0.018)
+    b.box(-0.92, 0.92, 0.14, 2.80, 1.24, 1.34, WOOD, bevel=0.012)
+    b.box(-0.025, 0.025, 0.14, 2.80, 1.33, 1.37, TERRA_DARK)
+    for sx in (-0.12, 0.12):
+        b.turn([(0.032, 1.34), (0.032, 1.40)], BRASS, (sx, 1.26, 0.0), sides=8, axis="z")
+    # Flanking shuttered windows looking out into the portico
+    for wx in (-3.80, 3.80):
+        _wall_shuttered_window(b, wx, 1.08, 1.12, 1.66, 1.20, 1, COBALT, CREAM, TERRA_DARK, WOOD)
+
+    # 5. Interior mahogany clerk desk & shipping counter inside the portico alcove (facing +Z)
+    b.box(-1.60, 1.60, 0.14, 0.98, 1.62, 2.34, WOOD, bevel=0.016)
+    b.box(-1.68, 1.68, 0.96, 1.06, 1.56, 2.42, WOOD, bevel=0.018)
+    # Three brass-trimmed front modesty panels facing +Z
+    for px in (-1.02, 0.0, 1.02):
+        b.panel(px, 0.56, 0.84, 0.62, 2.34, WOOD, BRASS, border=0.035, depth=0.024)
+    # Brass clerk counter rail along desk front edge
+    b.rod((-1.48, 1.22, 2.34), (1.48, 1.22, 2.34), 0.018, BRASS, sides=6)
+    for rx in (-1.46, -0.48, 0.48, 1.46):
+        b.rod((rx, 1.06, 2.34), (rx, 1.22, 2.34), 0.016, BRASS, sides=6)
+    # Open shipping ledger & brass banker's lamp on clerk desktop
+    b.box(-0.34, 0.34, 1.06, 1.11, 1.82, 2.18, CREAM, bevel=0.006)
+    b.box(-0.02, 0.02, 1.06, 1.12, 1.82, 2.18, WOOD)
+    b.turn([(0.09, 1.06), (0.07, 1.12), (0.024, 1.38)], BRASS, (1.12, 0.0, 1.98), sides=8)
+    b.box(0.98, 1.26, 1.36, 1.48, 1.90, 2.06, COBALT, bevel=0.015)
+
+    # 6. Second floor (Y = 4.18 -> 7.56m, saffron plaster over stone belt course)
+    b.box(-5.88, 5.88, 4.06, 4.30, -4.12, 4.14, CREAM, bevel=0.022)
+    b.box(-5.75, 5.75, 4.30, 7.56, -4.00, 4.02, SAFFRON)
+    # Corner cream-stone pilasters
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            xa, xb = sorted((sx * 5.38, sx * 5.80))
+            za, zb = sorted((sz * 3.66, sz * 4.08))
+            b.box(xa, xb, 4.30, 7.46, za, zb, CREAM, bevel=0.016)
+    # Maritime office brass-framed signboard plaque above center portico arch
+    b.box(-2.30, 2.30, 4.34, 4.78, 4.00, 4.14, CREAM, bevel=0.018)
+    b.box(-2.14, 2.14, 4.42, 4.70, 4.12, 4.18, BRASS, bevel=0.010)
+    # 3 tall French colonial shuttered windows on +Z front facade
+    for wx in (-3.80, 0.0, 3.80):
+        _wall_shuttered_window(b, wx, 5.02, 1.16, 1.84, 4.02, 1, COBALT, CREAM, TERRA_DARK, WOOD)
+    # Shallow cream & mahogany Juliet rail on center 2F window
+    b.box(-0.88, 0.88, 4.90, 5.04, 4.02, 4.24, CREAM, bevel=0.016)
+    b.box(-0.82, 0.82, 5.56, 5.64, 4.16, 4.24, WOOD)
+    for rx in (-0.78, -0.39, 0.0, 0.39, 0.78):
+        b.box(rx - 0.025, rx + 0.025, 5.04, 5.60, 4.17, 4.23, WOOD)
+    # Side & rear upper windows
+    for side in (-1, 1):
+        for wz in (-1.95, 1.65):
+            _side_shuttered_window(b, wz, 5.02, 1.08, 1.78, side * 5.75, side, COBALT, CREAM, TERRA_DARK, WOOD)
+        _side_shuttered_window(b, -1.95, 1.18, 1.08, 1.66, side * 5.75, side, COBALT, CREAM, TERRA_DARK, WOOD)
+    for wx in (-3.60, 0.0, 3.60):
+        _wall_shuttered_window(b, wx, 5.02, 1.10, 1.78, -4.00, -1, COBALT, CREAM, TERRA_DARK, WOOD)
+
+    # 7. Upper cornice & overhanging hipped terracotta roof (exact 12.00 x 8.50 x 8.80m)
+    b.box(-5.88, 5.88, 7.36, 7.58, -4.14, 4.14, CREAM, bevel=0.022)
+    _hipped_roof(b, -6.00, 6.00, -4.25, 4.25, 7.64, 8.70, 2.25, 0.16, TERRA_DARK, TERRA_DARK, tiers=3)
+    # Twin brass rooftop ridge finials peaking at EXACT Y = 8.800m
+    for fx in (-2.20, 2.20):
+        b.turn([(0.065, 8.66), (0.048, 8.73), (0.022, 8.800)], BRASS, (fx, 0.0, 0.0), sides=8)
+
+    return b.export(out_dir)
+
+
+def build_algiers_corniche_balustrade(out_dir):
+    """Modular stone Mediterranean sea promenade balustrade (8.00m x 0.48m x 1.06m)
+    with 3 moulded square piers, stepped plinth, top coping rail, and 16 turned balusters.
+    Canonical slots: Mat_CreamStone, Mat_WarmOchre.
+    """
+    b = FacetedBuilder("Algiers_CornicheBalustrade")
+
+    # 1. Continuous bottom stone plinth beam (X in [-4.00, +4.00])
+    b.box(-4.00, 4.00, 0.0, 0.055, -0.22, 0.22, OCHRE, bevel=0.008)
+    b.box(-4.00, 4.00, 0.05, 0.18, -0.20, 0.20, CREAM, bevel=0.014)
+
+    # 2. Three square stone balustrade piers (left end, center, right end -> exact ±4.00 x ±0.24)
+    for px in (-3.76, 0.0, 3.76):
+        b.box(px - 0.24, px + 0.24, 0.0, 0.22, -0.24, 0.24, CREAM, bevel=0.016)
+        b.box(px - 0.19, px + 0.19, 0.22, 0.90, -0.19, 0.19, CREAM, bevel=0.012)
+        # Decorative warm ochre recessed relief tablets on sea (+Z) and promenade (-Z) faces
+        for sz in (-1, 1):
+            za, zb = sorted((sz * 0.18, sz * 0.215))
+            b.box(px - 0.12, px + 0.12, 0.34, 0.78, za, zb, OCHRE, bevel=0.010)
+        # Moulded pier cap & stepped ochre capstone peaking at EXACT Y = 1.060m
+        b.box(px - 0.24, px + 0.24, 0.90, 1.00, -0.24, 0.24, CREAM, bevel=0.016)
+        b.box(px - 0.17, px + 0.17, 1.00, 1.060, -0.17, 0.17, OCHRE, bevel=0.014)
+
+    # 3. Continuous top coping handrail spanning between piers (Y = 0.84..0.98)
+    for x0, x1 in ((-3.56, -0.20), (0.20, 3.56)):
+        b.box(x0, x1, 0.83, 0.88, -0.16, 0.16, OCHRE, bevel=0.008)
+        b.box(x0, x1, 0.87, 0.98, -0.20, 0.20, CREAM, bevel=0.018)
+
+    # 4. Sixteen turned faceted classical balusters (8 per bay)
+    for bay_x0, bay_x1 in ((-3.36, -0.40), (0.40, 3.36)):
+        for i in range(8):
+            t = i / 7.0
+            bx = bay_x0 + (bay_x1 - bay_x0) * t
+            # Bottom square plinth & top square abacus
+            b.box(bx - 0.068, bx + 0.068, 0.18, 0.24, -0.068, 0.068, CREAM, bevel=0.008)
+            b.box(bx - 0.068, bx + 0.068, 0.77, 0.83, -0.068, 0.068, CREAM, bevel=0.008)
+            # Turned octagonal vase shaft
+            b.turn([
+                (0.052, 0.24),
+                (0.042, 0.32),
+                (0.072, 0.45),
+                (0.068, 0.56),
+                (0.038, 0.68),
+                (0.054, 0.77),
+            ], CREAM, (bx, 0.0, 0.0), sides=8)
+            # Warm ochre belly collar ring
+            b.turn([(0.075, 0.47), (0.075, 0.52)], OCHRE, (bx, 0.0, 0.0), sides=8)
+
+    return b.export(out_dir)
+
+
+def build_algiers_hillside_terrace_block(out_dir):
+    """Stepped warm saffron/coral Mediterranean hillside residence block
+    (14.00m x 9.00m x 10.50m) with cobalt/turquoise louvered shutters & roof parapets.
+    Sea-facing facade faces +Z.
+    Canonical slots: Mat_SaffronWall, Mat_CoralTerracotta, Mat_WarmPlaster,
+                     Mat_CreamStone, Mat_TerracottaDark, Mat_CobaltShutter,
+                     Mat_TurquoiseShutter.
+    """
+    b = FacetedBuilder("Algiers_HillsideTerraceBlock")
+
+    # 1. Left stepped townhouse volume (X in [-6.80, -2.20], Z in [-4.22, +4.16], H = 9.15 + tile cap)
+    # Outer side shutters/cornices reach exact X = -7.00, rear/front reach Z in [-4.50, +4.50]
+    b.box(-6.80, -2.20, 0.0, 9.15, -4.22, 4.16, SAFFRON)
+    b.box(-6.96, -2.18, 0.0, 0.78, -4.30, 4.24, CREAM, bevel=0.018)
+    for by in (3.22, 6.20, 8.96):
+        b.box(-7.00, -2.18, by, by + 0.20, -4.32, 4.26, CREAM, bevel=0.016)
+    # Stepped roof parapet & terracotta tile roof cap on left wing (cleanly above parapet deck)
+    b.box(-6.80, -2.20, 9.15, 9.56, -4.22, -3.92, SAFFRON)
+    b.box(-6.80, -2.20, 9.15, 9.56, 3.86, 4.16, SAFFRON)
+    b.box(-6.80, -6.50, 9.15, 9.56, -4.22, 4.16, SAFFRON)
+    b.box(-6.86, -2.20, 9.54, 9.66, -4.26, 4.20, CREAM, bevel=0.014)
+    _hipped_roof(b, -6.48, -2.35, -3.88, 3.82, 9.74, 10.22, 1.15, 1.35, TERRA_DARK, TERRA_DARK, tiers=2)
+
+    # 2. Center hero stepped volume (X in [-2.20, +2.50], Z in [-4.30, +4.30], H = 10.50m)
+    b.box(-2.20, 2.50, 0.0, 8.65, -4.30, 4.30, CORAL)
+    b.box(-2.22, 2.52, 0.0, 0.84, -4.44, 4.44, CREAM, bevel=0.018)
+    for by in (3.32, 6.26, 8.46):
+        b.box(-2.24, 2.54, by, by + 0.22, -4.50, 4.50, CREAM, bevel=0.018)
+    # Center roof terrace parapet (Y = 8.65..9.24)
+    b.box(-2.20, 2.50, 8.65, 9.18, 4.00, 4.30, CORAL)
+    b.box(-2.20, 2.50, 8.65, 9.18, -4.30, -4.00, CORAL)
+    b.box(-2.24, 2.54, 9.14, 9.28, 3.96, 4.36, CREAM, bevel=0.014)
+    # Recessed rooftop plaster penthouse pavilion rising to EXACT Y = 10.500m
+    b.box(-1.82, 2.12, 8.65, 10.36, -4.06, 2.40, PLASTER)
+    b.box(-1.88, 2.18, 10.32, 10.500, -4.12, 2.46, CREAM, bevel=0.018)
+    for wx in (-0.80, 1.05):
+        _wall_shuttered_window(b, wx, 9.12, 0.82, 0.92, 2.40, 1, TEAL, CREAM, TERRA_DARK, CREAM)
+
+    # 3. Right stepped townhouse volume (X in [+2.50, +6.80], Z in [-4.22, +4.08], H = 8.42 + tile cap)
+    b.box(2.50, 6.80, 0.0, 3.26, -4.22, 4.08, SAFFRON)
+    b.box(2.50, 6.80, 3.26, 8.42, -4.22, 4.08, PLASTER)
+    b.box(2.48, 6.96, 0.0, 0.72, -4.30, 4.16, CREAM, bevel=0.018)
+    for by in (3.18, 5.88, 8.24):
+        b.box(2.48, 7.00, by, by + 0.20, -4.32, 4.18, CREAM, bevel=0.016)
+    b.box(2.50, 6.80, 8.42, 8.84, 3.78, 4.08, PLASTER)
+    b.box(2.50, 6.80, 8.42, 8.84, -4.22, -3.92, PLASTER)
+    b.box(6.50, 6.80, 8.42, 8.84, -4.22, 4.08, PLASTER)
+    b.box(2.48, 6.86, 8.80, 8.92, -4.26, 4.12, CREAM, bevel=0.014)
+    _hipped_roof(b, 2.66, 6.48, -3.88, 3.74, 9.00, 9.48, 1.10, 1.30, TERRA_DARK, TERRA_DARK, tiers=2)
+
+    # 4. Sea-facing +Z facade windows, splayed louvered shutters & ground doorways (ZERO coplanar Z-fighting!)
+    # Left wing (+Z at z = 4.16)
+    for wy in (3.92, 6.86):
+        for wx in (-5.58, -3.48):
+            _wall_shuttered_window(b, wx, wy, 0.94, 1.62, 4.16, 1, COBALT, CREAM, TERRA_DARK, CREAM)
+    _wall_shuttered_window(b, -3.48, 1.16, 0.94, 1.48, 4.16, 1, COBALT, CREAM, TERRA_DARK, CREAM)
+    b.box(-6.06, -5.08, 0.0, 2.52, 4.14, 4.30, CREAM, bevel=0.018)
+    b.box(-5.90, -5.24, 0.0, 2.38, 4.26, 4.34, TERRA_DARK)
+
+    # Center coral volume (+Z at z = 4.30 -> projecting shutters reach exact Z = 4.50!)
+    for wy in (3.96, 6.72):
+        for wx in (-0.98, 1.28):
+            _wall_shuttered_window(b, wx, wy, 0.96, 1.56, 4.30, 1, TEAL, CREAM, TERRA_DARK, CREAM)
+    _wall_shuttered_window(b, 1.28, 1.18, 0.96, 1.48, 4.30, 1, TEAL, CREAM, TERRA_DARK, CREAM)
+    b.box(-1.48, -0.48, 0.0, 2.58, 4.28, 4.44, CREAM, bevel=0.018)
+    b.box(-1.32, -0.64, 0.0, 2.42, 4.40, 4.48, TERRA_DARK)
+
+    # Right wing (+Z at z = 4.08)
+    for wy in (3.86, 6.46):
+        for wx in (3.72, 5.64):
+            _wall_shuttered_window(b, wx, wy, 0.92, 1.54, 4.08, 1, COBALT, CREAM, TERRA_DARK, CREAM)
+    _wall_shuttered_window(b, 3.72, 1.16, 0.92, 1.44, 4.08, 1, COBALT, CREAM, TERRA_DARK, CREAM)
+    b.box(5.14, 6.14, 0.0, 2.48, 4.06, 4.22, CREAM, bevel=0.016)
+    b.box(5.30, 5.98, 0.0, 2.34, 4.18, 4.26, TERRA_DARK)
+
+    # 5. Rear (-Z) & side (±X) projecting shuttered windows (strictly within X in [-7.00, +7.00], Z in [-4.50, +4.50])
+    for wx, z_rear in ((-5.58, -4.22), (-3.48, -4.22), (-0.98, -4.30), (1.28, -4.30), (3.72, -4.22), (5.64, -4.22)):
+        _wall_shuttered_window(b, wx, 4.00, 0.90, 1.50, z_rear, -1, COBALT if abs(wx) > 2.2 else TEAL, CREAM, TERRA_DARK, CREAM)
+        _wall_shuttered_window(b, wx, 6.62, 0.90, 1.44, z_rear, -1, TEAL if abs(wx) > 2.2 else COBALT, CREAM, TERRA_DARK, CREAM)
+    for side, wx, smat in ((-1, -6.80, COBALT), (1, 6.80, TEAL)):
+        for wz in (-1.90, 1.80):
+            for wy in (3.95, 6.55):
+                _side_shuttered_window(b, wz, wy, 0.90, 1.46, wx, side, smat, CREAM, TERRA_DARK, CREAM)
+
+    return b.export(out_dir)
+
+
+def build_algiers_hillside_stairs(out_dir):
+    """Walkable Mediterranean cream-stone hillside staircase (3.20m x 4.80m x 2.40m).
+    Bottom step front-center at (0, 0, 0), climbs +Z to exact Y = 2.400m at Z = 4.800m
+    (26.57 deg slope), with terraced stone cheek walls and wrought-iron handrails.
+    Canonical slots: Mat_CreamStone, Mat_WarmOchre, Mat_WroughtIron.
+    """
+    b = FacetedBuilder("Algiers_HillsideStairs")
+
+    num_steps = 14
+    total_h = 2.400
+    total_d = 4.800
+    riser = total_h / num_steps
+    tread = total_d / num_steps
+    stair_hw = 1.28      # 2.56m clear walkable stair width
+    cheek_w = 0.29       # cheek wall reaches ±1.57m; coping/relief reaches exact ±1.60m (3.200m)
+
+    # 1. Solid sloped masonry base under the steps (watertight, zero underside gaps)
+    b.extrude_yz([
+        (0.0, 0.0),
+        (riser * 0.9, 0.0),
+        (total_h - 0.04, total_d),
+        (0.0, total_d),
+    ], -stair_hw, stair_hw, CREAM)
+
+    # 2. Fourteen cream-stone steps with warm ochre nosing strips (top step flush at Y=2.400, Z=4.800)
+    for i in range(num_steps):
+        y_top = (i + 1) * riser
+        y_bot = max(0.0, i * riser - 0.04)
+        z0 = i * tread
+        z1 = total_d if i == num_steps - 1 else (i + 1) * tread + 0.02
+        b.box(-stair_hw, stair_hw, y_bot, y_top, z0, z1, CREAM)
+        # Subtle warm ochre nosing tread lip flush at step top
+        b.box(-stair_hw, stair_hw, y_top - 0.032, y_top, z0, z0 + 0.055, OCHRE)
+
+    # 3. Flanking cream-stone terraced cheek walls (rise +0.86m above lower steps, leveling cleanly at Y = 2.400m)
+    z_level = 3.08  # where step_y + 0.86 reaches exact 2.400m
+    for side in (-1, 1):
+        xa, xb = sorted((side * stair_hw, side * (stair_hw + cheek_w)))
+        ca, cb = sorted((side * (stair_hw - 0.01), side * 1.600))
+        # Main cheek wall profile capped at Y = 2.34 (coping stone brings top to exact 2.400)
+        b.extrude_yz([
+            (0.0, 0.0),
+            (0.84, 0.0),
+            (2.34, z_level),
+            (2.34, total_d),
+            (0.0, total_d),
+        ], xa, xb, CREAM)
+        # Warm ochre coping cap overhanging slightly to exact ±1.600m (zero Z-fighting!)
+        b.extrude_yz([
+            (0.84, 0.0),
+            (0.90, 0.0),
+            (2.400, z_level),
+            (2.34, z_level),
+        ], ca, cb, OCHRE)
+        b.box(ca, cb, 2.34, 2.400, z_level - 0.02, total_d, OCHRE)
+        # Projecting warm ochre decorative relief panel on outer cheek flank (cleanly proud by 0.025m)
+        outer_x = side * (stair_hw + cheek_w)
+        pa, pb = sorted((outer_x - side * 0.005, outer_x + side * 0.025))
+        b.box(pa, pb, 0.28, 1.54, 2.28, 4.44, OCHRE)
+
+    # 4. Wrought-iron handrails mounted along inner cheek walls (stays strictly within Y <= 2.400m)
+    for side in (-1, 1):
+        rx = side * (stair_hw - 0.065)
+        wall_x = side * stair_hw
+        # Lower-to-upper sloped grab bar climbing parallel to steps at exact 26.57 deg
+        p_start = (rx, 0.88, 0.14)
+        p_knee = (rx, 2.34, z_level)
+        p_end = (rx, 2.34, total_d - 0.14)
+        b.rod(p_start, p_knee, 0.026, IRON, sides=6)
+        b.rod(p_knee, p_end, 0.026, IRON, sides=6)
+        # Lower companion guard bar
+        b.rod((rx, 0.56, 0.14), (rx, 2.02, z_level), 0.015, IRON, sides=4)
+        # Front vertical iron newel anchored into first step/cheek
+        b.rod((rx, 0.14, 0.14), (rx, 0.90, 0.14), 0.028, IRON, sides=6)
+        # Wall-mount wrought-iron brackets anchoring handrail into cream-stone cheek wall
+        for t in (0.0, 0.28, 0.56, 0.84, 1.0):
+            bz = 0.14 + (z_level - 0.14) * t
+            by = 0.88 + (2.34 - 0.88) * t
+            b.rod((rx, by, bz), (wall_x, by - 0.06, bz), 0.018, IRON, sides=4)
+            b.box(*sorted((wall_x - side * 0.025, wall_x)), by - 0.11, by - 0.01, bz - 0.045, bz + 0.045, IRON)
+        for bz in (3.85, total_d - 0.14):
+            b.rod((rx, 2.34, bz), (wall_x, 2.28, bz), 0.018, IRON, sides=4)
+            b.box(*sorted((wall_x - side * 0.025, wall_x)), 2.23, 2.33, bz - 0.045, bz + 0.045, IRON)
+
+    return b.export(out_dir)
+
+
+def build_algiers_courthouse_dome(out_dir):
+    """Distant classical neoclassical Palais de Justice skyline silhouette
+    (22.00m x 16.00m x 20.00m) with grand podium steps, hexastyle pedimented colonnade
+    facing +Z, 12-sided columned drum, ribbed dome, and gilded cupola spire.
+    Canonical slots: Mat_WarmPlaster, Mat_CreamStone, Mat_WarmOchre, Mat_BrassGold.
+    """
+    b = FacetedBuilder("Algiers_CourthouseDome")
+
+    # 1. Grand stepped stone podium base (exact 22.00m x 16.00m)
+    b.box(-11.00, 11.00, 0.0, 0.85, -8.00, 5.80, CREAM, bevel=0.04)
+    b.box(-10.80, 10.80, 0.85, 2.20, -7.80, 5.60, OCHRE, bevel=0.03)
+    b.box(-10.90, 10.90, 2.05, 2.28, -7.88, 5.72, CREAM, bevel=0.025)
+    # Front ceremonial portico podium & 6 monumental stone steps reaching exact Z = +8.00
+    b.box(-6.00, 6.00, 0.0, 2.20, 5.55, 6.80, CREAM)
+    for i in range(6):
+        sy = 2.20 * (6 - i) / 6.0
+        z_front = 6.80 + (i + 1) * (1.20 / 6.0)
+        b.box(-5.80, 5.80, 0.0, sy, 6.75, z_front, CREAM)
+    # Flanking ceremonial stair cheek blocks
+    for side in (-1, 1):
+        xa, xb = sorted((side * 5.80, side * 6.45))
+        b.box(xa, xb, 0.0, 2.38, 6.40, 8.00, CREAM, bevel=0.03)
+        b.box(xa + 0.06, xb - 0.06, 2.36, 2.52, 6.46, 7.94, OCHRE, bevel=0.02)
+
+    # 2. Main neoclassical building wing (X in [-10.40, +10.40], Z in [-7.20, +5.00], Y = 2.28..10.50)
+    b.box(-10.40, 10.40, 2.28, 10.45, -7.20, 5.00, PLASTER)
+    # Corner stone quoins & rhythmic neoclassical wall pilasters + recessed ochre window bays
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            xa, xb = sorted((sx * 9.55, sx * 10.52))
+            za, zb = sorted((sz * 6.35 if sz < 0 else 4.20, sz * 7.32 if sz < 0 else 5.12))
+            b.box(xa, xb, 2.28, 10.35, za, zb, CREAM, bevel=0.03)
+    # Front wing flank bays left & right of portico
+    for wx in (-8.30, -6.70, 6.70, 8.30):
+        b.box(wx - 0.54, wx + 0.54, 3.60, 8.20, 4.96, 5.12, CREAM, bevel=0.02)
+        b.box(wx - 0.36, wx + 0.36, 3.80, 8.00, 5.06, 5.16, OCHRE)
+    # Side facade pilasters & recessed arched window bays
+    for side in (-1, 1):
+        wx = side * 10.40
+        for wz in (-5.0, -2.5, 0.0, 2.5):
+            pa, pb = sorted((wx, wx + side * 0.22))
+            b.box(pa, pb, 2.28, 10.20, wz - 0.28, wz + 0.28, CREAM, bevel=0.02)
+        for wz in (-3.75, -1.25, 1.25):
+            va, vb = sorted((wx, wx + side * 0.14))
+            b.box(va, vb, 3.80, 8.10, wz - 0.65, wz + 0.65, OCHRE)
+    # Rear facade pilasters & window bays
+    for rx in (-7.2, -3.6, 0.0, 3.6, 7.2):
+        b.box(rx - 0.30, rx + 0.30, 2.28, 10.20, -7.42, -7.18, CREAM, bevel=0.02)
+    for rx in (-5.4, -1.8, 1.8, 5.4):
+        b.box(rx - 0.72, rx + 0.72, 3.80, 8.10, -7.32, -7.18, OCHRE)
+
+    # Heavy classical entablature, frieze & roof balustrade parapet (Y = 10.10..11.55)
+    b.box(-10.75, 10.75, 10.05, 10.55, -7.52, 5.32, CREAM, bevel=0.04)
+    b.box(-10.60, 10.60, 10.50, 10.85, -7.38, 5.20, OCHRE, bevel=0.03)
+    b.box(-10.85, 10.85, 10.82, 11.15, -7.62, 5.42, CREAM, bevel=0.04)
+    # Rooftop perimeter parapet wall
+    b.box(-10.50, 10.50, 11.15, 11.65, -7.30, -6.88, CREAM, bevel=0.02)
+    b.box(-10.50, 10.50, 11.15, 11.65, 4.70, 5.12, CREAM, bevel=0.02)
+    for side in (-1, 1):
+        xa, xb = sorted((side * 10.08, side * 10.50))
+        b.box(xa, xb, 11.15, 11.65, -7.30, 5.12, CREAM, bevel=0.02)
+
+    # 3. Projecting +Z hexastyle classical temple portico & triangular pediment
+    for cx in (-5.00, -3.00, -1.00, 1.00, 3.00, 5.00):
+        # Column plinth base, fluted octagonal shaft, capital
+        b.box(cx - 0.46, cx + 0.46, 2.20, 2.66, 6.20, 7.12, CREAM, bevel=0.03)
+        b.turn([
+            (0.38, 2.66),
+            (0.35, 3.40),
+            (0.31, 9.25),
+            (0.44, 9.68),
+            (0.48, 9.95),
+        ], CREAM, (cx, 0.0, 6.66), sides=8)
+    # Portico entablature spanning Z = 5.00..7.25
+    b.box(-5.85, 5.85, 9.95, 10.45, 4.95, 7.22, CREAM, bevel=0.04)
+    b.box(-5.68, 5.68, 10.42, 10.82, 5.02, 7.12, OCHRE, bevel=0.02)
+    b.box(-6.05, 6.05, 10.78, 11.12, 4.90, 7.36, CREAM, bevel=0.04)
+    # Triangular classical pediment (convex extruded triangle + recessed ochre tympanum)
+    ped_outer = [(-6.05, 11.10), (6.05, 11.10), (0.0, 13.55)]
+    ped_inner = [(-5.15, 11.24), (5.15, 11.24), (0.0, 13.18)]
+    b.extrude_xy(ped_outer, 5.00, 7.28, CREAM)
+    b.extrude_xy(ped_inner, 7.22, 7.38, OCHRE)
+    # Brass neoclassical medallion emblem in tympanum & apex finial
+    b.turn([(0.52, 7.34), (0.48, 7.46)], BRASS, (0.0, 12.05, 0.0), sides=10, axis="z")
+    b.turn([(0.22, 13.50), (0.14, 13.86), (0.05, 14.08)], BRASS, (0.0, 0.0, 7.16), sides=8)
+    # Grand recessed central courthouse portal behind columns
+    b.box(-1.85, 1.85, 2.28, 7.10, 4.92, 5.18, CREAM, bevel=0.03)
+    b.box(-1.35, 1.35, 2.28, 6.55, 5.10, 5.22, OCHRE)
+
+    # 4. Central dome transition attic, 12-sided columned drum & grand ribbed dome
+    # Square attic pedestal
+    b.box(-5.00, 5.00, 10.45, 12.05, -5.00, 3.00, CREAM, bevel=0.06)
+    dome_cz = -1.00
+    # 12-sided neoclassical drum (Y = 12.05 -> 14.85m)
+    b.turn([(4.48, 12.05), (4.42, 12.35), (4.26, 14.62)], PLASTER, (0.0, 0.0, dome_cz), sides=12)
+    b.turn([(4.64, 14.58), (4.72, 14.78), (4.54, 14.92)], CREAM, (0.0, 0.0, dome_cz), sides=12)
+    # 12 engaged drum columns & ochre clerestory drum window panels
+    for i in range(12):
+        ang = math.tau * i / 12.0
+        cx, cz = 4.38 * math.cos(ang), dome_cz + 4.38 * math.sin(ang)
+        b.turn([(0.24, 12.15), (0.20, 14.52), (0.28, 14.64)], CREAM, (cx, 0.0, cz), sides=6)
+        ang_mid = ang + math.pi / 12.0
+        wx, wz = 4.20 * math.cos(ang_mid), dome_cz + 4.20 * math.sin(ang_mid)
+        b.turn([(0.34, 12.65), (0.34, 14.15)], OCHRE, (wx, 0.0, wz), sides=4)
+
+    # Ribbed hemispherical neoclassical dome (Y = 14.88 -> 18.25m)
+    dome_profile = [
+        (4.36, 14.88),
+        (4.18, 15.65),
+        (3.72, 16.45),
+        (2.96, 17.20),
+        (2.02, 17.82),
+        (1.16, 18.20),
+    ]
+    b.turn(dome_profile, PLASTER, (0.0, 0.0, dome_cz), sides=12)
+    # 12 raised brass meridian ribs curving over the dome
+    for i in range(12):
+        ang = math.tau * i / 12.0
+        nx, nz = math.cos(ang), math.sin(ang)
+        pts = [((r + 0.06) * nx, y, dome_cz + (r + 0.06) * nz) for r, y in dome_profile]
+        for p, q in zip(pts, pts[1:]):
+            b.rod(p, q, 0.075, BRASS, sides=4)
+
+    # 5. Classical lantern cupola & gilded spire peaking at EXACT Y = 20.000m
+    b.turn([(1.24, 18.14), (1.16, 18.30)], CREAM, (0.0, 0.0, dome_cz), sides=8)
+    b.turn([(0.82, 18.28), (0.82, 19.04)], OCHRE, (0.0, 0.0, dome_cz), sides=8)
+    for i in range(8):
+        ang = math.tau * i / 8.0
+        cx, cz = 1.04 * math.cos(ang), dome_cz + 1.04 * math.sin(ang)
+        b.turn([(0.10, 18.28), (0.09, 19.04)], CREAM, (cx, 0.0, cz), sides=6)
+    b.turn([
+        (1.18, 19.02),
+        (1.04, 19.22),
+        (0.68, 19.44),
+        (0.28, 19.56),
+    ], CREAM, (0.0, 0.0, dome_cz), sides=8)
+    b.turn([
+        (0.24, 19.54),
+        (0.30, 19.66),
+        (0.14, 19.76),
+        (0.05, 19.86),
+        (0.025, 20.000),
+    ], BRASS, (0.0, 0.0, dome_cz), sides=8)
+
+    return b.export(out_dir)
+
+
+def build_algiers_cove_breakwater_rock(out_dir):
+    """Dramatic flat-faceted Mediterranean ochre/terracotta coastal reef rock promontory
+    (16.00m x 12.00m x 5.40m) shielding West Bathing Cove.
+    Canonical slots: Mat_WarmOchre, Mat_CoralTerracotta, Mat_TerracottaDark.
+    """
+    b = FacetedBuilder("Algiers_CoveBreakwaterRock")
+
+    def add_crag(cx, cz, rx, rz, h, phase, *, sides=8, top_shift=(0.0, 0.0)):
+        # 5 stratified irregular angular rings from undercut base to faceted summit
+        levels = [
+            (0.00, 0.94, 0.00),
+            (0.24, 1.04, 0.14),
+            (0.56, 0.88, 0.36),
+            (0.84, 0.62, 0.68),
+            (1.00, 0.30, 1.00),
+        ]
+        rings = []
+        for lvl_idx, (yh, scale, shift_t) in enumerate(levels):
+            ring = []
+            for i in range(sides):
+                ang = math.tau * i / sides + phase + lvl_idx * 0.12
+                wobble = (
+                    1.0
+                    + 0.16 * math.sin(ang * 2.0 + phase * 1.7 + lvl_idx * 0.8)
+                    + 0.09 * math.cos(ang * 3.0 - phase * 1.1)
+                )
+                px = cx + top_shift[0] * shift_t + rx * scale * wobble * math.cos(ang)
+                pz = cz + top_shift[1] * shift_t + rz * scale * wobble * math.sin(ang)
+                py = h * yh
+                if lvl_idx == len(levels) - 1:
+                    py += 0.05 * h * math.sin(ang * 2.0 + phase)
+                ring.append((px, max(0.0, py), pz))
+            rings.append(ring)
+        # Stratified Mediterranean rock materials: dark sea-splash base -> coral mid -> sunlit ochre summit
+        b.loft(
+            rings,
+            [TERRA_DARK, TERRA_DARK, CORAL, OCHRE, OCHRE, OCHRE],
+            triangulate=True,
+        )
+
+    # 9 overlapping sculptural coastal rock masses forming a curving reef promontory
+    add_crag(-0.5, -0.3, 4.1, 3.5, 5.35, 0.25, sides=9, top_shift=(-0.3, -0.2))
+    add_crag(-4.4, 0.5, 3.4, 2.9, 3.95, 1.10, sides=8, top_shift=(-0.5, 0.2))
+    add_crag(-6.2, 1.4, 2.2, 2.2, 2.55, 2.05, sides=7, top_shift=(-0.4, 0.1))
+    add_crag(3.8, -0.6, 3.6, 2.8, 3.70, 0.72, sides=8, top_shift=(0.5, -0.2))
+    add_crag(6.3, -1.2, 2.1, 2.1, 2.30, 1.85, sides=7, top_shift=(0.4, -0.1))
+    add_crag(1.2, 3.1, 3.1, 2.7, 2.95, 2.60, sides=8, top_shift=(0.2, 0.4))
+    add_crag(-2.2, -3.2, 3.4, 2.6, 4.10, 0.48, sides=8, top_shift=(-0.2, -0.3))
+    add_crag(2.4, -3.4, 2.8, 2.3, 3.15, 1.52, sides=7, top_shift=(0.2, -0.2))
+    add_crag(-3.2, 3.2, 2.5, 2.2, 2.15, 2.95, sides=7, top_shift=(-0.2, 0.3))
+
+    # Normalize exact Unity bounding box to 16.00m x 12.00m x 5.40m, bottom-center Y = 0.000
+    u_pts = [b2u(v.co.x, v.co.y, v.co.z) for v in b.mesh.verts]
+    ux_min, ux_max = min(p.x for p in u_pts), max(p.x for p in u_pts)
+    uy_min, uy_max = min(p.y for p in u_pts), max(p.y for p in u_pts)
+    uz_min, uz_max = min(p.z for p in u_pts), max(p.z for p in u_pts)
+    cx_u = 0.5 * (ux_min + ux_max)
+    cz_u = 0.5 * (uz_min + uz_max)
+    sx = 16.00 / max(1e-5, ux_max - ux_min)
+    sy = 5.40 / max(1e-5, uy_max - uy_min)
+    sz = 12.00 / max(1e-5, uz_max - uz_min)
+    for v, p in zip(b.mesh.verts, u_pts):
+        nx = (p.x - cx_u) * sx
+        ny = (p.y - uy_min) * sy
+        nz = (p.z - cz_u) * sz
+        v.co = u2b(nx, ny, nz)
+
+    return b.export(out_dir)
+
+
+def build_algiers_changing_cabana_row(out_dir):
+    """Row of 3 blue-and-white striped wooden beach changing cabanas
+    (4.80m x 2.00m x 2.85m) with pitched striped roofs and louvered doors facing +Z.
+    Canonical slots: Mat_CobaltShutter, Mat_CreamStone, Mat_MahoganyWood, Mat_BrassGold.
+    """
+    b = FacetedBuilder("Algiers_ChangingCabanaRow")
+
+    # 1. Shared cream-stone terrace plinth & mahogany boardwalk front deck step
+    b.box(-2.40, 2.40, 0.0, 0.14, -0.94, 0.78, CREAM, bevel=0.014)
+    b.box(-2.40, 2.40, 0.0, 0.12, 0.78, 1.00, WOOD, bevel=0.012)
+
+    # 2. Three striped changing cabanas side by side (cx = -1.56, 0.00, +1.56)
+    cab_w = 1.50
+    z0, z1 = -0.88, 0.76
+    y_bot, y_eave = 0.14, 2.18
+    y_ridge = 2.79
+
+    for idx, cx in enumerate((-1.56, 0.0, 1.56)):
+        x0, x1 = cx - cab_w * 0.5, cx + cab_w * 0.5
+        # Striped vertical board walls (6 stripes across rear & outer sides)
+        n_stripes = 6
+        for k in range(n_stripes):
+            smat = COBALT if k % 2 == 0 else CREAM
+            # Rear wall (-Z)
+            xa = x0 + cab_w * k / n_stripes
+            xb = x0 + cab_w * (k + 1) / n_stripes
+            b.box(xa, xb, y_bot, y_eave, z0, z0 + 0.08, smat)
+            # Side walls (±X)
+            za = z0 + (z1 - z0) * k / n_stripes
+            zb = z0 + (z1 - z0) * (k + 1) / n_stripes
+            b.box(x0, x0 + 0.08, y_bot, y_eave, za, zb, smat)
+            b.box(x1 - 0.08, x1, y_bot, y_eave, za, zb, smat)
+
+        # Front wall (+Z) flanking the wooden changing door (striped jambs + transom lintel)
+        door_hw = 0.37
+        # Left & right front striped jambs
+        jamb_w = cab_w * 0.5 - door_hw
+        for side in (-1, 1):
+            jx0 = x0 if side < 0 else cx + door_hw
+            for sub in range(2):
+                smat = COBALT if (sub + (0 if side < 0 else 1)) % 2 == 0 else CREAM
+                sa = jx0 + jamb_w * sub * 0.5
+                sb = jx0 + jamb_w * (sub + 1) * 0.5
+                b.box(sa, sb, y_bot, y_eave, z1 - 0.08, z1, smat)
+        # Upper front lintel above door
+        b.box(cx - door_hw, cx + door_hw, 1.98, y_eave, z1 - 0.08, z1, COBALT)
+        # Mahogany door frame perimeter (4 trim strips — leaves striped louvered door leaf open!)
+        b.box(cx - door_hw - 0.035, cx - door_hw + 0.02, y_bot, 2.00, z1 - 0.09, z1 + 0.02, WOOD)
+        b.box(cx + door_hw - 0.02, cx + door_hw + 0.035, y_bot, 2.00, z1 - 0.09, z1 + 0.02, WOOD)
+        b.box(cx - door_hw - 0.035, cx + door_hw + 0.035, 1.95, 2.01, z1 - 0.09, z1 + 0.02, WOOD)
+        b.box(cx - door_hw - 0.035, cx + door_hw + 0.035, y_bot, y_bot + 0.04, z1 - 0.09, z1 + 0.02, WOOD)
+        # Recessed striped wooden changing door leaf facing +Z
+        b.box(cx - door_hw + 0.02, cx + door_hw - 0.02, y_bot + 0.03, 1.96, z1 - 0.10, z1 - 0.025, CREAM)
+        # Alternating blue & white vertical door stiles + upper mahogany ventilation louvers
+        b.box(cx - door_hw + 0.05, cx - 0.09, y_bot + 0.06, 1.48, z1 - 0.025, z1 + 0.008, COBALT)
+        b.box(cx + 0.09, cx + door_hw - 0.05, y_bot + 0.06, 1.48, z1 - 0.025, z1 + 0.008, COBALT)
+        b.box(cx - door_hw + 0.03, cx + door_hw - 0.03, 1.48, 1.53, z1 - 0.025, z1 + 0.015, WOOD)
+        for slat in range(4):
+            sy = 1.56 + slat * 0.092
+            b.box(cx - door_hw + 0.06, cx + door_hw - 0.06, sy, sy + 0.055, z1 - 0.025, z1 + 0.018, WOOD)
+        # Brass door knob & brass cabin number plaque above door
+        b.turn([(0.030, z1 - 0.01), (0.030, z1 + 0.045)], BRASS, (cx + 0.24, 1.04, 0.0), sides=8, axis="z")
+        b.box(cx - 0.10, cx + 0.10, 2.03, 2.13, z1 - 0.01, z1 + 0.025, BRASS, bevel=0.005)
+
+        # Mahogany corner posts & top eave fascia trim
+        for sx in (x0, x1 - 0.045):
+            b.box(sx, sx + 0.045, y_bot, y_eave, z1 - 0.045, z1 + 0.01, WOOD)
+            b.box(sx, sx + 0.045, y_bot, y_eave, z0 - 0.01, z0 + 0.045, WOOD)
+
+        # Closed triangular gable tympanums front (+Z) and back (-Z)
+        b.extrude_xy([(x0, y_eave - 0.04), (x1, y_eave - 0.04), (cx, y_ridge - 0.04)], z0, z0 + 0.08, CREAM)
+        b.extrude_xy([(x0, y_eave - 0.04), (x1, y_eave - 0.04), (cx, y_ridge - 0.04)], z1 - 0.08, z1, CREAM)
+
+        # Pitched striped roof slopes (built as convex quad prisms for crisp flat-faceted stripes!)
+        rx0 = -2.40 if idx == 0 else x0 - 0.02
+        rx1 = 2.40 if idx == 2 else x1 + 0.02
+        rz0, rz1 = -1.00, 0.98
+        t_roof = 0.075
+        n_rstripes = 6
+        for k in range(n_rstripes):
+            rmat = COBALT if k % 2 == 0 else CREAM
+            za = rz0 + (rz1 - rz0) * k / n_rstripes
+            zb = rz0 + (rz1 - rz0) * (k + 1) / n_rstripes
+            # Left roof slope (convex quad)
+            left_slope = [
+                (rx0, y_eave - 0.08),
+                (cx, y_ridge - t_roof),
+                (cx, y_ridge),
+                (rx0, y_eave - 0.08 + t_roof),
+            ]
+            # Right roof slope (convex quad)
+            right_slope = [
+                (cx, y_ridge - t_roof),
+                (rx1, y_eave - 0.08),
+                (rx1, y_eave - 0.08 + t_roof),
+                (cx, y_ridge),
+            ]
+            b.extrude_xy(left_slope, za, zb, rmat)
+            b.extrude_xy(right_slope, za, zb, rmat)
+        # Mahogany ridge cap & twin brass gable finials peaking at EXACT Y = 2.850m
+        b.box(cx - 0.055, cx + 0.055, y_ridge - 0.02, y_ridge + 0.03, rz0, rz1, WOOD, bevel=0.008)
+        for fz in (rz0 + 0.08, rz1 - 0.08):
+            b.turn([(0.032, y_ridge + 0.01), (0.022, 2.850)], BRASS, (cx, 0.0, fz), sides=6)
+
+    return b.export(out_dir)
+
+
+def build_algiers_breakwater_quay_wall(out_dir):
+    """Modular stone breakwater quay wall & walkable deck (12.00m x 4.20m x 2.80m).
+    Walkable stone deck top flush at EXACT Y = 0.000m, battered underwater ashlar apron
+    extending down to Y = -2.360m (nearly 1.9m below sea level Y = -0.50m), and
+    3 cast-iron harbor mooring bollards rising to Y = +0.440m (exact 2.800m height).
+    Canonical slots: Mat_CreamStone, Mat_WarmOchre, Mat_WroughtIron.
+    """
+    b = FacetedBuilder("Algiers_BreakwaterQuayWall")
+
+    # 1. Walkable flagged stone quay deck flush at EXACT Y = 0.000m (X in [-6.00, +6.00], Z in [-2.10, +2.10])
+    # Massive segmented cream-stone coping curb stones along both +Z and -Z quay edges
+    n_blocks = 10
+    bw = 12.00 / n_blocks
+    for i in range(n_blocks):
+        x0 = -6.00 + i * bw + (0.0 if i == 0 else 0.008)
+        x1 = -6.00 + (i + 1) * bw - (0.0 if i == n_blocks - 1 else 0.008)
+        b.box(x0, x1, -0.24, 0.000, 1.46, 2.10, CREAM, bevel=0.016)
+        b.box(x0, x1, -0.24, 0.000, -2.10, -1.46, CREAM, bevel=0.016)
+        # Central flagged quay pavement slabs (alternating cream & ochre, flush at Y = 0.000m)
+        mat_a = OCHRE if i % 2 == 0 else CREAM
+        mat_b = CREAM if i % 2 == 0 else OCHRE
+        b.box(x0, x1, -0.24, 0.000, 0.008, 1.448, mat_a, bevel=0.010)
+        b.box(x0, x1, -0.24, 0.000, -1.448, -0.008, mat_b, bevel=0.010)
+
+    # 2. Battered ashlar stone quay wall apron descending beneath the sea (Y = -0.24 -> -2.360m)
+    # Upper tidal stone course (Y = -0.22..-0.96)
+    b.loft([
+        rectangular_ring(12.00, 4.02, -0.96),
+        rectangular_ring(12.00, 3.92, -0.22),
+    ], CREAM)
+    # Horizontal warm-ochre waterline stringcourse masonry belt (Y = -0.58..-0.42)
+    b.box(-6.00, 6.00, -0.58, -0.42, -2.02, 2.02, OCHRE, bevel=0.016)
+    # Lower battered submerged apron footing (Y = -2.360..-0.94, expanding cleanly to exact 4.20m D)
+    b.loft([
+        rectangular_ring(12.00, 4.20, -2.360),
+        rectangular_ring(12.00, 4.08, -1.58),
+        rectangular_ring(12.00, 4.00, -0.94),
+    ], OCHRE)
+    # Vertical stone buttress pilaster joints along seaward (+Z) quay face
+    for px in (-4.00, 0.0, 4.00):
+        b.box(px - 0.18, px + 0.18, -2.34, -0.22, 1.94, 2.08, CREAM, bevel=0.015)
+
+    # 3. Three heavy cast-iron harbor mooring bollards along seaward +Z edge (exact top Y = +0.440m)
+    for bx in (-4.20, 0.0, 4.20):
+        _iron_bollard(b, bx, 0.000, 1.58, height=0.440)
+
+    # 4. Two cast-iron mooring rings bolted into +Z quay face & iron dockside sea ladder
+    for rx in (-2.10, 2.10):
+        b.box(rx - 0.14, rx + 0.14, -0.48, -0.26, 1.96, 2.06, IRON, bevel=0.010)
+        # Octagonal iron ring hanging from mooring plate
+        ring_pts = [
+            (rx + 0.12 * math.cos(math.tau * k / 8.0),
+             -0.46 + 0.12 * math.sin(math.tau * k / 8.0),
+             2.07)
+            for k in range(8)
+        ]
+        for p, q in zip(ring_pts, ring_pts[1:] + ring_pts[:1]):
+            b.rod(p, q, 0.018, IRON, sides=4)
+    # Seaward iron boat-boarding ladder at X = +5.15
+    for lx in (4.95, 5.35):
+        b.rod((lx, -1.68, 2.05), (lx, -0.04, 2.05), 0.022, IRON, sides=6)
+    for k in range(6):
+        ry = -1.52 + k * 0.28
+        b.rod((4.95, ry, 2.05), (5.35, ry, 2.05), 0.018, IRON, sides=6)
+
+    return b.export(out_dir)
+
+
+def build_all_algiers_v3(out_dir):
+    return [
+        build_algiers_cargo_warehouse(out_dir),
+        build_algiers_harbor_lighthouse(out_dir),
+        build_algiers_shipping_office(out_dir),
+        build_algiers_corniche_balustrade(out_dir),
+        build_algiers_hillside_terrace_block(out_dir),
+        build_algiers_hillside_stairs(out_dir),
+        build_algiers_courthouse_dome(out_dir),
+        build_algiers_cove_breakwater_rock(out_dir),
+        build_algiers_changing_cabana_row(out_dir),
+        build_algiers_breakwater_quay_wall(out_dir),
+    ]
+
+
 def build_all_algiers(out_dir):
     return [
         build_algiers_facade_arcade_unit(out_dir),
@@ -1289,7 +2359,7 @@ def build_all_algiers(out_dir):
         build_algiers_sailboat(out_dir),
         build_algiers_street_lamp(out_dir),
         build_algiers_catenary_arch(out_dir),
-        # V2 Belcourt Town Landmarks & Street Details (10 NEW)
+        # V2 Belcourt Town Landmarks & Street Details (10)
         build_algiers_exterior_staircase(out_dir),
         build_algiers_tram_bus_stop(out_dir),
         build_algiers_newsstand_kiosk(out_dir),
@@ -1300,4 +2370,128 @@ def build_all_algiers(out_dir):
         build_algiers_alley_arch_bridge(out_dir),
         build_algiers_corner_fountain(out_dir),
         build_algiers_grocer_stall(out_dir),
+        # V3 Belcourt Port Town Architectural Additions (10 NEW)
+        *build_all_algiers_v3(out_dir),
     ]
+
+
+if __name__ == "__main__":
+    import bmesh
+    import bpy
+
+    project_root = os.path.abspath(os.path.join(_SCRIPT_DIR, "..", ".."))
+    out_dir = os.path.join(project_root, "Assets", "_Project", "Models", "Scenes")
+    os.makedirs(out_dir, exist_ok=True)
+
+    run_all = "--all" in sys.argv
+    exported = build_all_algiers(out_dir) if run_all else build_all_algiers_v3(out_dir)
+
+    targets = {
+        "Algiers_CargoWarehouse.fbx": (16.00, 10.00, 7.60),
+        "Algiers_HarborLighthouse.fbx": (4.40, 4.40, 14.50),
+        "Algiers_ShippingOffice.fbx": (12.00, 8.50, 8.80),
+        "Algiers_CornicheBalustrade.fbx": (8.00, 0.48, 1.06),
+        "Algiers_HillsideTerraceBlock.fbx": (14.00, 9.00, 10.50),
+        "Algiers_HillsideStairs.fbx": (3.20, 4.80, 2.40),
+        "Algiers_CourthouseDome.fbx": (22.00, 16.00, 20.00),
+        "Algiers_CoveBreakwaterRock.fbx": (16.00, 12.00, 5.40),
+        "Algiers_ChangingCabanaRow.fbx": (4.80, 2.00, 2.85),
+        "Algiers_BreakwaterQuayWall.fbx": (12.00, 4.20, 2.80),
+    }
+
+    print(f"\n=== V3 ZONE 2 ALGIERS FBX EXPORT & VERIFICATION ({len(exported)} files) ===")
+    errors = []
+    for fname in exported:
+        fbx_path = os.path.join(out_dir, fname)
+        reset_scene()
+        bpy.ops.import_scene.fbx(filepath=fbx_path)
+        mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+        if not mesh_objs:
+            errors.append(f"NO MESH: {fname}")
+            continue
+        u_xs, u_ys, u_zs = [], [], []
+        mats = []
+        tris = 0
+        verts = 0
+        inverted = 0
+        zero_area = 0
+        smooth_faces = 0
+        for obj in mesh_objs:
+            me = obj.data
+            verts += len(me.vertices)
+            tris += sum(max(1, len(p.vertices) - 2) for p in me.polygons)
+            smooth_faces += sum(1 for p in me.polygons if p.use_smooth)
+            for m in me.materials:
+                if m is None:
+                    errors.append(f"NULL MAT in {fname}")
+                    continue
+                if m.name not in mats:
+                    mats.append(m.name)
+                if m.name not in CANONICAL_MATERIALS:
+                    errors.append(f"NON-CANONICAL MAT in {fname}: {m.name}")
+            bm = bmesh.new()
+            bm.from_mesh(me)
+            bmesh.ops.transform(bm, matrix=obj.matrix_world, verts=bm.verts)
+            bm.verts.ensure_lookup_table()
+            bm.faces.ensure_lookup_table()
+            for v in bm.verts:
+                u = b2u(v.co.x, v.co.y, v.co.z)
+                u_xs.append(u.x)
+                u_ys.append(u.y)
+                u_zs.append(u.z)
+            visited = set()
+            for f in bm.faces:
+                if f.calc_area() < 1e-10:
+                    zero_area += 1
+                if f in visited:
+                    continue
+                stack = [f]
+                comp = []
+                visited.add(f)
+                while stack:
+                    cur = stack.pop()
+                    comp.append(cur)
+                    for e in cur.edges:
+                        for lf in e.link_faces:
+                            if lf not in visited:
+                                visited.add(lf)
+                                stack.append(lf)
+                if all(len(e.link_faces) == 2 for cf in comp for e in cf.edges) and len(comp) >= 4:
+                    vol = 0.0
+                    for cf in comp:
+                        vs = [v.co for v in cf.verts]
+                        v0 = vs[0]
+                        for k in range(1, len(vs) - 1):
+                            vol += v0.dot(vs[k].cross(vs[k + 1])) / 6.0
+                    if vol < -1e-7:
+                        inverted += 1
+            bm.free()
+
+        w = round(max(u_xs) - min(u_xs), 3)
+        d = round(max(u_zs) - min(u_zs), 3)
+        h = round(max(u_ys) - min(u_ys), 3)
+        umin = (round(min(u_xs), 3), round(min(u_ys), 3), round(min(u_zs), 3))
+        umax = (round(max(u_xs), 3), round(max(u_ys), 3), round(max(u_zs), 3))
+
+        if inverted > 0:
+            errors.append(f"INVERTED NORMALS ({inverted}) in {fname}")
+        if smooth_faces > 0:
+            errors.append(f"SMOOTH FACES ({smooth_faces}) in {fname}")
+        if fname in targets:
+            tw, td, th = targets[fname]
+            for axis, got, exp in (("W", w, tw), ("D", d, td), ("H", h, th)):
+                pct = abs(got - exp) / exp * 100.0
+                if pct > 2.0:
+                    errors.append(f"DIM {axis} OUT OF TOLERANCE in {fname}: got {got}m vs {exp}m ({pct:.2f}%)")
+
+        print(
+            f"  {fname:32s} | V={verts:5d} T={tris:5d} | INV={inverted} Z={zero_area} SM={smooth_faces} | "
+            f"W×D×H=({w:.3f}×{d:.3f}×{h:.3f}) | min={umin} max={umax} | mats={mats}"
+        )
+
+    if errors:
+        print("ERRORS:")
+        for e in errors:
+            print("  ERROR:", e)
+        sys.exit(1)
+    print(f"ALL {len(exported)} ZONE 2 ALGIERS FBX ASSETS PASSED VERIFICATION!")

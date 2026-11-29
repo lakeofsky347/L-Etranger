@@ -70,17 +70,58 @@ namespace Outstander.Scenes
         public EndingId ResolvedEnding { get; private set; } = EndingId.None;
         public HiddenNarrativeEngine Engine { get; private set; } = new HiddenNarrativeEngine();
 
+        // V3 Diegetic Spatial Agency Phases
+        private enum VigilPhase
+        {
+            FreeRoam,
+            SeatedTransition,
+            SeatedBeat0,
+            SeatedBeat1,
+            ReadyToExit,
+            FuneralSunGlare
+        }
+
+        private enum CourtPhase
+        {
+            PreTrialObservation,
+            GrippingDock,
+            TrialActive
+        }
+
+        private enum PrisonPhase
+        {
+            Solitude,
+            ChaplainConfrontation
+        }
+
         // Active beat / stage state
         private int _vigilStep;
         private int _trialStep;
+        private VigilPhase _vigilPhase = VigilPhase.FreeRoam;
+        private CourtPhase _courtPhase = CourtPhase.PreTrialObservation;
+        private PrisonPhase _prisonPhase = PrisonPhase.Solitude;
         private bool _calendarOpen;
         private bool _prisonCalendarOpen;
         private bool _algiersEventActive;
         private bool _day18EndingPending;
+        private bool _day18BusReady;
+        private bool _beachConfrontationStarted;
         private bool _beachResolved;
         private bool _chaplainResolved;
         private bool _pauseOpen;
         private bool _catharsisActive;
+
+        // V3 Embodied Leisure Pose (Sit / HoldAnchor / LieOnCot with [E] stand-up) & Ephemeral Inspection Prose
+        private bool _inLeisurePose;
+        private bool _leisurePoseStandingUp;
+        private Vector3 _leisureStandUpPos;
+        private string _leisureStandUpPrompt = "[E] 起身离开";
+        private Vector3 _vigilStandUpPos;
+        private Vector3 _algiersEventStandUpPos;
+        private bool _algiersEventSeated;
+        private bool _ephemeralInspectActive;
+        private float _ephemeralInspectTimer;
+        private WorldInteractable _busDepartInteractable;
 
         // Look-away tracking
         private Vector3 _activeSpeakerWorldPos;
@@ -239,6 +280,7 @@ namespace Outstander.Scenes
             UpdateTopGazeAndObjectiveBar();
             UpdateWorldInteractPrompt();
             UpdateBeachProximityTension();
+            UpdateEphemeralInspectTimer();
 
             if (ui != null && ui.IsChoiceTransitioning)
             {
@@ -248,6 +290,16 @@ namespace Outstander.Scenes
                     ui.SkipCardHoldIfReady();
                 }
                 return;
+            }
+
+            // V3 Embodied Leisure Stand-Up ([E] rises cleanly from seated bench/chair, balcony railing, raft, or prison cot/window)
+            if (_inLeisurePose && !_leisurePoseStandingUp && playerController != null && !playerController.IsSpatialTransitionActive)
+            {
+                if (kb != null && kb.eKey.wasPressedThisFrame)
+                {
+                    ExitLeisurePose();
+                    return;
+                }
             }
 
             if (_tapQteArmed)
@@ -263,7 +315,7 @@ namespace Outstander.Scenes
 
             if (kb == null) return;
 
-            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive && !_day18EndingPending)
+            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive && !_day18EndingPending && !_inLeisurePose)
             {
                 if (kb.mKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame)
                 {
@@ -273,7 +325,7 @@ namespace Outstander.Scenes
                 }
             }
 
-            if (!_calendarOpen && !_prisonCalendarOpen)
+            if (!_calendarOpen && !_prisonCalendarOpen && (ui == null || !ui.IsFreeExplorationMode))
             {
                 if (kb.digit1Key.wasPressedThisFrame) ui?.TriggerChoiceByIndex(0);
                 else if (kb.digit2Key.wasPressedThisFrame) ui?.TriggerChoiceByIndex(1);
@@ -317,14 +369,158 @@ namespace Outstander.Scenes
 
         private bool IsMovementAllowedForCurrentState()
         {
+            if (_inLeisurePose || _calendarOpen || _prisonCalendarOpen || _pauseOpen || _day18EndingPending) return false;
+            switch (CurrentStage)
+            {
+                case GameStage.PrologueVigil:
+                    return _vigilPhase == VigilPhase.FreeRoam || _vigilPhase == VigilPhase.ReadyToExit;
+                case GameStage.AlgiersBalconyCalendar:
+                    return !_algiersEventActive;
+                case GameStage.BeachClimax:
+                    return !_beachResolved && !_tapQteStarted;
+                case GameStage.PrisonCollapseAndTrial:
+                    return _courtPhase == CourtPhase.PreTrialObservation;
+                case GameStage.PrisonCellChaplain:
+                    return _prisonPhase == PrisonPhase.Solitude && !_chaplainResolved;
+                default:
+                    return false;
+            }
+        }
+
+        private bool IsInFreeExplorationPhase()
+        {
             if (_calendarOpen || _prisonCalendarOpen || _pauseOpen || _day18EndingPending) return false;
             switch (CurrentStage)
             {
-                case GameStage.PrologueVigil: return true;
-                case GameStage.AlgiersBalconyCalendar: return !_algiersEventActive;
-                case GameStage.BeachClimax: return !_beachResolved && !_tapQteStarted;
-                case GameStage.PrisonCellChaplain: return !_chaplainResolved;
-                default: return false;
+                case GameStage.PrologueVigil:
+                    return _vigilPhase == VigilPhase.FreeRoam || _vigilPhase == VigilPhase.ReadyToExit;
+                case GameStage.AlgiersBalconyCalendar:
+                    return !_algiersEventActive;
+                case GameStage.BeachClimax:
+                    return !_beachConfrontationStarted && !_beachResolved;
+                case GameStage.PrisonCollapseAndTrial:
+                    return _courtPhase == CourtPhase.PreTrialObservation;
+                case GameStage.PrisonCellChaplain:
+                    return _prisonPhase == PrisonPhase.Solitude && !_chaplainResolved;
+                default:
+                    return false;
+            }
+        }
+
+        private void ShowFreeExploreSensoryLine(string line, float holdSeconds = 5.5f)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return;
+            _activeChoices = null;
+            _activeSilenceDuration = 0f;
+            _activeOnSilence = null;
+            _ephemeralInspectActive = true;
+            _ephemeralInspectTimer = Mathf.Max(2.0f, holdSeconds);
+            ui?.SetFreeExplorationMode(false);
+            ui?.ShowSubtitleBeat(line, null, Engine.SensoryHeat);
+        }
+
+        private void ClearEphemeralInspectAndRestoreFreeExplore()
+        {
+            _ephemeralInspectActive = false;
+            _ephemeralInspectTimer = 0f;
+            if (IsInFreeExplorationPhase())
+            {
+                ui?.ShowSubtitleBeat("", null, Engine.SensoryHeat);
+                ui?.SetFreeExplorationMode(true);
+            }
+        }
+
+        private void UpdateEphemeralInspectTimer()
+        {
+            if (!_ephemeralInspectActive) return;
+            if (!IsInFreeExplorationPhase())
+            {
+                _ephemeralInspectActive = false;
+                return;
+            }
+            _ephemeralInspectTimer -= Time.deltaTime;
+            if (_ephemeralInspectTimer <= 0f)
+            {
+                ClearEphemeralInspectAndRestoreFreeExplore();
+            }
+        }
+
+        private void EnterLeisureSitPose(Vector3 seatEyePos, Vector3 lookTarget, Vector3 standUpPos, float duration, string standPrompt, Action onSeated = null)
+        {
+            if (playerController == null)
+            {
+                onSeated?.Invoke();
+                return;
+            }
+            _leisureStandUpPos = standUpPos;
+            _leisureStandUpPrompt = string.IsNullOrEmpty(standPrompt) ? "[E] 起身离开" : standPrompt;
+            _inLeisurePose = true;
+            _leisurePoseStandingUp = false;
+            worldInteractor?.SetEnabled(false);
+            ui?.HideInteractPrompt();
+            playerController.SetControlMode(false, true);
+            playerController.SmoothSitOnSeat(seatEyePos, lookTarget, duration, onSeated);
+        }
+
+        private void EnterLeisureHoldAnchorPose(Vector3 eyePos, Vector3 lookTarget, Vector3 standUpPos, float duration, string standPrompt, Action onArrived = null)
+        {
+            if (playerController == null)
+            {
+                onArrived?.Invoke();
+                return;
+            }
+            _leisureStandUpPos = standUpPos;
+            _leisureStandUpPrompt = string.IsNullOrEmpty(standPrompt) ? "[E] 退回一步" : standPrompt;
+            _inLeisurePose = true;
+            _leisurePoseStandingUp = false;
+            worldInteractor?.SetEnabled(false);
+            ui?.HideInteractPrompt();
+            playerController.SetControlMode(false, true);
+            playerController.SmoothApproachAndHold(eyePos, lookTarget, duration, onArrived);
+        }
+
+        private void EnterLeisureCotPose(Vector3 eyePos, Vector3 ceilingLookTarget, Vector3 standUpPos, float duration, string standPrompt, Action onLaid = null)
+        {
+            if (playerController == null)
+            {
+                onLaid?.Invoke();
+                return;
+            }
+            _leisureStandUpPos = standUpPos;
+            _leisureStandUpPrompt = string.IsNullOrEmpty(standPrompt) ? "[E] 起身离开铁床" : standPrompt;
+            _inLeisurePose = true;
+            _leisurePoseStandingUp = false;
+            worldInteractor?.SetEnabled(false);
+            ui?.HideInteractPrompt();
+            playerController.SetControlMode(false, true);
+            playerController.SmoothLieOnCot(eyePos, ceilingLookTarget, duration, onLaid);
+        }
+
+        private void ExitLeisurePose()
+        {
+            if (!_inLeisurePose || _leisurePoseStandingUp) return;
+            _leisurePoseStandingUp = true;
+            ui?.HideInteractPrompt();
+            audioDirector?.PlayUiTick();
+
+            if (playerController == null)
+            {
+                FinishExitLeisurePose();
+                return;
+            }
+            playerController.SmoothStandUp(_leisureStandUpPos, 1.2f, FinishExitLeisurePose);
+        }
+
+        private void FinishExitLeisurePose()
+        {
+            _inLeisurePose = false;
+            _leisurePoseStandingUp = false;
+            handsAnimator?.SetHeldItem(HeldItemMode.None);
+            playerController?.SetControlMode(IsMovementAllowedForCurrentState(), IsLookAllowedForCurrentState());
+            worldInteractor?.SetEnabled(true);
+            if (_ephemeralInspectActive)
+            {
+                ClearEphemeralInspectAndRestoreFreeExplore();
             }
         }
 
@@ -365,6 +561,19 @@ namespace Outstander.Scenes
                 return;
             }
 
+            if (_inLeisurePose)
+            {
+                if (!_leisurePoseStandingUp && playerController != null && !playerController.IsSpatialTransitionActive)
+                {
+                    ui.ShowInteractPrompt(_leisureStandUpPrompt);
+                }
+                else
+                {
+                    ui.HideInteractPrompt();
+                }
+                return;
+            }
+
             if (worldInteractor != null && worldInteractor.InteractionEnabled && worldInteractor.CurrentTarget != null)
             {
                 ui.ShowInteractPrompt(worldInteractor.CurrentTarget.EffectivePrompt);
@@ -390,36 +599,71 @@ namespace Outstander.Scenes
                 return;
             }
 
-            float proximity01 = 0.45f;
-            if (_beachSpringAnchor != null && playerController != null)
+            float playerLocalX = 0f;
+            float distToSpring = 999f;
+            if (playerController != null)
             {
-                float dist = Vector3.Distance(playerController.transform.position, _beachSpringAnchor.position);
-                proximity01 = Mathf.Clamp01(Mathf.InverseLerp(12f, 2.2f, dist));
+                playerLocalX = beachRoot != null
+                    ? beachRoot.InverseTransformPoint(playerController.transform.position).x
+                    : playerController.transform.position.x;
+
+                if (_beachSpringAnchor != null)
+                {
+                    distToSpring = Vector3.Distance(playerController.transform.position, _beachSpringAnchor.position);
+                }
             }
 
-            float heat = Mathf.Lerp(0.62f, 1.0f, proximity01);
-            float vertigo = Mathf.Clamp01(Mathf.Lerp(0.22f, 0.92f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 1.0f, proximity01))) + _holdActionProgress * 0.55f);
-            float tremor = Mathf.Clamp01(Mathf.Lerp(0.24f, 0.78f, proximity01) + _holdActionProgress * 0.35f);
+            // V3 Distance-Driven Escalation across ~160m Curved Beach (Manifest §1.4)
+            float walkProgress01 = Mathf.Clamp01(Mathf.InverseLerp(12f, 152f, playerLocalX));
+            float springNear01 = _beachSpringAnchor != null ? Mathf.Clamp01(Mathf.InverseLerp(18f, 3.5f, distToSpring)) : 0f;
+            float progress = Mathf.Max(walkProgress01, springNear01 * 0.85f);
+
+            float heat = Mathf.Lerp(0.35f, 1.00f, progress);
+            float vertigo = Mathf.Clamp01(Mathf.Lerp(0.05f, 0.92f, Mathf.SmoothStep(0f, 1f, progress)) + _holdActionProgress * 0.45f);
+            float tremor = Mathf.Clamp01(Mathf.Lerp(0.04f, 0.78f, progress) + _holdActionProgress * 0.35f);
+
+            float moveMult = Mathf.Lerp(1.00f, 0.34f, progress);
+            float lookVisc = Mathf.Lerp(0.10f, 0.80f, progress);
+            float stepSink = Mathf.Lerp(0.018f, 0.080f, progress);
+            float holdDur = Mathf.Lerp(1.00f, 1.55f, progress);
+            ordealController?.SetOrdealState(true, moveMult, lookVisc, stepSink, holdDur);
 
             Engine.SensoryHeat = heat;
             vertigoDirector?.SetVertigoTarget(vertigo);
             audioDirector?.SetPhysiologicalState(heat, vertigo, false);
             handsAnimator?.SetTremor(tremor);
 
-            if (handsAnimator != null)
+            if (handsAnimator != null && !handsAnimator.IsLeisureActionPlaying)
             {
-                // Shield brow from blinding 42°C sun while walking across beach; raise Revolver when nearing spring or holding Space
-                bool drawRevolver = _holdActionProgress > 0.02f || proximity01 >= 0.62f || Engine.InspectedBeachSpringForSecret;
+                // Manifest §1.4 automatic FP hand transitions:
+                // Shaded veranda (X < 35) -> None | Mid-beach (X >= 35) -> ShieldSun | Headland (X >= 135) -> Revolver
+                bool drawRevolver = _beachConfrontationStarted
+                    || _holdActionProgress > 0.02f
+                    || playerLocalX >= 135f
+                    || distToSpring <= 22f
+                    || Engine.InspectedBeachSpringForSecret;
+
                 if (drawRevolver)
                 {
                     if (handsAnimator.CurrentMode != HeldItemMode.Revolver)
                         handsAnimator.SetHeldItem(HeldItemMode.Revolver);
                 }
-                else if (heat >= 0.45f || vertigo >= 0.45f)
+                else if (playerLocalX >= 35f)
                 {
                     if (handsAnimator.CurrentMode != HeldItemMode.ShieldSun)
                         handsAnimator.SetHeldItem(HeldItemMode.ShieldSun);
                 }
+                else
+                {
+                    if (handsAnimator.CurrentMode != HeldItemMode.None)
+                        handsAnimator.SetHeldItem(HeldItemMode.None);
+                }
+            }
+
+            // Auto-proximity confrontation trigger upon entering spring cove shadow (< 4.5m, Manifest §3.3)
+            if (!_beachConfrontationStarted && _beachSpringAnchor != null && distToSpring < 4.5f)
+            {
+                PresentBeachConfrontation(fromSpringInspection: false);
             }
         }
 
@@ -629,13 +873,23 @@ namespace Outstander.Scenes
             if (_beachShotsRoutine != null) { StopCoroutine(_beachShotsRoutine); _beachShotsRoutine = null; }
             endingCinematicDirector?.StopCinematic(restoreHud: true);
             endingCinematicDirector?.RestoreDefaultStaging();
+            playerController?.ReleaseEmbodiedPose();
             CurrentStage = GameStage.Title;
             ResolvedEnding = EndingId.None;
+            _vigilPhase = VigilPhase.FreeRoam;
+            _courtPhase = CourtPhase.PreTrialObservation;
+            _prisonPhase = PrisonPhase.Solitude;
             _pauseOpen = false;
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
+            _algiersEventSeated = false;
             _day18EndingPending = false;
+            _day18BusReady = false;
+            _beachConfrontationStarted = false;
+            _inLeisurePose = false;
+            _leisurePoseStandingUp = false;
+            _ephemeralInspectActive = false;
             _catharsisActive = false;
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
@@ -643,13 +897,17 @@ namespace Outstander.Scenes
             Engine.ResetAll();
             Palette.ResetGlobalVisualState();
             vertigoDirector?.ResetImmediate();
-            marionetteStage?.ClearPlayerStrings();
+            marionetteStage?.SetPlayerMarionetteMode(false);
             marionetteStage?.SetTheaterActive(false);
 
             SetZoneActive(vigil: true, algiers: false, beach: false, court: false, prison: false);
             if (vigilPlayerSpawn != null)
             {
                 playerController?.TeleportTo(vigilPlayerSpawn.position, vigilPlayerSpawn.eulerAngles.y, 4f);
+            }
+            else
+            {
+                playerController?.TeleportTo(new Vector3(-18.50f, 0.06f, 0.00f), 90f, 4f);
             }
             playerController?.SetHandsVisible(false);
             playerController?.SetControlMode(false, false);
@@ -700,11 +958,21 @@ namespace Outstander.Scenes
             if (_beachShotsRoutine != null) { StopCoroutine(_beachShotsRoutine); _beachShotsRoutine = null; }
             endingCinematicDirector?.StopCinematic(restoreHud: true);
             endingCinematicDirector?.RestoreDefaultStaging();
+            playerController?.ReleaseEmbodiedPose();
+            _vigilPhase = VigilPhase.FreeRoam;
+            _courtPhase = CourtPhase.PreTrialObservation;
+            _prisonPhase = PrisonPhase.Solitude;
             _pauseOpen = false;
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
+            _algiersEventSeated = false;
             _day18EndingPending = false;
+            _day18BusReady = false;
+            _beachConfrontationStarted = false;
+            _inLeisurePose = false;
+            _leisurePoseStandingUp = false;
+            _ephemeralInspectActive = false;
             _catharsisActive = false;
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
@@ -715,7 +983,7 @@ namespace Outstander.Scenes
             ui?.HideInteractPrompt();
 
             vertigoDirector?.ResetImmediate();
-            marionetteStage?.ClearPlayerStrings();
+            marionetteStage?.SetPlayerMarionetteMode(false);
             marionetteStage?.SetTheaterActive(false);
             handsAnimator?.SetTremor(0f);
 
@@ -750,6 +1018,8 @@ namespace Outstander.Scenes
         private void StartVigilStage()
         {
             CurrentStage = GameStage.PrologueVigil;
+            _vigilPhase = VigilPhase.FreeRoam;
+            _vigilStep = 0;
             SetZoneActive(vigil: true, algiers: false, beach: false, court: false, prison: false);
             ApplyZoneAtmosphere(GameStage.PrologueVigil);
 
@@ -761,22 +1031,120 @@ namespace Outstander.Scenes
                 mainDirectionalLight.transform.rotation = Quaternion.Euler(40f, -35f, 0f);
             }
 
-            if (vigilPlayerSpawn != null)
-            {
-                playerController?.TeleportTo(vigilPlayerSpawn.position, vigilPlayerSpawn.eulerAngles.y, 4f);
-            }
+            Vector3 spawnPos = vigilPlayerSpawn != null
+                ? vigilPlayerSpawn.position
+                : (vigilRoot != null ? vigilRoot.TransformPoint(new Vector3(-18.50f, 0.06f, 0.00f)) : new Vector3(-18.50f, 0.06f, 0.00f));
+            float spawnYaw = vigilPlayerSpawn != null ? vigilPlayerSpawn.eulerAngles.y : 90f;
+            playerController?.TeleportTo(spawnPos, spawnYaw, 2f);
 
             playerController?.SetControlMode(true, true);
             worldInteractor?.SetEnabled(true);
-            ordealController?.SetOrdealState(true, 0.62f, 0.38f, 0.035f, 1.0f);
+            ordealController?.SetOrdealState(true, 0.86f, 0.18f, 0.022f, 1.0f);
             vertigoDirector?.SetBaseFov(60f);
+            vertigoDirector?.SetVertigoImmediate(0.0f, 0.0f);
             handsAnimator?.SetHeldItem(HeldItemMode.None);
 
             audioDirector?.SetZoneAmbience(AudioZone.Vigil);
-            audioDirector?.SetPhysiologicalState(0.28f, 0.18f, false);
-            ui?.ShowDayTransition("第 1 日 · 周四 · 马朗戈养老院", 32, "白炽灯与松木漆味。可自由走动并按 [E] 观察室内物件。");
+            audioDirector?.SetPhysiologicalState(0.24f, 0.10f, false);
 
-            _vigilStep = 0;
+            // V3 Free Exploration Default: zero forced dialogue popup on arrival in Sunlit Cypress Courtyard
+            ui?.ShowSubtitleBeat("", null, 0.24f);
+            ui?.SetFreeExplorationMode(true);
+            ui?.ShowDayTransition("第 1 日 · 周四 · 马朗戈养老院", 32, "柏树荫与白石回廊。自由漫步院落，或步入灵堂坐上空木椅守灵。");
+        }
+
+        private void TriggerVigilEmptyChair()
+        {
+            if (CurrentStage != GameStage.PrologueVigil) return;
+            if (_vigilPhase == VigilPhase.ReadyToExit)
+            {
+                ShowFreeExploreSensoryLine("【棺木旁的空木椅】\n漫长的守灵夜已经过去。西墙的钴蓝落地大门外日光炽烈，起身走向大门送葬吧。", 5.0f);
+                return;
+            }
+            if (_vigilPhase != VigilPhase.FreeRoam) return;
+
+            _vigilPhase = VigilPhase.SeatedTransition;
+            _ephemeralInspectActive = false;
+            _vigilStandUpPos = playerController != null
+                ? playerController.transform.position
+                : (vigilRoot != null ? vigilRoot.TransformPoint(new Vector3(-2.45f, 0.30f, -1.85f)) : new Vector3(-2.45f, 0.30f, -1.85f));
+
+            // Keep stand-up position safely inside mortuary hall aisle beside the chair
+            Vector3 chairWorld = vigilRoot != null ? vigilRoot.TransformPoint(new Vector3(-1.45f, 0.24f, -1.65f)) : new Vector3(-1.45f, 0.24f, -1.65f);
+            if (Vector3.Distance(_vigilStandUpPos, chairWorld) < 0.75f)
+            {
+                _vigilStandUpPos = vigilRoot != null ? vigilRoot.TransformPoint(new Vector3(-2.55f, 0.30f, -1.95f)) : new Vector3(-2.55f, 0.30f, -1.95f);
+            }
+
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+            ui?.HideInteractPrompt();
+
+            Vector3 seatEye = vigilRoot != null ? vigilRoot.TransformPoint(new Vector3(-1.45f, 1.32f, -1.65f)) : new Vector3(-1.45f, 1.32f, -1.65f);
+            Vector3 lookTarget = vigilRoot != null ? vigilRoot.TransformPoint(new Vector3(0.60f, 1.05f, 0.40f)) : new Vector3(0.60f, 1.05f, 0.40f);
+
+            Action startVigilBeats = () =>
+            {
+                _vigilPhase = VigilPhase.SeatedBeat0;
+                _vigilStep = 0;
+                ordealController?.SetOrdealState(true, 0.62f, 0.38f, 0.035f, 1.0f);
+                ui?.SetFreeExplorationMode(false);
+                AdvanceVigilBeat();
+            };
+
+            if (playerController != null)
+            {
+                playerController.SmoothSitOnSeat(seatEye, lookTarget, 1.4f, startVigilBeats);
+            }
+            else
+            {
+                startVigilBeats();
+            }
+        }
+
+        private void CompleteSeatedVigilAndStandUp()
+        {
+            _vigilPhase = VigilPhase.ReadyToExit;
+            _checkLookAway = false;
+            handsAnimator?.SetHeldItem(HeldItemMode.None);
+            vertigoDirector?.SetVertigoTarget(0.16f);
+            audioDirector?.SetPhysiologicalState(0.36f, 0.18f, false);
+            ui?.ShowSubtitleBeat("", null, 0.36f);
+            ui?.SetFreeExplorationMode(true);
+
+            Action onStood = () =>
+            {
+                playerController?.SetControlMode(true, true);
+                worldInteractor?.SetEnabled(true);
+                ShowFreeExploreSensoryLine("【天亮了 · 守灵结束】\n看门人拉灭了头顶白炽灯，早晨的烈日从西侧钴蓝落地大门的门缝里涌了进来。起身走向西墙钴蓝大门，迈入烈日院落。", 6.0f);
+            };
+
+            if (playerController != null)
+            {
+                playerController.SmoothStandUp(_vigilStandUpPos, 1.2f, onStood);
+            }
+            else
+            {
+                onStood();
+            }
+        }
+
+        private void TriggerVigilExitFrenchDoors()
+        {
+            if (CurrentStage != GameStage.PrologueVigil) return;
+            if (_vigilPhase != VigilPhase.ReadyToExit)
+            {
+                ShowFreeExploreSensoryLine("【西墙钴蓝落地大门】\n门外是洒满午后日光的白石回廊与柏树院落。守灵尚未开始，先坐上棺木旁的空木椅守完这一夜吧。", 5.0f);
+                return;
+            }
+
+            _vigilPhase = VigilPhase.FuneralSunGlare;
+            _ephemeralInspectActive = false;
+            _vigilStep = 2;
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+            ui?.HideInteractPrompt();
+            ui?.SetFreeExplorationMode(false);
             AdvanceVigilBeat();
         }
 
@@ -801,8 +1169,9 @@ namespace Outstander.Scenes
                             Engine.DrankCoffeeAtVigil = true;
                             Engine.RefusedCoffinView = true;
                             Engine.AdjustHiddenStats(1, 0, 0);
-                            handsAnimator?.SetHeldItem(HeldItemMode.CoffeeMug);
+                            handsAnimator?.PlayLeisureDrinkCoffee(2.2f);
                             Engine.AddEvidence("E01_VIGIL", "第1日 守灵夜", "在母亲灵前喝了热牛奶咖啡，并平静地说不用打开棺盖", "连生母遗容都不肯看一眼，却端着咖啡神色自若！", "养老院看门人");
+                            _vigilPhase = VigilPhase.SeatedBeat1;
                             _vigilStep = 1;
                             AdvanceVigilBeat();
                         }),
@@ -814,6 +1183,7 @@ namespace Outstander.Scenes
                             Engine.RefusedCoffinView = false;
                             Engine.AdjustHiddenStats(0, 0, 1);
                             Engine.AddEvidence("E01_VIGIL_MASK", "第1日 守灵夜", "迎合看门人目光勉强表演哀悼礼节", "在众人注视下勉强做出了应有的悲伤姿态", "养老院看门人");
+                            _vigilPhase = VigilPhase.SeatedBeat1;
                             _vigilStep = 1;
                             AdvanceVigilBeat();
                         }),
@@ -825,23 +1195,18 @@ namespace Outstander.Scenes
                             Engine.RefusedCoffinView = true;
                             Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
                             Engine.AddEvidence("E01_VIGIL_TIRED", "第1日 守灵夜", "因长途劳顿婉拒开棺，态度平淡", "推说劳累连生母最后一面都不愿看，冷漠至极！", "养老院看门人");
+                            _vigilPhase = VigilPhase.SeatedBeat1;
                             _vigilStep = 1;
                             AdvanceVigilBeat();
                         })
                 };
 
                 ShowDialogueBeat(
-                    "【序章 · 马朗戈养老院守灵室】\n松木棺停在屋子中央，四枚银色螺丝还未拧紧。看门人端着一只亮黄搪瓷杯走过来：『先生，夜还很长，要来杯热牛奶咖啡吗？或者需要我帮您把棺盖打开，您再看老夫人一眼吗？』（可走近物件按 [E] 观察）",
+                    "【序章 · 马朗戈养老院守灵室】\n松木棺停在屋子中央，四枚银色螺丝还未拧紧。你刚在空木椅上坐定，看门人端着亮黄搪瓷杯走过来：『先生，夜还很长，要来杯热牛奶咖啡吗？或者需要我帮您把棺盖打开，您再看老夫人一眼吗？』",
                     choices,
                     Engine.SensoryHeat,
-                    silenceSeconds: 11.0f,
-                    onSilence: () =>
-                    {
-                        Engine.RefusedCoffinView = true;
-                        Engine.RecordSilence("第1日 守灵夜", "面对是否打开棺盖的询问保持了长久沉默", "对生母后事毫无波动的冷漠缄默", "养老院看门人");
-                        _vigilStep = 1;
-                        AdvanceVigilBeat();
-                    },
+                    silenceSeconds: 0f,
+                    onSilence: null,
                     presentation: ChoicePresentation.TornPaper);
                 return;
             }
@@ -861,11 +1226,10 @@ namespace Outstander.Scenes
                         {
                             Engine.SmokedAtVigil = true;
                             Engine.AdjustHiddenStats(1, 0, 0);
-                            handsAnimator?.SetHeldItem(HeldItemMode.Cigarette);
+                            handsAnimator?.PlayLeisureSmokeCigarette(2.6f);
                             audioDirector?.PlayCigaretteDraw();
                             Engine.AddEvidence("E02_VIGIL_SMOKE", "第1日 守灵夜", "在母亲棺木旁平静点燃香烟，并与看门人分了一支", "守灵当夜竟在生母遗体旁吞云吐雾，毫无伦理底线！", "养老院看门人");
-                            _vigilStep = 2;
-                            AdvanceVigilBeat();
+                            CompleteSeatedVigilAndStandUp();
                         }),
                     MakeChoice(
                         "把烟盒按回口袋，刻意挺直脊背盯着棺木等天亮",
@@ -874,22 +1238,16 @@ namespace Outstander.Scenes
                         {
                             Engine.AdjustHiddenStats(0, 0, 1);
                             handsAnimator?.SetHeldItem(HeldItemMode.None);
-                            _vigilStep = 2;
-                            AdvanceVigilBeat();
+                            CompleteSeatedVigilAndStandUp();
                         })
                 };
 
                 ShowDialogueBeat(
-                    "【守灵夜深 · 吊灯与毛线针】\n十来位老人坐在墙边打盹，吸吮牙床的声音断断续续。护士脸上的正红绷带在灯光里一动不动。口袋里的香烟盒顶着肋骨，你忽然很想抽一口。",
+                    "【守灵夜深 · 吊灯与毛线针】\n几位老人坐在东墙下打盹，吸吮牙床的声音断断续续。护士脸上的正红绷带在白炽灯里一动不动。口袋里的香烟盒顶着肋骨，你忽然很想抽一口。",
                     choices,
                     0.45f,
-                    silenceSeconds: 9.5f,
-                    onSilence: () =>
-                    {
-                        Engine.RecordSilence("第1日 守灵夜", "在静默的守灵室里独自出神直到黎明", "彻夜无语，对哀悼氛围漠不关心", "养老院看门人");
-                        _vigilStep = 2;
-                        AdvanceVigilBeat();
-                    });
+                    silenceSeconds: 0f,
+                    onSilence: null);
                 return;
             }
 
@@ -925,15 +1283,11 @@ namespace Outstander.Scenes
                 };
 
                 ShowDialogueBeat(
-                    "【第 2 日 · 黑柏油路烈日出殡】\n日光把黑柏油晒成发亮的软泥，脚步像被滚烫的沥青拖住。佩雷斯老人在身后热得晕倒。正红绷带护士在前方低声说：『走慢了会中暑，走快了汗湿了进教堂又会着凉。』——横竖没有退路。",
+                    "【第 2 日 · 黑柏油路烈日出殡】\n推开钴蓝落地大门的一刻，日光把黑柏油晒成发亮的软泥，脚步像被滚烫的沥青拖住。佩雷斯老人在身后热得晕倒。正红绷带护士在前方低声说：『走慢了会中暑，走快了汗湿了进教堂又会着凉。』——横竖没有退路。",
                     choices,
                     0.88f,
-                    silenceSeconds: 8.5f,
-                    onSilence: () =>
-                    {
-                        Engine.RecordSilence("第2日 出殡", "在眩晕的酷暑里一语未发走完葬礼", "冷漠沉默地走完母丧全程", "托马·佩雷斯");
-                        EnterAlgiersAfterPrologue();
-                    },
+                    silenceSeconds: 0f,
+                    onSilence: null,
                     presentation: ChoicePresentation.TornPaper);
             }
         }
@@ -953,6 +1307,8 @@ namespace Outstander.Scenes
             CurrentStage = GameStage.AlgiersBalconyCalendar;
             _calendarOpen = false;
             _algiersEventActive = false;
+            _algiersEventSeated = false;
+            _day18BusReady = false;
             _completedTodayEvents.Clear();
             _trackedAlgiersEventId = null;
 
@@ -960,10 +1316,11 @@ namespace Outstander.Scenes
             if (daySkyMaterial != null) RenderSettings.skybox = daySkyMaterial;
             ApplyAlgiersDaySunlight();
 
-            if (balconyPlayerSpawn != null)
-            {
-                playerController?.TeleportTo(balconyPlayerSpawn.position, balconyPlayerSpawn.eulerAngles.y, 4f);
-            }
+            Vector3 balconyPos = balconyPlayerSpawn != null
+                ? balconyPlayerSpawn.position
+                : (algiersRoot != null ? algiersRoot.TransformPoint(new Vector3(0.0f, 4.41f, -9.20f)) : new Vector3(0.0f, 4.41f, 410.80f));
+            float balconyYaw = balconyPlayerSpawn != null ? balconyPlayerSpawn.eulerAngles.y : 0f;
+            playerController?.TeleportTo(balconyPos, balconyYaw, 4f);
 
             ordealController?.SetOrdealState(false);
             vertigoDirector?.SetBaseFov(62f);
@@ -979,6 +1336,8 @@ namespace Outstander.Scenes
 
             DiscoverAlgiersEventSpots();
             ui?.HideCalendar();
+            ui?.ShowSubtitleBeat("", null, Engine.SensoryHeat);
+            ui?.SetFreeExplorationMode(true);
 
             BeginCurrentAlgiersDay();
         }
@@ -987,12 +1346,7 @@ namespace Outstander.Scenes
         {
             _completedTodayEvents.Clear();
             _trackedAlgiersEventId = null;
-
-            if (Engine.CurrentDay >= 18)
-            {
-                ResolveDay18Gate();
-                return;
-            }
+            _day18BusReady = Engine.CurrentDay >= 18;
 
             ApplyAlgiersDaySunlight();
             scheduleDirector?.RefreshAlgiersWorldForCurrentTime(Engine, _completedTodayEvents, _trackedAlgiersEventId, isEndingReunion: false);
@@ -1000,46 +1354,61 @@ namespace Outstander.Scenes
             audioDirector?.SetPhysiologicalState(Engine.SensoryHeat, 0f, false);
             audioDirector?.PlayCalendarFlip();
 
+            if (_busDepartInteractable != null)
+            {
+                _busDepartInteractable.Configure(
+                    "belcourt_bus_depart",
+                    _day18BusReady
+                        ? "[E] 登上城郊巴士赴马松海滩"
+                        : "[E] 查看停靠在里昂街的城郊海滩巴士");
+            }
+
+            if (_day18BusReady)
+            {
+                ui?.SetHudDayInfo("六月第 18 日 · 周日清晨", 42, 0);
+                ui?.ShowDayTransition("六月第 18 日 · 周日清晨", 42, "城郊巴士已停在里昂街候车湾。走向巴士按 [E] 赴马松海滩。");
+                EnterAlgiersFreeExploration();
+                return;
+            }
+
             ui?.SetHudDayInfo(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, Engine.RemainingSlotsToday);
-            ui?.ShowDayTransition(
-                Engine.GetDayWeekdayLabel(),
-                Engine.CurrentTemperatureC,
-                CamusNarrativeBank.GetDayTransitionSubline(Engine.CurrentDay, Engine.CurrentTemperatureC));
 
-            // Canonical forced story anchor days
+            string transitionSub = CamusNarrativeBank.GetDayTransitionSubline(Engine.CurrentDay, Engine.CurrentTemperatureC);
             if (Engine.CurrentDay == 3)
-            {
-                PlayForcedDay3MarieSwim();
-                return;
-            }
-            if (Engine.CurrentDay == 4)
-            {
-                PlayForcedDay4EmptySunday();
-                return;
-            }
-            if (Engine.CurrentDay == 11 && !Engine.Day11IncidentResolved)
-            {
-                PlayForcedDay11Incident();
-                return;
-            }
-            if (Engine.CurrentDay == 12 && !Engine.Day12InviteReceived)
-            {
-                PlayForcedDay12BeachInvite();
-                return;
-            }
+                transitionSub = "睡足了十二个小时。自由走下二楼阳台去西湾浴场找玛丽，或在街区漫步。";
+            else if (Engine.CurrentDay == 4)
+                transitionSub = "漫长的星期天。在阳台抽烟、喝咖啡或俯瞰电车，翻开阳台日程本结束今日。";
+            else if (Engine.CurrentDay == 11 && !Engine.Day11IncidentResolved)
+                transitionSub = "气温升至 37°C，楼道与老城拱巷隐约传来争吵与犬吠。";
+            else if (Engine.CurrentDay == 12 && !Engine.Day12InviteReceived)
+                transitionSub = "周一正午，货运行与街区传来了本周日去马松海滩的邀约。";
 
+            ui?.ShowDayTransition(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, transitionSub);
+
+            // V3 Free Exploration Default: EVERY day begins cleanly in Free Exploration Mode (ZERO forced dialogue popups!)
             EnterAlgiersFreeExploration();
         }
 
         private void EnterAlgiersFreeExploration(string customHint = null)
         {
             _algiersEventActive = false;
+            _algiersEventSeated = false;
             _checkLookAway = false;
             RefreshAlgiersEventMarkers();
             ui?.SetHudDayInfo(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, Engine.RemainingSlotsToday);
             playerController?.SetControlMode(true, true);
             worldInteractor?.SetEnabled(true);
-            ShowAlgiersStreetExplorationHint(customHint);
+
+            if (!string.IsNullOrEmpty(customHint))
+            {
+                ShowFreeExploreSensoryLine(customHint, 5.5f);
+            }
+            else
+            {
+                _ephemeralInspectActive = false;
+                ui?.ShowSubtitleBeat("", null, Engine.SensoryHeat);
+                ui?.SetFreeExplorationMode(true);
+            }
         }
 
         // --- FORCED STORY DAY 3: MARIE SWIM & COMEDY FILM (AUTO RANK 1) ---
@@ -1076,14 +1445,8 @@ namespace Outstander.Scenes
                 "【第 3 日 · 周六 · 海滨浴场重逢玛丽】\n昨晚你一觉睡了十二个小时。清晨的地中海亮得发蓝，你在浴场木筏旁认出了以前公司的打字员玛丽·卡多纳。她穿着红橙条纹泳衣，笑着把湿发甩在阳光里。你顺口提了一句，妈妈是昨天刚下葬的。她微微一怔，却什么也没说。",
                 choices,
                 Engine.SensoryHeat,
-                silenceSeconds: 9.0f,
-                onSilence: () =>
-                {
-                    Engine.AdjustHiddenStats(0, 0, 0, avoidanceDelta: 1);
-                    Engine.RecordSilence("第3日 周六", "提起母亲下葬后仰面浮在水上沉默晒太阳", "谈及母丧却漠然漂浮晒太阳", "玛丽");
-                    Engine.AddEvidence("E04_MARIE_DATE", "第3日 周六", "母亲下葬次日与玛丽游泳并去看滑稽电影", "母丧次日即寻欢作乐！", "玛丽");
-                    PlayForcedDay3Part2Cinema();
-                });
+                silenceSeconds: 0f,
+                onSilence: null);
         }
 
         private void PlayForcedDay3Part2Cinema()
@@ -1303,6 +1666,7 @@ namespace Outstander.Scenes
         {
             _algiersEventSpots.Clear();
             _algiersMarkers.Clear();
+            _busDepartInteractable = null;
             if (algiersRoot == null) return;
 
             var interactables = algiersRoot.GetComponentsInChildren<WorldInteractable>(true);
@@ -1310,6 +1674,12 @@ namespace Outstander.Scenes
             {
                 var item = interactables[i];
                 if (item == null) continue;
+                if (string.Equals(item.interactId, "belcourt_bus_depart", StringComparison.OrdinalIgnoreCase))
+                {
+                    _busDepartInteractable = item;
+                    _algiersEventSpots["bus_depart"] = item;
+                    continue;
+                }
                 string norm = CamusNarrativeBank.NormalizeAlgiersEventId(item.interactId);
                 if (CamusNarrativeBank.IsAlgiersEventId(norm))
                 {
@@ -1398,21 +1768,17 @@ namespace Outstander.Scenes
             _activeSilenceDuration = 0f;
             _activeOnSilence = null;
 
-            string line = customLine;
-            if (string.IsNullOrEmpty(line))
-            {
-                if (!string.IsNullOrEmpty(_trackedAlgiersEventId))
-                {
-                    line = $"【{Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C · 余 {Engine.RemainingSlotsToday} 行动】\n已标定目标：{GetAlgiersEventShortTitle(_trackedAlgiersEventId)} — 沿街道走近发光标记按 [E] 互动（按 [M]/[Tab] 重开事件地图）。";
-                }
-                else
-                {
-                    line = $"【{Engine.GetDayWeekdayLabel()} · {Engine.CurrentTemperatureC}°C · 余 {Engine.RemainingSlotsToday} 行动】\n按 [M] / [Tab] 查看今日在场的街区人物，或直接走向发光标记按 [E] 互动。";
-                }
-            }
-
             ui?.SetHudDayInfo(Engine.GetDayWeekdayLabel(), Engine.CurrentTemperatureC, Engine.RemainingSlotsToday);
-            ui?.ShowSubtitleBeat(line, null, Engine.SensoryHeat);
+            if (!string.IsNullOrEmpty(customLine))
+            {
+                ShowFreeExploreSensoryLine(customLine, 5.5f);
+            }
+            else
+            {
+                _ephemeralInspectActive = false;
+                ui?.ShowSubtitleBeat("", null, Engine.SensoryHeat);
+                ui?.SetFreeExplorationMode(true);
+            }
         }
 
         public void OpenAlgiersCalendar()
@@ -1420,10 +1786,12 @@ namespace Outstander.Scenes
             if (CurrentStage != GameStage.AlgiersBalconyCalendar || _algiersEventActive || _day18EndingPending || _pauseOpen) return;
             _calendarOpen = true;
             _prisonCalendarOpen = false;
+            _ephemeralInspectActive = false;
             audioDirector?.PlayCalendarFlip();
             playerController?.SetControlMode(false, false);
             worldInteractor?.SetEnabled(false);
             ui?.HideInteractPrompt();
+            ui?.SetFreeExplorationMode(false);
 
             var cards = BuildAlgiersMapCardsForCurrentDay();
             ui?.ShowCalendar(Engine, cards, false, CloseAlgiersCalendar);
@@ -1440,7 +1808,8 @@ namespace Outstander.Scenes
             {
                 playerController?.SetControlMode(true, true);
                 worldInteractor?.SetEnabled(true);
-                ShowAlgiersStreetExplorationHint();
+                ui?.ShowSubtitleBeat("", null, Engine.SensoryHeat);
+                ui?.SetFreeExplorationMode(true);
             }
         }
 
@@ -1448,7 +1817,36 @@ namespace Outstander.Scenes
         {
             reason = "";
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(id);
+            if (norm == "bus_depart" || string.Equals(id, "belcourt_bus_depart", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!_day18BusReady)
+                {
+                    reason = "城郊海滩巴士要等到周日清晨（第 18 日）才会发车。";
+                    return true;
+                }
+                return false;
+            }
+
+            if (_day18BusReady)
+            {
+                reason = "今天是约好去马松海滩的周日，城郊巴士正在里昂街西侧等候。";
+                return true;
+            }
+
             if (norm == "balcony") return false;
+
+            if (Engine.CurrentDay == 3)
+            {
+                if (norm == "marie") return false;
+                reason = "睡足十二小时后的周六清晨，先去西湾海滨浴场看看吧。";
+                return true;
+            }
+
+            if (Engine.CurrentDay == 4)
+            {
+                reason = "星期天街区静悄悄的，不妨在二楼阳台抽烟、喝咖啡，再翻开日程本结束今日。";
+                return true;
+            }
 
             if (_completedTodayEvents.Contains(norm))
             {
@@ -1504,15 +1902,21 @@ namespace Outstander.Scenes
 
         private string GetAlgiersEventShortTitle(string id)
         {
+            if (string.Equals(id, "belcourt_bus_depart", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(id, "bus_depart", StringComparison.OrdinalIgnoreCase))
+            {
+                return "城郊海滩巴士 · 里昂街候车湾";
+            }
+
             switch (CamusNarrativeBank.NormalizeAlgiersEventId(id))
             {
-                case "marie": return "玛丽 · 海滨栈道与影院";
-                case "celeste": return "塞莱斯特 · 街角小餐馆";
-                case "robot": return "自动人偶女人 · 临窗餐桌";
-                case "salamano": return "老萨拉马诺 · 公寓楼梯口";
-                case "raymond": return "雷蒙 · 街角台球吧";
-                case "boss": return "货运行老板 · 港口办事处";
-                case "balcony": return "二楼阳台 · 独处抽烟与入睡";
+                case "marie": return "玛丽 · 西湾浴场与影院";
+                case "celeste": return "塞莱斯特 · 街角小餐馆露台";
+                case "robot": return "自动人偶女人 · 临窗餐桌 / 电车站";
+                case "salamano": return "老萨拉马诺 · 老城卡斯巴拱巷";
+                case "raymond": return "雷蒙 · 台球吧 / 二楼走廊";
+                case "boss": return "货运行老板 · 东港货运办事处";
+                case "balcony": return "二楼阳台 · 翻开日程本结束今日";
                 default: return id;
             }
         }
@@ -1520,8 +1924,10 @@ namespace Outstander.Scenes
         private string ComputeDistanceLabelForEvent(string eventId)
         {
             if (playerController == null) return "";
-            string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
-            if (_algiersEventSpots.TryGetValue(norm, out var spot) && spot != null)
+            string key = string.Equals(eventId, "belcourt_bus_depart", StringComparison.OrdinalIgnoreCase)
+                ? "bus_depart"
+                : CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
+            if (_algiersEventSpots.TryGetValue(key, out var spot) && spot != null)
             {
                 float d = Vector3.Distance(playerController.transform.position, spot.transform.position);
                 return $"约 {d:F0}m";
@@ -1531,35 +1937,58 @@ namespace Outstander.Scenes
 
         private Vector2 ComputeDynamicMapPinPos(string eventId)
         {
+            if (string.Equals(eventId, "belcourt_bus_depart", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(eventId, "bus_depart", StringComparison.OrdinalIgnoreCase))
+            {
+                return new Vector2(0.32f, 0.44f);
+            }
+
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(eventId);
             if (norm == "marie")
             {
                 var b = Engine.Bonds[NpcId.Marie];
                 bool atCinema = (b.casualHangouts == 1 || b.casualHangouts == 2) && !b.CanTriggerMilestone && !b.IsFinalized;
-                return atCinema ? new Vector2(0.62f, 0.36f) : new Vector2(0.15f, 0.72f);
+                return atCinema ? new Vector2(0.54f, 0.54f) : new Vector2(0.18f, 0.78f);
             }
             if (norm == "raymond")
             {
                 var b = Engine.Bonds[NpcId.Raymond];
-                if (b.CanTriggerMilestone) return new Vector2(0.49f, 0.16f);
-                if (b.casualHangouts == 1) return new Vector2(0.39f, 0.49f);
-                return new Vector2(0.71f, 0.33f);
+                if (b.CanTriggerMilestone) return new Vector2(0.53f, 0.40f);
+                if (b.casualHangouts == 1) return new Vector2(0.39f, 0.44f);
+                return new Vector2(0.64f, 0.54f);
             }
             if (norm == "robot")
             {
                 var b = Engine.Bonds[NpcId.RobotWoman];
-                return (b.casualHangouts == 1 && !b.IsFinalized) ? new Vector2(0.39f, 0.56f) : new Vector2(0.63f, 0.48f);
+                return (b.casualHangouts == 1 && !b.IsFinalized) ? new Vector2(0.41f, 0.44f) : new Vector2(0.60f, 0.55f);
             }
-            if (norm == "celeste") return new Vector2(0.56f, 0.51f);
-            if (norm == "boss") return new Vector2(0.74f, 0.64f);
-            if (norm == "salamano") return new Vector2(0.14f, 0.36f);
-            if (norm == "balcony") return new Vector2(0.35f, 0.17f);
-            return new Vector2(0.45f, 0.45f);
+            if (norm == "celeste") return new Vector2(0.58f, 0.54f);
+            if (norm == "boss") return new Vector2(0.84f, 0.66f);
+            if (norm == "salamano") return new Vector2(0.32f, 0.31f);
+            if (norm == "balcony") return new Vector2(0.49f, 0.41f);
+            return new Vector2(0.50f, 0.50f);
         }
 
         private List<CalendarCardSpec> BuildAlgiersMapCardsForCurrentDay()
         {
             var list = new List<CalendarCardSpec>();
+
+            if (_day18BusReady)
+            {
+                list.Add(new CalendarCardSpec
+                {
+                    id = "bus_depart",
+                    locationTitle = "【第 18 日清晨】里昂街城郊巴士 · 赴马松海滩",
+                    npcTag = "主线启程 · 42°C 周日",
+                    summary = "城郊海滩巴士已停在里昂街候车湾。走近巴士按 [E] 登车，开启周日的终局抉择。",
+                    distanceLabel = ComputeDistanceLabelForEvent("bus_depart"),
+                    customMapPinPos = ComputeDynamicMapPinPos("bus_depart"),
+                    accentColor = Palette.SunGold,
+                    locked = false,
+                    onSelect = () => TrackAlgiersEventFromMap("bus_depart"),
+                    onFastTravel = () => FastTravelToAlgiersEventFromMap("bus_depart")
+                });
+            }
 
             // 1. Marie
             var marieBond = Engine.Bonds[NpcId.Marie];
@@ -1727,6 +2156,10 @@ namespace Outstander.Scenes
                 {
                     approachOffset = new Vector3(1.15f, 0.08f, -0.55f);
                 }
+                else if (norm == "bus_depart")
+                {
+                    approachOffset = new Vector3(0.0f, 0.08f, -2.85f);
+                }
                 else
                 {
                     Vector3 fwd = spot.transform.forward;
@@ -1768,29 +2201,78 @@ namespace Outstander.Scenes
         {
             if (CurrentStage != GameStage.AlgiersBalconyCalendar) return;
 
+            if (string.Equals(rawId, "belcourt_bus_depart", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(rawId, "bus_depart", StringComparison.OrdinalIgnoreCase))
+            {
+                TriggerBelcourtBusDeparture();
+                return;
+            }
+
             string norm = CamusNarrativeBank.NormalizeAlgiersEventId(rawId);
             if (IsAlgiersEventLocked(norm, out string reason))
             {
                 audioDirector?.PlayInteractChime();
-                ShowAlgiersStreetExplorationHint($"【{GetAlgiersEventShortTitle(norm)}】\n{reason}");
+                ShowFreeExploreSensoryLine($"【{GetAlgiersEventShortTitle(norm)}】\n{reason}", 4.5f);
                 return;
             }
 
             _calendarOpen = false;
+            _ephemeralInspectActive = false;
             ui?.HideCalendar();
             ui?.HideInteractPrompt();
             _algiersEventActive = true;
+            _algiersEventSeated = false;
             if (_trackedAlgiersEventId == norm) _trackedAlgiersEventId = null;
 
             playerController?.SetControlMode(false, true);
             worldInteractor?.SetEnabled(false);
 
-            if (_algiersEventSpots.TryGetValue(norm, out var spot) && spot != null && norm != "balcony")
+            // Diegetic routing for canonical Day 3 / Day 4 / Day 11 / Day 12 story beats (ZERO forced entry popups!)
+            if (Engine.CurrentDay == 3)
+            {
+                ui?.SetFreeExplorationMode(false);
+                if (norm == "marie")
+                {
+                    PlayForcedDay3MarieSwim();
+                }
+                else
+                {
+                    HandleBalconySleep();
+                }
+                return;
+            }
+            if (Engine.CurrentDay == 4)
+            {
+                ui?.SetFreeExplorationMode(false);
+                PlayForcedDay4EmptySunday();
+                return;
+            }
+            if (Engine.CurrentDay == 11 && !Engine.Day11IncidentResolved)
+            {
+                ui?.SetFreeExplorationMode(false);
+                PlayForcedDay11Incident();
+                return;
+            }
+            if (Engine.CurrentDay == 12 && !Engine.Day12InviteReceived)
+            {
+                if (norm == "boss" || norm == "raymond")
+                {
+                    ui?.SetFreeExplorationMode(false);
+                    PlayForcedDay12BeachInvite();
+                    return;
+                }
+                Engine.Day12InviteReceived = true;
+            }
+
+            _algiersEventStandUpPos = playerController != null ? playerController.transform.position : Vector3.zero;
+            WorldInteractable spot = null;
+            _algiersEventSpots.TryGetValue(norm, out spot);
+
+            if (spot != null && norm != "balcony")
             {
                 _activeSpeakerWorldPos = spot.transform.position + Vector3.up * 1.25f;
                 _activeSpeakerName = GetAlgiersEventShortTitle(norm);
                 _checkLookAway = true;
-                playerController?.SmoothLookAt(_activeSpeakerWorldPos, 0.42f);
                 BeginNpcDialoguePose(norm);
             }
             else
@@ -1799,16 +2281,86 @@ namespace Outstander.Scenes
                 _activeSpeakerName = "";
             }
 
-            switch (norm)
+            // V3 Embodied Seating on Café Céleste, Robot Woman Café table, Shipping Office Desk, and 2F Balcony
+            bool shouldSit = false;
+            Vector3 seatEye = Vector3.zero;
+            Vector3 seatLook = Vector3.zero;
+
+            if (norm == "balcony")
             {
-                case "marie": HandleMarieActivity(); break;
-                case "celeste": HandleCelesteActivity(); break;
-                case "robot": HandleRobotWomanActivity(); break;
-                case "salamano": HandleSalamanoActivity(); break;
-                case "raymond": HandleRaymondActivity(); break;
-                case "boss": HandleBossActivity(); break;
-                default: HandleBalconySleep(); break;
+                shouldSit = true;
+                seatEye = algiersRoot != null ? algiersRoot.TransformPoint(new Vector3(-0.35f, 5.20f, -9.15f)) : new Vector3(-0.35f, 5.20f, 410.85f);
+                seatLook = algiersRoot != null ? algiersRoot.TransformPoint(new Vector3(-2.0f, 3.2f, 26.0f)) : new Vector3(-2.0f, 3.2f, 446.0f);
             }
+            else if (norm == "celeste" && spot != null)
+            {
+                shouldSit = true;
+                Vector3 fwd = spot.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.back;
+                seatEye = spot.transform.position + fwd.normalized * 1.45f + Vector3.up * 1.15f;
+                seatLook = spot.transform.position + Vector3.up * 1.22f;
+            }
+            else if (norm == "robot" && spot != null)
+            {
+                var robBond = Engine.Bonds[NpcId.RobotWoman];
+                bool atTram = robBond.casualHangouts == 1 && !robBond.IsFinalized;
+                if (!atTram)
+                {
+                    shouldSit = true;
+                    Vector3 fwd = spot.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.back;
+                    seatEye = spot.transform.position + fwd.normalized * 1.35f + Vector3.up * 1.12f;
+                    seatLook = spot.transform.position + Vector3.up * 1.18f;
+                }
+            }
+            else if (norm == "boss" && spot != null)
+            {
+                shouldSit = true;
+                Vector3 fwd = spot.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.back;
+                seatEye = spot.transform.position + fwd.normalized * 1.55f + Vector3.up * 1.15f;
+                seatLook = spot.transform.position + Vector3.up * 1.24f;
+            }
+
+            Action beginDialogue = () =>
+            {
+                ui?.SetFreeExplorationMode(false);
+                switch (norm)
+                {
+                    case "marie": HandleMarieActivity(); break;
+                    case "celeste": HandleCelesteActivity(); break;
+                    case "robot": HandleRobotWomanActivity(); break;
+                    case "salamano": HandleSalamanoActivity(); break;
+                    case "raymond": HandleRaymondActivity(); break;
+                    case "boss": HandleBossActivity(); break;
+                    default: HandleBalconySleep(); break;
+                }
+            };
+
+            if (shouldSit && playerController != null)
+            {
+                _algiersEventSeated = true;
+                playerController.SmoothSitOnSeat(seatEye, seatLook, 1.4f, beginDialogue);
+            }
+            else
+            {
+                if (spot != null && norm != "balcony")
+                {
+                    playerController?.SmoothLookAt(_activeSpeakerWorldPos, 0.42f);
+                }
+                beginDialogue();
+            }
+        }
+
+        private void TriggerBelcourtBusDeparture()
+        {
+            if (CurrentStage != GameStage.AlgiersBalconyCalendar) return;
+            if (!_day18BusReady)
+            {
+                ShowFreeExploreSensoryLine("【里昂街 · 城郊海滩巴士】\n车窗拉着防晒布帘，司机靠在方向盘旁打盹。要等到周日清晨（第 18 日），这班车才会发往马松海滩。", 5.0f);
+                return;
+            }
+            _ephemeralInspectActive = false;
+            ui?.HideInteractPrompt();
+            ui?.SetFreeExplorationMode(false);
+            ResolveDay18Gate();
         }
 
         public void SelectCalendarActivity(string activityId)
@@ -1941,14 +2493,8 @@ namespace Outstander.Scenes
                 "【转折 · 海滨黄昏 · 玛丽的拷问】\n日落把港口石阶染成浓烈的橙红，海风掀起她的裙角。玛丽突然站定直视你：『默尔索，我想问你一句实话——你到底爱不爱我？要是今天站在你面前提出结婚的是另一个女人，你是不是也会随口答应？』",
                 choices,
                 Engine.SensoryHeat,
-                silenceSeconds: 10.0f,
-                onSilence: () =>
-                {
-                    Engine.RecordSilence(Engine.GetDayWeekdayLabel(), "面对玛丽关于爱与婚姻的追问久久沉默", "连最亲近的女伴都冷漠以待", "玛丽");
-                    Engine.SetRelationshipPhase(NpcId.Marie, RelationshipPhase.HeartbrokenDistance, ideologicalFriction: true);
-                    Engine.AdjustHiddenStats(0, -1, 0);
-                    CompleteAlgiersEvent("marie");
-                },
+                silenceSeconds: 0f,
+                onSilence: null,
                 presentation: ChoicePresentation.TornPaper);
         }
 
@@ -2445,7 +2991,7 @@ namespace Outstander.Scenes
 
         private void HandleBalconySleep()
         {
-            handsAnimator?.SetHeldItem(HeldItemMode.Cigarette);
+            handsAnimator?.PlayLeisureSmokeCigarette(2.6f);
             audioDirector?.PlayCigaretteDraw();
             bool clockwork = Engine.Bonds[NpcId.RobotWoman].phase == RelationshipPhase.ClockworkAssimilation;
 
@@ -2486,7 +3032,19 @@ namespace Outstander.Scenes
             _algiersEventActive = false;
             _checkLookAway = false;
             _activeSpeakerName = "";
-            ConsumeSlotAndContinue();
+
+            if (_algiersEventSeated && playerController != null)
+            {
+                _algiersEventSeated = false;
+                ui?.ShowSubtitleBeat("", null, Engine.SensoryHeat);
+                ui?.SetFreeExplorationMode(true);
+                playerController.SmoothStandUp(_algiersEventStandUpPos, 1.2f, ConsumeSlotAndContinue);
+            }
+            else
+            {
+                _algiersEventSeated = false;
+                ConsumeSlotAndContinue();
+            }
         }
 
         private void ConsumeSlotAndContinue()
@@ -2496,8 +3054,9 @@ namespace Outstander.Scenes
             {
                 if (Engine.CurrentDay >= 17)
                 {
+                    // V3 Day 18 Morning: remain in Belcourt in Free Exploration Mode and enable Colonial Bus departure!
                     Engine.AdvanceToNextDay(1); // Day 18 Decision Sunday
-                    ResolveDay18Gate();
+                    BeginCurrentAlgiersDay();
                     return;
                 }
 
@@ -2578,6 +3137,7 @@ namespace Outstander.Scenes
         private void StartBeachStage()
         {
             CurrentStage = GameStage.BeachClimax;
+            _beachConfrontationStarted = false;
             _beachResolved = false;
             _catharsisActive = false;
             Engine.InspectedBeachSpringForSecret = false;
@@ -2595,31 +3155,45 @@ namespace Outstander.Scenes
                 mainDirectionalLight.transform.rotation = Quaternion.Euler(58f, -32f, 0f);
             }
 
-            if (beachPlayerSpawn != null)
-            {
-                playerController?.TeleportTo(beachPlayerSpawn.position, beachPlayerSpawn.eulerAngles.y, 2f);
-            }
+            Vector3 verandaSpawn = beachPlayerSpawn != null
+                ? beachPlayerSpawn.position
+                : (beachRoot != null ? beachRoot.TransformPoint(new Vector3(0.0f, 1.21f, -2.60f)) : new Vector3(0.0f, 1.21f, 897.40f));
+            float verandaYaw = beachPlayerSpawn != null ? beachPlayerSpawn.eulerAngles.y : 24f;
+            playerController?.TeleportTo(verandaSpawn, verandaYaw, 2f);
 
             _beachSpringAnchor = FindInteractableTransform(beachRoot, "beach_spring");
 
             playerController?.SetControlMode(true, true);
             worldInteractor?.SetEnabled(true);
-            ordealController?.SetOrdealState(true, 0.34f, 0.80f, 0.08f, 1.55f);
-            vertigoDirector?.SetBaseFov(66f);
-            vertigoDirector?.SetVertigoImmediate(0.22f, 0.0f);
+            ordealController?.SetOrdealState(true, 1.0f, 0.12f, 0.018f, 1.0f);
+            vertigoDirector?.SetBaseFov(62f);
+            vertigoDirector?.SetVertigoImmediate(0.05f, 0.0f);
 
-            handsAnimator?.SetHeldItem(HeldItemMode.ShieldSun);
-            handsAnimator?.SetTremor(0.48f);
+            handsAnimator?.SetHeldItem(HeldItemMode.None);
+            handsAnimator?.SetTremor(0.04f);
 
             audioDirector?.SetZoneAmbience(AudioZone.Beach);
-            audioDirector?.SetPhysiologicalState(0.88f, 0.84f, false);
-            ui?.ShowDayTransition("六月第 18 日 · 周日", 42, "马松海滩。日光像一面烧红的铁板压在头顶。");
+            audioDirector?.SetPhysiologicalState(0.35f, 0.08f, false);
 
-            PresentBeachConfrontation(fromSpringInspection: false);
+            // V3 Free Exploration Default on Masson's shaded sea-facing veranda (ZERO forced confrontation popup!)
+            ui?.ShowSubtitleBeat("", null, 0.35f);
+            ui?.SetFreeExplorationMode(true);
+            ui?.ShowDayTransition("六月第 18 日 · 周日 · 马松海滩", 42, "面海木屋的遮阳篷下还有一丝海风。走下木阶，沿弧形海滩走向东端赤红礁石。");
         }
 
         private void PresentBeachConfrontation(bool fromSpringInspection)
         {
+            _beachConfrontationStarted = true;
+            _ephemeralInspectActive = false;
+            ui?.SetFreeExplorationMode(false);
+            handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
+
+            Transform musaTf = FindChildTransformByName(beachRoot, "Beach_Musa");
+            if (musaTf != null)
+            {
+                playerController?.SmoothLookAt(musaTf.position + Vector3.up * 1.45f, 0.55f);
+            }
+
             bool canSecretQte = Engine.CanReachTrueEndingOnBeach();
             var choices = new List<ChoiceSpec>();
 
@@ -2654,16 +3228,16 @@ namespace Outstander.Scenes
             string lead;
             if (fromSpringInspection)
             {
-                lead = "【42°C 海滩泉眼 · 刀锋反光】\n你已经走到礁石阴影边缘。滚烫的空气顶着胸口，手里的左轮发烫，刀刃白芒直刺瞳孔。";
+                lead = "【42°C 海滩泉眼 · 刀锋反光】\n你已经走到赤红礁石阴影边缘。滚烫的空气顶着胸口，手里的左轮发烫，刀刃白芒直刺瞳孔。";
             }
             else if (canSecretQte)
             {
                 // Subtle non-spoilery hint only when all ultra-hardcore conditions are met
-                lead = "【第 18 日 · 42°C 马松海滩】\n午饭后的海滩像一块烧红的铁板，赤红礁石前闪出一道刺眼白芒……可阴影里那道目光，似乎在哪盏煤油灯下见过。（可向前缓慢走近泉眼按 [E] 观察，或直接长按 [空格键] / 选择行动）";
+                lead = "【42°C 赤红礁石泉眼 · 阴影中的目光】\n阴影里那名青年猛然抽出折刀，四十二度的白光在刀刃上炸成一根长针……可那道戒备的目光，似乎在哪盏煤油灯下见过。（按 [E] 细看泉眼与青年，或长按 [空格键] 扣下扳机）";
             }
             else
             {
-                lead = "【第 18 日 · 42°C 马松海滩】\n午饭后的海滩像一块烧红的铁板，赤红礁石前闪出一道刺眼白芒。可向前缓慢走近泉眼按 [E] 观察，或直接长按 [空格键] / 选择行动。";
+                lead = "【42°C 赤红礁石泉眼 · 白金刀芒】\n你终于走到赤红礁石后的阴影边缘。青年抽出折刀，四十二度的烈日瞬间在刀锋上炸成刺进瞳孔的白刃。";
             }
 
             ShowDialogueBeat(lead, choices, 0.98f, presentation: ChoicePresentation.TornPaper);
@@ -2736,43 +3310,58 @@ namespace Outstander.Scenes
 
         private IEnumerator RunBeachFiveShotSequence()
         {
-            // Shot 1: Decisive heavy first gunshot + muzzle flash + camera kick + Musa impact stagger & collapse!
+            ui?.SetFreeExplorationMode(false);
+            ui?.ShowSubtitleBeat("", null, 0.98f);
+
+            // V3 Extended 5-Shot Sequence (~5.5s total):
+            // Shot 1 decisive impact + brief freeze-frame -> 1.65s dead silence -> 4 heavy follow-up shots at 0.65s intervals!
             audioDirector?.PlayTriggerClick();
             audioDirector?.PlayGunshotEcho();
             handsAnimator?.SetHeldItem(HeldItemMode.Revolver);
-            handsAnimator?.TriggerRecoil(1.25f);
-            handsAnimator?.TriggerMuzzleFlash(0.08f);
+            handsAnimator?.TriggerRecoil(1.30f);
+            handsAnimator?.TriggerMuzzleFlash(0.085f);
             handsAnimator?.SetTremor(0.95f);
             playerController?.TriggerCameraPunch(
-                new Vector3(0f, -0.02f, -0.08f),
-                new Vector3(-5.5f, 0.8f, 1.8f),
-                0.035f,
-                0.28f);
+                new Vector3(0f, -0.024f, -0.09f),
+                new Vector3(-6.0f, 0.85f, 2.0f),
+                0.038f,
+                0.30f);
 
-            if (beachRoot != null)
+            ActorPoseInitializer musaPose = FindActorPoseByName(beachRoot, "Beach_Musa");
+            if (musaPose != null)
             {
-                var musaPose = beachRoot.GetComponentInChildren<ActorPoseInitializer>(true);
-                musaPose?.PlayState("Musa_Collapse", 0.06f);
-                musaPose?.TriggerImpulse(ActorImpulse.RecoilStagger, 1.3f);
+                musaPose.PlayState("Musa_Collapse", 0.06f);
+                musaPose.TriggerImpulse(ActorImpulse.RecoilStagger, 1.35f);
             }
 
-            // Heavy Camusian silence between the 1st shot and the 4 rapid knocks on the door of unhappiness
-            yield return new WaitForSeconds(0.85f);
+            // Crisp Shot 1 freeze-frame hitstop
+            yield return new WaitForSeconds(0.12f);
 
+            // 1.65s heavy Camusian dead silence between Shot 1 and the 4 knocks on the door of unhappiness
+            audioDirector?.SetPhysiologicalState(0.22f, 0.15f, false);
+            handsAnimator?.SetTremor(0.30f);
+            yield return new WaitForSeconds(1.65f);
+
+            // 4 heavy follow-up shots at 0.65s intervals (4 * 0.65s = 2.60s)
+            audioDirector?.SetPhysiologicalState(0.92f, 0.88f, false);
             for (int shot = 0; shot < 4; shot++)
             {
                 audioDirector?.PlayGunshotEcho();
-                handsAnimator?.TriggerRecoil(0.95f);
-                handsAnimator?.TriggerMuzzleFlash(0.065f);
-                float yawKick = (shot % 2 == 0) ? 0.65f : -0.65f;
-                float rollKick = (shot % 2 == 0) ? 1.45f : -1.45f;
+                handsAnimator?.TriggerRecoil(1.05f);
+                handsAnimator?.TriggerMuzzleFlash(0.075f);
+                handsAnimator?.SetTremor(0.85f);
+                float yawKick = (shot % 2 == 0) ? 0.75f : -0.75f;
+                float rollKick = (shot % 2 == 0) ? 1.65f : -1.65f;
                 playerController?.TriggerCameraPunch(
-                    new Vector3(0f, -0.015f, -0.06f),
-                    new Vector3(-4.2f, yawKick, rollKick),
-                    0.026f,
-                    0.22f);
-                yield return new WaitForSeconds(0.38f);
+                    new Vector3(0f, -0.018f, -0.07f),
+                    new Vector3(-4.6f, yawKick, rollKick),
+                    0.028f,
+                    0.24f);
+                yield return new WaitForSeconds(0.65f);
             }
+
+            // Lingering aftermath silence before reflection (~5.47s total)
+            yield return new WaitForSeconds(1.10f);
 
             _beachShotsRoutine = null;
 
@@ -2793,6 +3382,8 @@ namespace Outstander.Scenes
         private void StartPrisonCollapseAndTrial()
         {
             CurrentStage = GameStage.PrisonCollapseAndTrial;
+            _courtPhase = CourtPhase.PreTrialObservation;
+            _trialStep = 0;
             Engine.EnterPrisonCollapse(11);
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
@@ -2808,61 +3399,113 @@ namespace Outstander.Scenes
                 mainDirectionalLight.transform.rotation = Quaternion.Euler(46f, -52f, 0f);
             }
 
-            if (courtPlayerSpawn != null)
-            {
-                playerController?.TeleportTo(courtPlayerSpawn.position, courtPlayerSpawn.eulerAngles.y, 8f);
-            }
+            Vector3 spawnPos = courtPlayerSpawn != null
+                ? courtPlayerSpawn.position
+                : (courtRoot != null ? courtRoot.TransformPoint(new Vector3(0.0f, 0.06f, 0.25f)) : new Vector3(0.0f, 0.06f, 1300.25f));
+            float spawnYaw = courtPlayerSpawn != null ? courtPlayerSpawn.eulerAngles.y : 0f;
+            playerController?.TeleportTo(spawnPos, spawnYaw, 4f);
 
-            playerController?.SetControlMode(false, true);
+            // V3 Act 4 Pre-Trial Observation: spawn in open rear of Defendant Dock in quiet Free Exploration Mode!
+            playerController?.SetControlMode(true, true);
             worldInteractor?.SetEnabled(true);
-            ordealController?.SetOrdealState(true, 0.40f, 0.70f, 0.04f, 1.25f);
+            ordealController?.SetOrdealState(true, 0.72f, 0.30f, 0.025f, 1.25f);
             vertigoDirector?.SetBaseFov(62f);
             vertigoDirector?.SetVertigoImmediate(0.0f, 0.0f);
 
-            handsAnimator?.SetHeldItem(HeldItemMode.GripDock);
-            handsAnimator?.SetTremor(0.18f);
+            handsAnimator?.SetHeldItem(HeldItemMode.None);
+            handsAnimator?.SetTremor(0.06f);
 
             audioDirector?.SetZoneAmbience(AudioZone.Courtroom);
-            audioDirector?.SetPhysiologicalState(0.45f, 0.28f, false);
+            audioDirector?.SetPhysiologicalState(0.32f, 0.16f, false);
 
+            marionetteStage?.SetPlayerMarionetteMode(false);
             marionetteStage?.SetTheaterActive(false, 1.0f);
 
-            _trialStep = 0;
+            ui?.ShowSubtitleBeat("", null, 0.32f);
+            ui?.SetFreeExplorationMode(true);
+            ui?.ShowDayTransition("铁窗第 11 个月 · 法国重罪法庭", 38, "开庭前的片刻寂静。低头看双手、回望旁听席，或走上前双手扶上红木被告栏。");
+        }
+
+        private void TriggerCourtDockGrip()
+        {
+            if (CurrentStage != GameStage.PrisonCollapseAndTrial) return;
+            if (_courtPhase != CourtPhase.PreTrialObservation) return;
+
+            _courtPhase = CourtPhase.GrippingDock;
+            _ephemeralInspectActive = false;
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+            ui?.HideInteractPrompt();
+
+            Vector3 dockEye = courtRoot != null
+                ? courtRoot.TransformPoint(new Vector3(0.0f, 1.64f, 1.60f))
+                : new Vector3(0.0f, 1.64f, 1301.60f);
+            Vector3 judgeLook = courtRoot != null
+                ? courtRoot.TransformPoint(new Vector3(0.0f, 1.65f, 11.40f))
+                : new Vector3(0.0f, 1.65f, 1311.40f);
+
+            handsAnimator?.PlayGripDockTransition(1.2f);
+            ordealController?.SetOrdealState(true, 0.40f, 0.70f, 0.04f, 1.25f);
+
+            if (playerController != null)
+            {
+                playerController.SmoothApproachAndHold(dockEye, judgeLook, 1.2f, BeginCourtroomTrialAfterDockGrip);
+            }
+            else
+            {
+                BeginCourtroomTrialAfterDockGrip();
+            }
+        }
+
+        private void BeginCourtroomTrialAfterDockGrip()
+        {
+            _courtPhase = CourtPhase.TrialActive;
+            _prisonCalendarOpen = false;
+            _calendarOpen = false;
+
+            EnsureJudicialPuppetsRegistered();
+
+            audioDirector?.PlayGavelStrike();
+            audioDirector?.PlayPuppetSnap();
+            ui?.SetFreeExplorationMode(false);
+            worldInteractor?.SetEnabled(true);
+
+            _trialStep = 1;
             AdvanceTrialBeat();
+        }
+
+        /// <summary>
+        /// Defensive V3 registration pass: ensures judicial officials & 12 jurors (and NEVER gallery friends/witnesses)
+        /// are registered via MarionetteCourtStage.RegisterJudicialPuppet (strictly strings-only, zero cross-paddles).
+        /// </summary>
+        private void EnsureJudicialPuppetsRegistered()
+        {
+            if (marionetteStage == null || courtRoot == null) return;
+            var all = courtRoot.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                Transform t = all[i];
+                if (t == null || t == courtRoot) continue;
+                string n = t.name;
+                bool isJudicialActor =
+                    n.StartsWith("Court_Judge", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("Court_Assessor", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("Court_Clerk", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("Court_Prosecutor", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("Court_Juror", StringComparison.OrdinalIgnoreCase);
+
+                if (isJudicialActor)
+                {
+                    marionetteStage.RegisterJudicialPuppet(t);
+                }
+            }
         }
 
         private void AdvanceTrialBeat()
         {
             if (_trialStep == 0)
             {
-                audioDirector?.PlayCalendarFlip();
-                _calendarOpen = false;
-                _prisonCalendarOpen = true;
-                worldInteractor?.SetEnabled(false);
-
-                ui?.ShowCalendar(Engine, new List<CalendarCardSpec>
-                {
-                    new CalendarCardSpec
-                    {
-                        id = "PrisonTrial",
-                        locationTitle = "铁窗坍缩日历 · 十一个月无声翻过 → 重罪法庭开庭",
-                        npcTag = "点击步入红木被告席",
-                        summary = "海滩、餐馆、阳台与街车皆已被铁栅锁死。穹顶之上，银白提线正垂向法官、陪审团与检察官的肩头。",
-                        accentColor = Palette.ProsecutorScarlet,
-                        locked = false,
-                        onSelect = () =>
-                        {
-                            _prisonCalendarOpen = false;
-                            _calendarOpen = false;
-                            ui?.HideCalendar();
-                            worldInteractor?.SetEnabled(true);
-                            audioDirector?.PlayGavelStrike();
-                            audioDirector?.PlayPuppetSnap();
-                            _trialStep = 1;
-                            AdvanceTrialBeat();
-                        }
-                    }
-                }, collapsedPrisonMode: true, onClose: null);
+                TriggerCourtDockGrip();
                 return;
             }
 
@@ -2898,23 +3541,27 @@ namespace Outstander.Scenes
                         {
                             Engine.WeptForJudge = true;
                             audioDirector?.PlayPuppetSnap();
-                            marionetteStage?.AttachStringsToPlayerHands();
+                            marionetteStage?.SetPlayerMarionetteMode(true);
                             FinishWithEnding(EndingId.MarionetteMask_3C);
+                        }),
+                    MakeChoice(
+                        "什么也不替自己辩解，在满场寂静中保持沉默",
+                        false,
+                        () =>
+                        {
+                            Engine.RecordSilence("第二部 庭审", "面对动机盘问保持了彻底沉默", "狂妄拒绝为自己辩护的铁石心肠", "猩红绶带检察官");
+                            audioDirector?.PlayGavelStrike();
+                            _trialStep = 2;
+                            AdvanceTrialBeat();
                         })
                 };
 
                 ShowDialogueBeat(
-                    $"【提线木偶戏法庭 · 猩红绶带检察官】\n银白提线猛然扯起检察官的手臂：『诸位陪审员！此人{dynamicIndictment}』（可按 [E] 握紧被告栏观察自己的双手）",
+                    $"【法国重罪法庭 · 猩红绶带检察官】\n银白提线从穹顶暗影垂落，猛然扯起检察官的手臂：『诸位陪审员！此人{dynamicIndictment}』",
                     choices,
                     0.85f,
-                    silenceSeconds: 9.5f,
-                    onSilence: () =>
-                    {
-                        Engine.RecordSilence("第二部 庭审", "面对动机盘问保持了彻底沉默", "狂妄拒绝为自己辩护的铁石心肠", "猩红绶带检察官");
-                        audioDirector?.PlayGavelStrike();
-                        _trialStep = 2;
-                        AdvanceTrialBeat();
-                    },
+                    silenceSeconds: 0f,
+                    onSilence: null,
                     presentation: ChoicePresentation.TornPaper);
                 return;
             }
@@ -3005,6 +3652,7 @@ namespace Outstander.Scenes
         private void StartPrisonCellChaplainStage()
         {
             CurrentStage = GameStage.PrisonCellChaplain;
+            _prisonPhase = PrisonPhase.Solitude;
             _chaplainResolved = false;
             _catharsisActive = false;
             DisarmHoldAction();
@@ -3014,10 +3662,12 @@ namespace Outstander.Scenes
             bool hasPrisonZone = prisonRoot != null;
             SetZoneActive(vigil: false, algiers: false, beach: false, court: !hasPrisonZone, prison: hasPrisonZone);
             ApplyZoneAtmosphere(GameStage.PrisonCellChaplain);
-            if (prisonRoot != null)
+
+            // V3 Act 5 Starry Solitude: Prison_Chaplain is initially hidden until player triggers prison_door_footsteps!
+            Transform chaplainTf = FindChildTransformByName(prisonRoot, "Prison_Chaplain");
+            if (chaplainTf != null)
             {
-                var chaplainPose = prisonRoot.GetComponentInChildren<ActorPoseInitializer>(true);
-                chaplainPose?.PlayState("Talk_Restrained", 0.25f);
+                chaplainTf.gameObject.SetActive(false);
             }
 
             if (nightSkyMaterial != null) RenderSettings.skybox = nightSkyMaterial;
@@ -3028,24 +3678,63 @@ namespace Outstander.Scenes
                 mainDirectionalLight.transform.rotation = Quaternion.Euler(32f, 145f, 0f);
             }
 
-            if (hasPrisonZone && prisonPlayerSpawn != null)
+            if (hasPrisonZone)
             {
-                playerController?.TeleportTo(prisonPlayerSpawn.position, prisonPlayerSpawn.eulerAngles.y, -4f);
+                Vector3 prisonPos = prisonPlayerSpawn != null
+                    ? prisonPlayerSpawn.position
+                    : prisonRoot.TransformPoint(new Vector3(-0.30f, 0.06f, -1.65f));
+                float prisonYaw = prisonPlayerSpawn != null ? prisonPlayerSpawn.eulerAngles.y : 6f;
+                playerController?.TeleportTo(prisonPos, prisonYaw, -4f);
             }
 
+            marionetteStage?.SetPlayerMarionetteMode(false);
             marionetteStage?.SetTheaterActive(false);
             playerController?.SetControlMode(hasPrisonZone, true);
             worldInteractor?.SetEnabled(true);
-            ordealController?.SetOrdealState(true, 0.58f, 0.42f, 0.03f, 1.25f);
+            ordealController?.SetOrdealState(true, 0.80f, 0.24f, 0.02f, 1.25f);
             vertigoDirector?.SetBaseFov(60f);
-            vertigoDirector?.SetVertigoTarget(0.38f);
+            vertigoDirector?.SetVertigoImmediate(0.0f, 0.0f);
 
             handsAnimator?.SetHeldItem(HeldItemMode.None);
-            handsAnimator?.SetTremor(0.24f);
+            handsAnimator?.SetTremor(0.05f);
 
             audioDirector?.SetZoneAmbience(AudioZone.PrisonNight);
+            audioDirector?.SetPhysiologicalState(0.20f, 0.10f, false);
+
+            // V3 Free Exploration Default: quiet starry solitude (ZERO forced Chaplain popup!)
+            ui?.ShowSubtitleBeat("", null, 0.20f);
+            ui?.SetFreeExplorationMode(true);
+            ui?.ShowDayTransition("死囚牢房 · 黎明前", 24, "高窗外星海寂静。可躺上铁床、翻读旧报，或走向拱形铁门回应走廊脚步声。");
+        }
+
+        private void TriggerPrisonDoorFootsteps()
+        {
+            if (CurrentStage != GameStage.PrisonCellChaplain) return;
+            if (_prisonPhase != PrisonPhase.Solitude || _chaplainResolved) return;
+
+            _prisonPhase = PrisonPhase.ChaplainConfrontation;
+            _ephemeralInspectActive = false;
+            ui?.HideInteractPrompt();
+            ui?.SetFreeExplorationMode(false);
+
+            Transform chaplainTf = FindChildTransformByName(prisonRoot, "Prison_Chaplain");
+            if (chaplainTf != null)
+            {
+                // Manifest §1.6 / §3.5: reveal Prison_Chaplain at local (+0.55, 0.0, +1.15) = world (+0.55, 0.0, 1651.15)
+                chaplainTf.localPosition = new Vector3(0.55f, 0.0f, 1.15f);
+                chaplainTf.localRotation = Quaternion.Euler(0f, -162f, 0f);
+                chaplainTf.gameObject.SetActive(true);
+                var chaplainPose = chaplainTf.GetComponentInChildren<ActorPoseInitializer>(true);
+                chaplainPose?.PlayState("Talk_Restrained", 0.25f);
+                playerController?.SmoothLookAt(chaplainTf.position + Vector3.up * 1.45f, 0.65f);
+            }
+
+            playerController?.SetControlMode(false, true);
+            worldInteractor?.SetEnabled(false);
+            ordealController?.SetOrdealState(true, 0.58f, 0.42f, 0.03f, 1.25f);
+            vertigoDirector?.SetVertigoTarget(0.38f);
+            handsAnimator?.SetTremor(0.24f);
             audioDirector?.SetPhysiologicalState(0.45f, 0.42f, false);
-            ui?.ShowDayTransition("死囚牢房 · 黎明前", 24, "高窗外星海明亮。可按 [E] 仰望星空，或直面走入牢房的神父。");
 
             ArmHoldAction("[长按 空格键] 冲破最后一层虚妄——向神父倾泻唯一的爆发", TriggerChaplainCatharsisBurst);
 
@@ -3064,7 +3753,7 @@ namespace Outstander.Scenes
                         DisarmHoldAction();
                         Engine.WeptForJudge = true;
                         audioDirector?.PlayPuppetSnap();
-                        marionetteStage?.AttachStringsToPlayerHands();
+                        marionetteStage?.SetPlayerMarionetteMode(true);
                         FinishWithEnding(EndingId.MarionetteMask_3C);
                     }),
                 MakeChoice(
@@ -3079,7 +3768,7 @@ namespace Outstander.Scenes
                         if (resolved == EndingId.MarionetteMask_3C)
                         {
                             audioDirector?.PlayPuppetSnap();
-                            marionetteStage?.AttachStringsToPlayerHands();
+                            marionetteStage?.SetPlayerMarionetteMode(true);
                         }
                         vertigoDirector?.SetVertigoTarget(0f);
                         FinishWithEnding(resolved);
@@ -3087,7 +3776,7 @@ namespace Outstander.Scenes
             };
 
             ShowDialogueBeat(
-                "【死囚牢房 · 黎明前的神父】\n神父未经允许推门进来，声音温软却步步紧逼，执意要你在石墙缝里看见神明的面孔、祈求并不存在的来生。压抑了整整一夏的滞重与荒诞在胸口绷到了极限……（可先按 [E] 仰望星空铁窗，或长按 [空格键] 爆发）",
+                "【死囚牢房 · 黎明前的神父】\n铁门吱呀推开，神父走进月光里。他的声音温软却步步紧逼，执意要你在石墙缝里看见神明的面孔、祈求并不存在的来生。压抑了整整一夏的滞重与荒诞在胸口绷到了极限……（长按 [空格键] 爆发，或直接抉择）",
                 choices,
                 0.55f,
                 presentation: ChoicePresentation.TornPaper);
@@ -3095,10 +3784,7 @@ namespace Outstander.Scenes
 
         private void TriggerCourtProsecutorSlam(float intensity)
         {
-            if (courtRoot == null) return;
-            Transform pros = courtRoot.Find("Court_Prosecutor");
-            if (pros == null) return;
-            var pose = pros.GetComponentInChildren<ActorPoseInitializer>(true);
+            ActorPoseInitializer pose = FindActorPoseByName(courtRoot, "Court_Prosecutor");
             pose?.TriggerImpulse(ActorImpulse.SlamLectern, intensity);
         }
 
@@ -3118,11 +3804,11 @@ namespace Outstander.Scenes
                 0.03f,
                 0.34f);
 
-            if (prisonRoot != null)
+            ActorPoseInitializer chaplainPose = FindActorPoseByName(prisonRoot, "Prison_Chaplain");
+            if (chaplainPose != null)
             {
-                var chaplainPose = prisonRoot.GetComponentInChildren<ActorPoseInitializer>(true);
-                chaplainPose?.PlayState("Chaplain_Recoil_Stagger", 0.08f);
-                chaplainPose?.TriggerImpulse(ActorImpulse.RecoilStagger, 1.25f);
+                chaplainPose.PlayState("Chaplain_Recoil_Stagger", 0.08f);
+                chaplainPose.TriggerImpulse(ActorImpulse.RecoilStagger, 1.25f);
             }
             EndingId resolved = Engine.EvaluateTrialEnding();
 
@@ -3130,7 +3816,7 @@ namespace Outstander.Scenes
             if (resolved == EndingId.MarionetteMask_3C)
             {
                 audioDirector?.PlayPuppetSnap();
-                marionetteStage?.AttachStringsToPlayerHands();
+                marionetteStage?.SetPlayerMarionetteMode(true);
                 vertigoDirector?.SetVertigoTarget(0.88f);
                 handsAnimator?.SetTremor(0.65f);
 
@@ -3241,17 +3927,70 @@ namespace Outstander.Scenes
 
         private void HandleWorldInteraction(WorldInteractable target)
         {
-            if (target == null || _pauseOpen || _calendarOpen || _algiersEventActive || _tapQteStarted) return;
+            if (target == null || _pauseOpen || _calendarOpen || _algiersEventActive || _tapQteStarted || _inLeisurePose) return;
 
-            if (CurrentStage == GameStage.AlgiersBalconyCalendar && CamusNarrativeBank.IsAlgiersEventId(target.interactId))
+            string id = (target.interactId ?? "").Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(id)) return;
+
+            // --- ACT 1 MAIN & EXIT DIEGETIC TRIGGERS ---
+            if (CurrentStage == GameStage.PrologueVigil)
+            {
+                if (id == "vigil_empty_chair")
+                {
+                    audioDirector?.PlayInteractChime();
+                    Engine.RecordInspection(id);
+                    TriggerVigilEmptyChair();
+                    return;
+                }
+                if (id == "vigil_exit_french_doors")
+                {
+                    audioDirector?.PlayInteractChime();
+                    Engine.RecordInspection(id);
+                    TriggerVigilExitFrenchDoors();
+                    return;
+                }
+            }
+
+            // --- ACT 2 STORY & DAY 18 DEPARTURE TRIGGERS ---
+            if (CurrentStage == GameStage.AlgiersBalconyCalendar)
+            {
+                if (id == "belcourt_bus_depart")
+                {
+                    audioDirector?.PlayInteractChime();
+                    Engine.RecordInspection(id);
+                    TriggerBelcourtBusDeparture();
+                    return;
+                }
+                if (CamusNarrativeBank.IsAlgiersEventId(target.interactId))
+                {
+                    audioDirector?.PlayInteractChime();
+                    TriggerAlgiersEventById(target.interactId);
+                    return;
+                }
+            }
+
+            // --- ACT 4 MAIN DIEGETIC TRIGGER (accepts both court_dock and court_dock_grip) ---
+            if (CurrentStage == GameStage.PrisonCollapseAndTrial &&
+                (id == "court_dock" || id == "court_dock_grip") &&
+                _courtPhase == CourtPhase.PreTrialObservation)
             {
                 audioDirector?.PlayInteractChime();
-                TriggerAlgiersEventById(target.interactId);
+                Engine.RecordInspection("court_dock");
+                TriggerCourtDockGrip();
+                return;
+            }
+
+            // --- ACT 5 MAIN DIEGETIC TRIGGER ---
+            if (CurrentStage == GameStage.PrisonCellChaplain && id == "prison_door_footsteps")
+            {
+                audioDirector?.PlayInteractChime();
+                Engine.RecordInspection(id);
+                TriggerPrisonDoorFootsteps();
                 return;
             }
 
             if (!CamusNarrativeBank.TryGetInspection(
-                    target.interactId,
+                    id,
                     Engine.CurrentDay,
                     Engine.CurrentTemperatureC,
                     Engine.CanReachTrueEndingOnBeach(),
@@ -3291,9 +4030,133 @@ namespace Outstander.Scenes
                 return;
             }
 
-            if (CurrentStage == GameStage.AlgiersBalconyCalendar && !_algiersEventActive)
+            Vector3 standPos = playerController != null ? playerController.transform.position : target.transform.position;
+
+            // --- V3 EMBODIED LEISURE ACTIONS (ZERO SLOT COST, NO PLOT ADVANCE) ---
+            switch (id)
             {
-                ShowAlgiersStreetExplorationHint(insp.sensoryLine);
+                case "vigil_courtyard_bench":
+                {
+                    Vector3 benchEye = target.transform.position + Vector3.up * 0.55f;
+                    Vector3 verandaLook = vigilRoot != null
+                        ? vigilRoot.TransformPoint(new Vector3(-7.0f, 1.85f, 0.0f))
+                        : new Vector3(-7.0f, 1.85f, 0.0f);
+                    EnterLeisureSitPose(benchEye, verandaLook, standPos, 1.4f, "[E] 起身离开石凳", () =>
+                    {
+                        handsAnimator?.PlayLeisureSmokeCigarette(2.6f);
+                        ShowFreeExploreSensoryLine(insp.sensoryLine, 5.5f);
+                    });
+                    return;
+                }
+
+                case "vigil_coffee":
+                    handsAnimator?.PlayLeisureDrinkCoffee(2.2f);
+                    ShowFreeExploreSensoryLine(insp.sensoryLine, 5.0f);
+                    return;
+
+                case "leisure_balcony_smoke":
+                {
+                    Vector3 balEye = algiersRoot != null
+                        ? algiersRoot.TransformPoint(new Vector3(-0.35f, 5.20f, -9.15f))
+                        : new Vector3(-0.35f, 5.20f, 410.85f);
+                    Vector3 streetLook = algiersRoot != null
+                        ? algiersRoot.TransformPoint(new Vector3(-2.0f, 2.8f, 28.0f))
+                        : new Vector3(-2.0f, 2.8f, 448.0f);
+                    EnterLeisureSitPose(balEye, streetLook, standPos, 1.4f, "[E] 起身离开阳台木椅", () =>
+                    {
+                        handsAnimator?.PlayLeisureSmokeCigarette(2.6f);
+                        ShowFreeExploreSensoryLine(insp.sensoryLine, 5.5f);
+                    });
+                    return;
+                }
+
+                case "leisure_balcony_coffee":
+                    handsAnimator?.PlayLeisureDrinkCoffee(2.2f);
+                    ShowFreeExploreSensoryLine(insp.sensoryLine, 4.8f);
+                    return;
+
+                case "leisure_balcony_clipping":
+                    handsAnimator?.PlayReadNewspaper(2.0f);
+                    ShowFreeExploreSensoryLine(insp.sensoryLine, 5.5f);
+                    return;
+
+                case "algiers_railing":
+                {
+                    Vector3 railEye = algiersRoot != null
+                        ? algiersRoot.TransformPoint(new Vector3(1.65f, 5.85f, -8.55f))
+                        : new Vector3(1.65f, 5.85f, 411.45f);
+                    Vector3 bayLook = algiersRoot != null
+                        ? algiersRoot.TransformPoint(new Vector3(0.0f, 2.2f, 26.0f))
+                        : new Vector3(0.0f, 2.2f, 446.0f);
+                    EnterLeisureHoldAnchorPose(railEye, bayLook, standPos, 1.2f, "[E] 离开铁艺栏杆", () =>
+                    {
+                        ShowFreeExploreSensoryLine(insp.sensoryLine, 5.5f);
+                    });
+                    return;
+                }
+
+                case "leisure_raft_swim":
+                {
+                    Vector3 raftEye = algiersRoot != null
+                        ? algiersRoot.TransformPoint(new Vector3(-69.50f, 1.35f, 63.50f))
+                        : new Vector3(-69.50f, 1.35f, 483.50f);
+                    Vector3 seaLook = algiersRoot != null
+                        ? algiersRoot.TransformPoint(new Vector3(-69.50f, 1.30f, 96.0f))
+                        : new Vector3(-69.50f, 1.30f, 516.0f);
+                    EnterLeisureHoldAnchorPose(raftEye, seaLook, standPos, 1.4f, "[E] 离开浮木筏", () =>
+                    {
+                        ShowFreeExploreSensoryLine(insp.sensoryLine, 5.5f);
+                    });
+                    return;
+                }
+
+                case "beach_veranda_wine":
+                    handsAnimator?.PlayLeisureDrinkCoffee(2.2f);
+                    ShowFreeExploreSensoryLine(insp.sensoryLine, 5.0f);
+                    return;
+
+                case "prison_cot":
+                {
+                    Vector3 cotEye = prisonRoot != null
+                        ? prisonRoot.TransformPoint(new Vector3(-1.82f, 0.90f, 0.25f))
+                        : new Vector3(-1.82f, 0.90f, 1650.25f);
+                    Vector3 starLook = prisonRoot != null
+                        ? prisonRoot.TransformPoint(new Vector3(0.0f, 3.60f, 2.65f))
+                        : new Vector3(0.0f, 3.60f, 1652.65f);
+                    Vector3 cotStand = prisonRoot != null
+                        ? prisonRoot.TransformPoint(new Vector3(-0.85f, 0.06f, -0.35f))
+                        : new Vector3(-0.85f, 0.06f, 1649.65f);
+                    EnterLeisureCotPose(cotEye, starLook, cotStand, 1.5f, "[E] 起身离开铁床", () =>
+                    {
+                        ShowFreeExploreSensoryLine(insp.sensoryLine, 6.0f);
+                    });
+                    return;
+                }
+
+                case "prison_czech_paper":
+                    handsAnimator?.PlayReadNewspaper(2.0f);
+                    ShowFreeExploreSensoryLine(insp.sensoryLine, 8.5f);
+                    return;
+
+                case "prison_window":
+                {
+                    Vector3 winEye = prisonRoot != null
+                        ? prisonRoot.TransformPoint(new Vector3(0.0f, 1.62f, 1.55f))
+                        : new Vector3(0.0f, 1.62f, 1651.55f);
+                    Vector3 skyLook = starSkyAnchor != null
+                        ? starSkyAnchor.position
+                        : (prisonRoot != null ? prisonRoot.TransformPoint(new Vector3(0.0f, 3.20f, 12.0f)) : new Vector3(0.0f, 3.20f, 1662.0f));
+                    EnterLeisureHoldAnchorPose(winEye, skyLook, standPos, 1.2f, "[E] 离开铁窗", () =>
+                    {
+                        ShowFreeExploreSensoryLine(insp.sensoryLine, 6.0f);
+                    });
+                    return;
+                }
+            }
+
+            if (IsInFreeExplorationPhase())
+            {
+                ShowFreeExploreSensoryLine(insp.sensoryLine, 5.5f);
             }
             else
             {
@@ -3311,15 +4174,21 @@ namespace Outstander.Scenes
             _calendarOpen = false;
             _prisonCalendarOpen = false;
             _algiersEventActive = false;
+            _algiersEventSeated = false;
             _day18EndingPending = false;
+            _inLeisurePose = false;
+            _leisurePoseStandingUp = false;
+            _ephemeralInspectActive = false;
             DisarmHoldAction();
             DisarmSecretBeachTapQte();
 
+            playerController?.ReleaseEmbodiedPose();
             playerController?.SetControlMode(false, false);
             worldInteractor?.SetEnabled(false);
             ordealController?.SetOrdealState(false);
             ui?.CancelActiveChoiceTransition();
             ui?.HideInteractPrompt();
+            ui?.SetFreeExplorationMode(false);
 
             if (endingCinematicDirector != null && Application.isPlaying)
             {
@@ -3336,8 +4205,9 @@ namespace Outstander.Scenes
             CurrentStage = GameStage.JudicialDossier;
             if (ending == EndingId.MarionetteMask_3C)
             {
-                marionetteStage?.AttachStringsToPlayerHands();
+                marionetteStage?.SetPlayerMarionetteMode(true);
             }
+            ui?.SetFreeExplorationMode(false);
             ui?.SetGameplayHudChromeVisible(true);
             ui?.ShowEndingCinematicOverlay(false);
             ui?.ShowJudicialDossier(ending, Engine);
@@ -3370,6 +4240,9 @@ namespace Outstander.Scenes
             Action onSilence = null,
             ChoicePresentation presentation = ChoicePresentation.TactileCard)
         {
+            _ephemeralInspectActive = false;
+            ui?.SetFreeExplorationMode(false);
+
             if (choices != null)
             {
                 for (int i = 0; i < choices.Count; i++)
@@ -3417,6 +4290,32 @@ namespace Outstander.Scenes
                 }
             }
             return null;
+        }
+
+        private static Transform FindChildTransformByName(Transform root, string exactName)
+        {
+            if (root == null || string.IsNullOrEmpty(exactName)) return null;
+            var all = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && string.Equals(all[i].name, exactName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return all[i];
+                }
+            }
+            return null;
+        }
+
+        private static ActorPoseInitializer FindActorPoseByName(Transform root, string actorName)
+        {
+            if (root == null) return null;
+            Transform named = FindChildTransformByName(root, actorName);
+            if (named != null)
+            {
+                var pose = named.GetComponentInChildren<ActorPoseInitializer>(true);
+                if (pose != null) return pose;
+            }
+            return root.GetComponentInChildren<ActorPoseInitializer>(true);
         }
 
         private void BeginNpcDialoguePose(string eventKey)

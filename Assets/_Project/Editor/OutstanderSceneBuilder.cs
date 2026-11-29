@@ -18,14 +18,15 @@ namespace Outstander.EditorTools
     {
         public const string ScenePath = "Assets/_Project/Scenes/OutstanderPrototype.unity";
         private const string SceneModelsDir = "Assets/_Project/Models/Scenes";
+        private const string TripoHeroModelsDir = "Assets/_Project/Models/TripoHero";
         private const string LightingSettingsPath = "Assets/_Project/Settings/OutstanderLightingSettings.lighting";
 
-        // 5-Zone Spatial Isolation (≥160m spacing so expanded Belcourt town & Baked GI lightmaps NEVER overlap/bleed)
-        public static readonly Vector3 VigilZoneOrigin  = new Vector3(0f, 0f, 0f);
-        public static readonly Vector3 AlgiersZoneOrigin = new Vector3(0f, 0f, 120f);
-        public static readonly Vector3 BeachZoneOrigin  = new Vector3(0f, 0f, 360f);
-        public static readonly Vector3 CourtZoneOrigin  = new Vector3(0f, 0f, 520f);
-        public static readonly Vector3 PrisonZoneOrigin = new Vector3(0f, 0f, 680f);
+        // V3 5-Zone Spatial Isolation (>= 316m static edge-to-edge gap so Baked GI lightmaps & probes NEVER bleed)
+        public static readonly Vector3 VigilZoneOrigin   = new Vector3(0f, 0f, 0f);
+        public static readonly Vector3 AlgiersZoneOrigin = new Vector3(0f, 0f, 420f);
+        public static readonly Vector3 BeachZoneOrigin   = new Vector3(0f, 0f, 900f);
+        public static readonly Vector3 CourtZoneOrigin   = new Vector3(0f, 0f, 1300f);
+        public static readonly Vector3 PrisonZoneOrigin  = new Vector3(0f, 0f, 1650f);
 
         private const StaticEditorFlags StaticArchFlags =
             StaticEditorFlags.ContributeGI |
@@ -124,12 +125,12 @@ namespace Outstander.EditorTools
             volume.isGlobal = true;
             volume.sharedProfile = volumeProfile;
 
-            // Main Camera + CinemachineBrain (renderPostProcessing = true)
+            // Main Camera + CinemachineBrain (renderPostProcessing = true, farClipPlane = 500f for 220m Belcourt panorama)
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.nearClipPlane = 0.06f;
-            cam.farClipPlane = 420f;
+            cam.farClipPlane = 500f;
             var camData = camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             camGo.AddComponent<AudioListener>();
@@ -173,14 +174,14 @@ namespace Outstander.EditorTools
             var worldInteractor = playerGo.AddComponent<WorldInteractor>();
             worldInteractor.Initialize(pivotGo.transform, 4.5f);
 
-            // Build ALL 5 Spatially Isolated Architectural Stage Zones
+            // Build ALL 5 Spatially Isolated V3 Architectural Stage Zones (z = 0 / 420 / 900 / 1300 / 1650)
             var vigilZone = BuildVigilZone(out Transform vigilSpawn, out Transform nurseAnchor);
             var algiersZone = BuildAlgiersWalkableHubZone(out Transform balconySpawn);
             var beachZone = BuildBeachZone(out Transform beachSpawn);
             var courtZone = BuildCourtroomZone(out Transform courtSpawn, out MarionetteCourtStage marionetteStage, handL, handR);
             var prisonZone = BuildPrisonCellZone(out Transform prisonSpawn, out Transform starSkyAnchor);
 
-            // Guarantee canonical URP materials across all instantiated Blender scene & character FBXs
+            // Guarantee canonical URP materials across all instantiated Blender & TripoHero scene/character FBXs
             OutstanderModelImporter.ApplyCanonicalMaterials(handsRoot.gameObject, isFirstPerson: true);
             OutstanderModelImporter.ApplyCanonicalMaterials(vigilZone);
             OutstanderModelImporter.ApplyCanonicalMaterials(algiersZone);
@@ -250,7 +251,7 @@ namespace Outstander.EditorTools
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
 
-            return $"Built {ScenePath} cleanly (5 spatially isolated zones [z=0/120/360/520/680], 6-district Belcourt coastal town, GI static flags, multi-zone LightProbeGroups, rigged 12-bone FP hands, AlgiersScheduleDirector, EndingCinematicDirector).";
+            return $"Built V3 {ScenePath} cleanly (5 spatially isolated zones [z=0/420/900/1300/1650], Marengo compound, 220x185m 3-tier Belcourt port town, sea-facing Masson Bungalow & 160m beach, strings-only French Cour d'Assises, vaulted prison cell, 5 TripoHero assets, all V3 ending anchors).";
         }
 
         [MenuItem("Outstander/Bake Prototype Lighting")]
@@ -290,15 +291,12 @@ namespace Outstander.EditorTools
                 }
             }
 
-            // Keep dynamic actors/player out of baked lightmap occlusion issues during bake by ensuring none are static
-            // (already enforced at creation time). Save before baking so Unity knows the scene path for LightingData.asset.
             EditorSceneManager.SaveScene(activeScene, ScenePath);
 
-            Debug.Log("[OutstanderSceneBuilder] Starting Lightmapping.Bake() across all 5 spatially isolated zones...");
+            Debug.Log("[OutstanderSceneBuilder] Starting Lightmapping.Bake() across all 5 spatially isolated V3 zones...");
             Lightmapping.Clear();
             bool bakeOk = Lightmapping.Bake();
 
-            // Restore initial zone active states
             for (int i = 0; i < zones.Count; i++)
             {
                 if (zones[i].go != null)
@@ -356,7 +354,7 @@ namespace Outstander.EditorTools
 
         /// <summary>
         /// Builds a temporary sunlit Mediterranean arcade lineup of the core sculpted Blender characters
-        /// (matching concept_characters_v2) for visual QA inspection. Does NOT overwrite OutstanderPrototype.unity.
+        /// for visual QA inspection. Does NOT overwrite OutstanderPrototype.unity.
         /// </summary>
         public static string OpenCharacterLineupShowcase()
         {
@@ -550,7 +548,6 @@ namespace Outstander.EditorTools
                 if (rightFbx == null) BuildFallbackFPHand(rHandRoot.transform, 1f, bodyMat, cuffMat);
             }
 
-            // Toggleable Blender Cigarette (left hand, ONLY active during smoking / balcony contemplation)
             var cigObj = new GameObject("HeldCigarette");
             cigObj.transform.SetParent(lHandRoot.transform, false);
             cigObj.transform.localPosition = new Vector3(0.024f, 0.020f, 0.112f);
@@ -563,7 +560,6 @@ namespace Outstander.EditorTools
                 CreateFacetedMesh("CigarettePaper", cigObj.transform, Vector3.zero, Vector3.one, new Vector3(90f, 0f, 0f), whiteMat, cigMesh);
             }
 
-            // Toggleable Blender Canary Coffee Mug (right hand, active during Vigil coffee offer)
             var mugObj = new GameObject("HeldCoffeeMug");
             mugObj.transform.SetParent(rHandRoot.transform, false);
             mugObj.transform.localPosition = new Vector3(-0.022f, -0.028f, 0.092f);
@@ -571,7 +567,6 @@ namespace Outstander.EditorTools
             mugObj.transform.localScale = Vector3.one * 0.92f;
             InstantiateSceneFbx("Prop_CanaryMug.fbx", "FP_CoffeeMugMesh", mugObj.transform, Vector3.zero, Vector3.zero, Vector3.one, isFirstPerson: true);
 
-            // Toggleable Blender Faceted Revolver (right hand, walnut grip seated snugly in palm web inside curled middle/ring/pinky fingers)
             var revObj = new GameObject("HeldRevolver");
             revObj.transform.SetParent(rHandRoot.transform, false);
             revObj.transform.localPosition = new Vector3(-0.004f, 0.026f, 0.140f);
@@ -601,160 +596,247 @@ namespace Outstander.EditorTools
         }
 
         // =========================================================================
-        // ZONE 1: MARENGO NURSING HOME VIGIL ROOM (z = 0)
+        // ZONE 1: V3 MARENGO ASYLUM COMPOUND (Origin = (0, 0, 0))
+        // 1A Sunlit Cypress Courtyard -> 1B Veranda Steps -> 1C Arched Veranda
+        // -> 1D Flat-Beamed Skylight Mortuary Hall (ZERO vaults!) -> 1E Pure Indoor Corridor
         // =========================================================================
         private static GameObject BuildVigilZone(out Transform playerSpawn, out Transform nurseAnchor)
         {
             var root = new GameObject("Zone_MarengoVigil");
             root.transform.position = VigilZoneOrigin;
 
-            var wallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SaffronWall");
-            var coralWainscotMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CoralTerracotta");
-            var warmCeilMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmPlaster");
-            var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
+            var sandMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SunGoldSand");
+            var ochreMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
+            var creamMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
             var mosaicFloorMat = OutstanderModelImporter.EnsureVigilMosaicFloorMaterial();
-            var vigilBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilShutterBeam", new Color(1.0f, 0.85f, 0.45f, 0.07f), intensity: 0.95f, edgePower: 2.0f);
-            var vigilWarmBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilWarmShutterBeam", new Color(1.0f, 0.88f, 0.48f, 0.09f), intensity: 1.05f, edgePower: 1.9f);
+            var vigilBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilShutterBeam", new Color(1.0f, 0.87f, 0.48f, 0.068f), intensity: 0.95f, edgePower: 2.0f);
+            var vigilSkylightBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilSkylightBeam", new Color(1.0f, 0.92f, 0.62f, 0.075f), intensity: 1.00f, edgePower: 1.95f);
 
-            // Solid Floor Collider + FacetedLowPolyLit Mediterranean Turquoise Mosaic Tile Floor
-            MarkStatic(CreateFacetedCube("FloorBaseCollider", root.transform, new Vector3(0f, -0.10f, 0f), new Vector3(10.2f, 0.20f, 9.2f), Vector3.zero, warmCeilMat, keepCollider: true));
+            // -----------------------------------------------------------------
+            // 1A. SUNLIT CYPRESS COURTYARD (X ∈ [-23.2, -9.1], Z ∈ [-9.7, +9.7], Y = 0.000m)
+            // -----------------------------------------------------------------
+            MarkStatic(CreateFacetedCube("CourtyardGravelGround", root.transform, new Vector3(-16.2f, -0.10f, 0f), new Vector3(15.6f, 0.20f, 20.6f), Vector3.zero, sandMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtyardOuterApproachApron", root.transform, new Vector3(-28.5f, -0.12f, 0f), new Vector3(11.0f, 0.20f, 28.0f), Vector3.zero, ochreMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtyardStonePathway", root.transform, new Vector3(-16.3f, 0.004f, 0f), new Vector3(13.4f, 0.012f, 3.2f), Vector3.zero, creamMat, keepCollider: false));
+
+            // Courtyard Perimeter Walls, West Wrought-Iron Gate, Brass Plaque & 2 Limestone Benches
+            // Placed at (-16.10, 0, 0) so West Gate sits at X=-23.0, benches at exact (-16.0, 0, ±7.2), East ends at X=-9.0
+            GameObject courtyardWall = InstantiateSceneFbx("Vigil_MarengoCourtyardWall.fbx", "VigilMarengoCourtyardWall", root.transform, new Vector3(-16.10f, 0f, 0f), Vector3.zero, Vector3.one);
+            MarkStatic(courtyardWall);
+            AddInvisibleBoxCollider(root.transform, "CourtyardWall_WestGate", new Vector3(-23.00f, 1.85f, 0f), new Vector3(0.55f, 3.70f, 19.4f));
+            AddInvisibleBoxCollider(root.transform, "CourtyardWall_North", new Vector3(-16.10f, 1.85f, 9.50f), new Vector3(14.2f, 3.70f, 0.50f));
+            AddInvisibleBoxCollider(root.transform, "CourtyardWall_South", new Vector3(-16.10f, 1.85f, -9.50f), new Vector3(14.2f, 3.70f, 0.65f));
+            AddInvisibleBoxCollider(root.transform, "CourtyardBenchSolid_S", new Vector3(-16.00f, 0.225f, -7.20f), new Vector3(2.40f, 0.45f, 0.58f));
+            AddInvisibleBoxCollider(root.transform, "CourtyardBenchSolid_N", new Vector3(-16.00f, 0.225f,  7.20f), new Vector3(2.40f, 0.45f, 0.58f));
+
+            // 6 Mediterranean Cypress Trees framing the sunlit courtyard (clear of central sightline & audit ray)
+            Vector3[] cypressPositions =
+            {
+                new Vector3(-21.5f, 0f, -7.6f),
+                new Vector3(-12.4f, 0f, -7.5f),
+                new Vector3(-21.5f, 0f,  7.6f),
+                new Vector3(-17.8f, 0f,  7.7f),
+                new Vector3(-12.4f, 0f,  7.5f),
+                new Vector3(-21.4f, 0f,  3.8f)
+            };
+            float[] cypressScales = { 1.04f, 0.96f, 1.08f, 0.94f, 1.02f, 0.98f };
+            for (int c = 0; c < cypressPositions.Length; c++)
+            {
+                GameObject cy = InstantiateSceneFbx("Vigil_CypressTree.fbx", $"VigilCypress_{c}", root.transform, cypressPositions[c], new Vector3(0f, c * 53f, 0f), Vector3.one * cypressScales[c]);
+                if (cy != null)
+                {
+                    MarkStatic(cy);
+                    AddInvisibleBoxCollider(cy.transform, "CypressTrunkCol", new Vector3(0f, 1.50f, 0f), new Vector3(0.60f, 3.00f, 0.60f));
+                }
+            }
+
+            // Courtyard Interactables: Brass Asylum Plaque + Sunlit Shaded Limestone Bench
+            AddWorldInspectionTrigger(root.transform, "Trigger_CourtyardPlaque", new Vector3(-22.40f, 1.45f, 0.00f), new Vector3(1.20f, 1.60f, 1.60f), "vigil_courtyard_plaque", "阅读马朗戈养老院铜牌");
+            AddWorldInspectionTrigger(root.transform, "Trigger_CourtyardBench", new Vector3(-16.00f, 0.55f, -7.20f), new Vector3(2.60f, 1.10f, 1.20f), "vigil_courtyard_bench", "在柏树荫石凳小坐抽烟");
+
+            // -----------------------------------------------------------------
+            // 1B & 1C. VERANDA ENTRY STEPS + SHADED 3-ARCH STONE VERANDA (Y = +0.240m)
+            // Placed at (-7.40, 0.24, 0) -> steps X∈[-9.60,-9.10], arches at X=-8.87, East edge flush at X=-5.20
+            // -----------------------------------------------------------------
+            GameObject veranda = InstantiateSceneFbx("Vigil_ArchedVerandaBay.fbx", "VigilArchedVerandaBay", root.transform, new Vector3(-7.40f, 0.24f, 0f), Vector3.zero, Vector3.one);
+            MarkStatic(veranda);
+            AddInvisibleBoxCollider(root.transform, "VerandaFloorCollider", new Vector3(-7.15f, 0.12f, 0f), new Vector3(4.10f, 0.24f, 19.0f));
+            // Smooth CharacterController sloped ramp climbing X: -9.70 (Y=0) -> -9.10 (Y=0.24m), 21.8°
+            AddSlopedBoxCollider(root.transform, "VerandaEntryStepsRamp", new Vector3(-9.40f, 0.064f, 0f), new Vector3(0.66f, 0.12f, 6.40f), new Vector3(0f, 0f, 21.8f));
+            float[] verandaPierZs = { -6.30f, -2.10f, 2.10f, 6.30f };
+            for (int p = 0; p < verandaPierZs.Length; p++)
+            {
+                AddInvisibleBoxCollider(root.transform, $"VerandaPierCol_{p}", new Vector3(-8.87f, 2.10f, verandaPierZs[p]), new Vector3(0.50f, 3.80f, 0.50f));
+            }
+            AddInvisibleBoxCollider(root.transform, "VerandaWingWall_S", new Vector3(-8.87f, 2.10f, -8.02f), new Vector3(0.50f, 3.80f, 2.98f));
+            AddInvisibleBoxCollider(root.transform, "VerandaWingWall_N", new Vector3(-8.87f, 2.10f,  8.02f), new Vector3(0.50f, 3.80f, 2.98f));
+            AddInvisibleBoxCollider(root.transform, "VerandaReturnWall_S", new Vector3(-7.15f, 2.10f, -9.45f), new Vector3(4.10f, 3.80f, 0.30f));
+            AddInvisibleBoxCollider(root.transform, "VerandaReturnWall_N", new Vector3(-7.15f, 2.10f,  9.45f), new Vector3(4.10f, 3.80f, 0.30f));
+
+            // -----------------------------------------------------------------
+            // 1D & 1E. FLAT-BEAMED SKYLIGHT MORTUARY HALL + PURE-INDOOR CORRIDOR (Y = +0.240m)
+            // ZERO medieval vaults! Vigil_VaultedBackWall.fbx is RETIRED in V3!
+            // Placed at (+0.60, 0.24, 0) -> West interior X=-4.95, East interior X=+6.15, Skylight at (+0.60, 4.60, 0)
+            // -----------------------------------------------------------------
+            GameObject mortuaryShell = InstantiateSceneFbx("Vigil_SkylightMortuaryShell.fbx", "VigilSkylightMortuaryShell", root.transform, new Vector3(0.60f, 0.24f, 0f), Vector3.zero, Vector3.one);
+            MarkStatic(mortuaryShell);
+
+            // Walkable floor collider covering Hall + Pure-Indoor Director Corridor (top flush at exact Y = +0.240m)
+            AddInvisibleBoxCollider(root.transform, "MortuaryAndCorridorFloorCol", new Vector3(0.60f, 0.12f, 2.65f), new Vector3(11.60f, 0.24f, 18.80f));
+
+            // Strictly clipped Mat_VigilMosaicFloor spanning ONLY hall interior X:[-4.95,+6.15], Z:[-6.45,+6.45] at Y=+0.242m
             var mosaicFloor = GameObject.CreatePrimitive(PrimitiveType.Quad);
             mosaicFloor.name = "VigilMosaicFloor";
             mosaicFloor.transform.SetParent(root.transform, false);
-            mosaicFloor.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+            mosaicFloor.transform.localPosition = new Vector3(0.60f, 0.242f, 0.00f);
             mosaicFloor.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            mosaicFloor.transform.localScale = new Vector3(10.0f, 9.0f, 1.0f);
+            mosaicFloor.transform.localScale = new Vector3(11.10f, 12.90f, 1.0f);
             mosaicFloor.GetComponent<MeshRenderer>().sharedMaterial = mosaicFloorMat;
             SafeDestroy(mosaicFloor.GetComponent<Collider>());
             MarkStatic(mosaicFloor);
 
-            // Room Enclosure: Saffron Plastered Walls + Vaulted Back Wall Alcove + Ceiling Beams
-            MarkStatic(CreateFacetedCube("CeilingSlab", root.transform, new Vector3(0f, 4.35f, 0f), new Vector3(10.2f, 0.2f, 9.4f), Vector3.zero, warmCeilMat, keepCollider: false));
-            for (int b = -1; b <= 1; b++)
+            // Hall & Corridor wall colliders leaving West French Doors (Z=±2.60) & North Corridor Doorway (X∈[-0.45,+1.65]) OPEN
+            AddInvisibleBoxCollider(root.transform, "HallWallCol_South", new Vector3(0.60f, 2.40f, -6.60f), new Vector3(11.60f, 4.60f, 0.30f));
+            AddInvisibleBoxCollider(root.transform, "HallWallCol_East", new Vector3(6.28f, 2.40f, 2.65f), new Vector3(0.30f, 4.60f, 18.80f));
+            AddInvisibleBoxCollider(root.transform, "HallWallCol_WestSouth", new Vector3(-5.08f, 2.40f, -5.00f), new Vector3(0.30f, 4.60f, 2.98f));
+            AddInvisibleBoxCollider(root.transform, "HallWallCol_WestCenterPier", new Vector3(-5.08f, 2.40f, 0.00f), new Vector3(0.30f, 4.60f, 3.38f));
+            AddInvisibleBoxCollider(root.transform, "HallWallCol_WestNorthCorridor", new Vector3(-5.08f, 2.40f, 7.78f), new Vector3(0.30f, 4.60f, 8.54f));
+            AddInvisibleBoxCollider(root.transform, "HallPartitionCol_NorthLeft", new Vector3(-2.72f, 2.40f, 6.60f), new Vector3(4.55f, 4.60f, 0.32f));
+            AddInvisibleBoxCollider(root.transform, "HallPartitionCol_NorthRight", new Vector3(3.92f, 2.40f, 6.60f), new Vector3(4.55f, 4.60f, 0.32f));
+            AddInvisibleBoxCollider(root.transform, "CorridorEndWallCol_North", new Vector3(0.60f, 2.20f, 11.90f), new Vector3(11.60f, 4.00f, 0.32f));
+
+            // 2× Cobalt-Blue Colonial French Double Doors along West Wall (X = -5.08)
+            // South Door (Exit / Funeral Trigger): closed in frame at (-5.08, 0.24, -2.60)
+            GameObject southFrenchDoor = InstantiateSceneFbx("Vigil_FrenchDoorDouble.fbx", "VigilFrenchDoor_SouthExit", root.transform, new Vector3(-5.08f, 0.24f, -2.60f), new Vector3(0f, 90f, 0f), Vector3.one);
+            if (southFrenchDoor != null)
             {
-                MarkStatic(CreateFacetedCube($"CeilingBeam_{b}", root.transform, new Vector3(0f, 4.18f, b * 2.6f), new Vector3(10.0f, 0.18f, 0.22f), Vector3.zero, woodMat, keepCollider: false));
+                MarkStatic(southFrenchDoor);
+                AddInvisibleBoxCollider(southFrenchDoor.transform, "SouthDoorLeafSolid", new Vector3(0f, 1.48f, 0f), new Vector3(1.84f, 2.95f, 0.24f));
             }
+            AddWorldInspectionTrigger(root.transform, "Trigger_VigilExitFrenchDoors", new Vector3(-5.00f, 1.50f, -2.60f), new Vector3(1.10f, 2.80f, 1.90f), "vigil_exit_french_doors", "推开钴蓝落地大门迈入烈日院落");
 
-            MarkStatic(CreateFacetedCube("WallBack", root.transform, new Vector3(0f, 2.20f, 4.66f), new Vector3(10.2f, 4.45f, 0.25f), Vector3.zero, wallMat, keepCollider: true));
-            MarkStatic(InstantiateSceneFbx("Vigil_VaultedBackWall.fbx", "VigilVaultedBackWall", root.transform, new Vector3(0f, 0f, 4.24f), new Vector3(0f, 180f, 0f), Vector3.one));
+            // North Door (Open Passage): swung open inward against NW wall so doorway Z∈[+1.69,+3.51] is 100% unobstructed & walkable!
+            GameObject northFrenchDoor = InstantiateSceneFbx("Vigil_FrenchDoorDouble.fbx", "VigilFrenchDoor_NorthOpen", root.transform, new Vector3(-4.15f, 0.24f, 3.62f), new Vector3(0f, 16f, 0f), Vector3.one);
+            MarkStatic(northFrenchDoor);
 
-            MarkStatic(CreateFacetedCube("WallFront", root.transform, new Vector3(0f, 2.15f, -4.5f), new Vector3(10.2f, 4.3f, 0.25f), Vector3.zero, wallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("WallLeft", root.transform, new Vector3(-5.0f, 2.15f, 0f), new Vector3(0.25f, 4.3f, 9.4f), Vector3.zero, wallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("WallRight", root.transform, new Vector3(5.0f, 2.15f, 0f), new Vector3(0.25f, 4.3f, 9.4f), Vector3.zero, wallMat, keepCollider: true));
+            // East High Cobalt Shutter Windows at X=+6.15, Z=±2.40 (above seated elderly inmates)
+            MarkStatic(InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "VigilEastShutter_S", root.transform, new Vector3(6.16f, 1.69f, -2.40f), new Vector3(0f, -90f, 0f), new Vector3(0.88f, 0.66f, 1.0f)));
+            MarkStatic(InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "VigilEastShutter_N", root.transform, new Vector3(6.16f, 1.69f,  2.40f), new Vector3(0f, -90f, 0f), new Vector3(0.88f, 0.66f, 1.0f)));
+            AddWorldInspectionTrigger(root.transform, "Trigger_VigilShutter", new Vector3(5.85f, 1.85f, 0.00f), new Vector3(1.20f, 2.60f, 6.20f), "vigil_shutter", "推开钴蓝百叶窗缝");
 
-            MarkStatic(CreateFacetedCube("WainscotFront", root.transform, new Vector3(0f, 0.58f, -4.35f), new Vector3(9.9f, 1.16f, 0.08f), Vector3.zero, coralWainscotMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("WainscotLeft", root.transform, new Vector3(-4.85f, 0.58f, 0f), new Vector3(0.08f, 1.16f, 8.9f), Vector3.zero, coralWainscotMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("WainscotRight", root.transform, new Vector3(4.85f, 0.58f, 0f), new Vector3(0.08f, 1.16f, 8.9f), Vector3.zero, coralWainscotMat, keepCollider: false));
+            // White Conical Enamel Pendant Lamp hanging from skylight boss (+0.60, 4.60, 0.00) down to Y = 3.44m
+            MarkStatic(InstantiateSceneFbx("Vigil_EnamelPendantLamp.fbx", "VigilEnamelPendantLamp", root.transform, new Vector3(0.60f, 4.60f, 0.00f), Vector3.zero, Vector3.one));
 
-            MarkStatic(CreateFacetedCube("TrimRailLeft", root.transform, new Vector3(-4.82f, 1.18f, 0f), new Vector3(0.12f, 0.08f, 8.9f), Vector3.zero, woodMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("TrimRailRight", root.transform, new Vector3(4.82f, 1.18f, 0f), new Vector3(0.12f, 0.08f, 8.9f), Vector3.zero, woodMat, keepCollider: false));
+            // Soft Diagonal Volumetric Sunlight Beams from Skylight & Open West French Door onto Empty Rush Chair & Coffin
+            BuildVolumetricBeamQuad(root.transform, "VigilSkylightShaft_A", new Vector3(-0.35f, 2.35f, -0.70f), new Vector3(3.4f, 4.2f, 1f), new Vector3(12f, 18f, -24f), vigilSkylightBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilSkylightShaft_B", new Vector3(-0.35f, 2.35f, -0.70f), new Vector3(3.0f, 4.0f, 1f), new Vector3(12f, -38f, -24f), vigilSkylightBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilVerandaDoorShaft_N", new Vector3(-3.30f, 1.72f, 2.55f), new Vector3(2.8f, 1.9f, 1f), new Vector3(0f, 14f, -30f), vigilBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilEastShutterShaft_S", new Vector3(4.60f, 2.15f, -2.20f), new Vector3(2.6f, 1.5f, 1f), new Vector3(0f, -14f, 34f), vigilBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilEastShutterShaft_N", new Vector3(4.60f, 2.15f,  2.20f), new Vector3(2.6f, 1.5f, 1f), new Vector3(0f, -14f, 34f), vigilBeamMat);
 
-            // Louvered Cobalt Shutter Doors
-            MarkStatic(InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_L_Front", root.transform, new Vector3(-4.82f, 0f, -1.05f), new Vector3(0f, 90f, 0f), new Vector3(1.12f, 1.18f, 1.0f)));
-            MarkStatic(InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_L_Back", root.transform, new Vector3(-4.82f, 0f, 2.25f), new Vector3(0f, 90f, 0f), new Vector3(1.04f, 1.12f, 1.0f)));
-            MarkStatic(InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_R_Front", root.transform, new Vector3(4.82f, 0f, -1.05f), new Vector3(0f, -90f, 0f), new Vector3(1.12f, 1.18f, 1.0f)));
-            MarkStatic(InstantiateSceneFbx("Vigil_LouveredShutterDoor.fbx", "ShutterDoor_R_Back", root.transform, new Vector3(4.82f, 0f, 2.25f), new Vector3(0f, -90f, 0f), new Vector3(1.04f, 1.12f, 1.0f)));
+            // Rebalanced Marengo Compound Lights (Mixed shadow-casting pendant + Baked fills across courtyard/veranda/hall/corridor)
+            AddPointLight(root.transform, "VigilMainPendantLight", new Vector3(0.60f, 3.22f, 0.00f), new Color(1.0f, 0.92f, 0.68f), 9.6f, 15.0f, LightmapBakeType.Mixed, LightShadows.Soft);
+            AddPointLight(root.transform, "VigilFrontWarmFill", new Vector3(-1.10f, 2.95f, -1.60f), new Color(1.0f, 0.93f, 0.74f), 5.2f, 12.5f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "VigilEastWindowFill", new Vector3(4.60f, 2.65f, 0.00f), new Color(0.76f, 0.88f, 1.0f), 4.2f, 11.0f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "VigilVerandaShadeFill", new Vector3(-7.15f, 3.30f, 0.00f), new Color(0.92f, 0.90f, 0.80f), 4.5f, 13.0f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "VigilCorridorCoolFill", new Vector3(0.60f, 3.05f, 9.20f), new Color(0.72f, 0.84f, 0.98f), 4.6f, 11.5f, LightmapBakeType.Baked, LightShadows.None);
 
-            // Interactive Shutter Trigger Box
-            var leftShutterInteract = new GameObject("ShutterAssembly_Left");
-            leftShutterInteract.transform.SetParent(root.transform, false);
-            leftShutterInteract.transform.localPosition = new Vector3(-4.55f, 1.65f, 0.60f);
-            var shutterCol = leftShutterInteract.AddComponent<BoxCollider>();
-            shutterCol.size = new Vector3(1.2f, 3.0f, 5.2f);
-            shutterCol.isTrigger = true;
-            leftShutterInteract.AddComponent<WorldInteractable>().Configure("vigil_shutter", "拨开钴蓝百叶窗");
-
-            // Soft Volumetric Sunlight Beams streaming diagonally from both shutter pairs (fake SunSlatPatch geometry removed!)
-            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L_Front", new Vector3(-3.35f, 1.65f, -0.55f), new Vector3(3.1f, 1.55f, 1f), new Vector3(0f, 16f, -34f), vigilWarmBeamMat);
-            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_L_Back", new Vector3(-3.45f, 1.60f, 2.05f), new Vector3(2.8f, 1.35f, 1f), new Vector3(0f, 12f, -32f), vigilBeamMat);
-            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_R_Front", new Vector3(3.35f, 1.65f, -0.55f), new Vector3(3.1f, 1.55f, 1f), new Vector3(0f, -16f, 34f), vigilWarmBeamMat);
-            BuildVolumetricBeamQuad(root.transform, "VigilLightShaft_R_Back", new Vector3(3.45f, 1.60f, 2.05f), new Vector3(2.8f, 1.35f, 1f), new Vector3(0f, -12f, 32f), vigilBeamMat);
-
-            // Rebuilt 20-Panel Geodesic Hanging Lantern (canopy at y=4.25, hangs cleanly down to y=3.09m over coffin!)
-            MarkStatic(InstantiateSceneFbx("Vigil_GeodesicLamp.fbx", "VigilGeodesicLamp", root.transform, new Vector3(0f, 4.25f, 1.15f), Vector3.zero, Vector3.one));
-
-            // Rebalanced Interior Lights (Mixed shadow-casting pendant + Baked warm/cobalt fills)
-            AddPointLight(root.transform, "VigilMainPendantLight", new Vector3(0f, 2.95f, 1.15f), new Color(1.0f, 0.90f, 0.62f), 9.0f, 14f, LightmapBakeType.Mixed, LightShadows.Soft);
-            AddPointLight(root.transform, "VigilFrontWarmFill", new Vector3(0.3f, 2.65f, -1.6f), new Color(1.0f, 0.92f, 0.72f), 5.6f, 12f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "VigilCobaltShutterFill", new Vector3(-3.6f, 2.35f, 1.1f), new Color(0.45f, 0.74f, 1.0f), 4.0f, 10f, LightmapBakeType.Baked, LightShadows.None);
-
-            // Rebuilt French Hexagonal Amber Coffin on Twin A-Frame Trestles + 4 Prominent Unscrewed Lid Screws (fake CoffinUltramarineShadowPool removed!)
-            GameObject coffinGo = InstantiateSceneFbx("Vigil_CoffinAssembly.fbx", "CoffinBody", root.transform, new Vector3(0f, 0f, 1.15f), Vector3.zero, Vector3.one);
+            // -----------------------------------------------------------------
+            // CENTER COFFIN, SUNLIT EMPTY RUSH CHAIR & GROUNDED ACTORS (Y = +0.240m)
+            // -----------------------------------------------------------------
+            GameObject coffinGo = InstantiateSceneFbx("Vigil_CoffinAssembly.fbx", "CoffinBody", root.transform, new Vector3(0.60f, 0.24f, 0.40f), Vector3.zero, Vector3.one);
             if (coffinGo == null)
             {
-                coffinGo = CreateFacetedMesh("CoffinBody", root.transform, new Vector3(0f, 0.66f, 1.15f), Vector3.one, Vector3.zero, OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_AmberCoffin"), FacetedMeshFactory.CreateBeveledCoffinMesh("FrenchHexCoffin"));
+                coffinGo = CreateFacetedMesh("CoffinBody", root.transform, new Vector3(0.60f, 0.90f, 0.40f), Vector3.one, Vector3.zero, OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_AmberCoffin"), FacetedMeshFactory.CreateBeveledCoffinMesh("FrenchHexCoffin"));
             }
             MarkStatic(coffinGo);
             var coffinCol = coffinGo.AddComponent<BoxCollider>();
-            coffinCol.center = new Vector3(0f, 0.60f, 0f);
-            coffinCol.size = new Vector3(2.14f, 1.20f, 0.92f);
+            coffinCol.center = new Vector3(0f, 0.62f, 0f);
+            coffinCol.size = new Vector3(2.14f, 1.24f, 0.92f);
             coffinGo.AddComponent<GazeTarget>().Set("CoffinScrews", "未拧紧的亮银色棺木螺丝");
-            coffinGo.AddComponent<WorldInteractable>().Configure("vigil_coffin", "查看棺木与螺丝");
+            coffinGo.AddComponent<WorldInteractable>().Configure("vigil_coffin", "端详松木棺与四枚未拧紧螺丝");
 
-            // Wooden Chairs (static) + Seated Humanoid Actors (dynamic)
-            // Place Nurse beside the tapered right end of the coffin (opposite Caretaker) so her pure-red facial bandage (#E60012) is 100% unobstructed in Act 1!
-            MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", "Chair_Nurse", root.transform, new Vector3(1.38f, 0f, 2.08f), new Vector3(0f, -154f, 0f), Vector3.one));
-            var nurse = SculptedActorBuilder.CreateActor(ActorArchetype.Nurse, "Actor_Nurse", root.transform, new Vector3(1.38f, 0f, 2.08f), -154f, seated: true);
+            // Sunlit Empty Rush Chair Main Trigger: TripoHero/Vigil_RushChair_Tripo.fbx (fallback Vigil_WoodenChair.fbx)
+            GameObject emptyChair = InstantiateTripoOrFallbackFbx(
+                "Vigil_RushChair_Tripo.fbx",
+                "Vigil_WoodenChair.fbx",
+                "VigilSunlitEmptyRushChair",
+                root.transform,
+                new Vector3(-1.45f, 0.24f, -1.65f),
+                new Vector3(0f, 36f, 0f),
+                Vector3.one);
+            if (emptyChair != null)
+            {
+                MarkStatic(emptyChair);
+                var chairCol = emptyChair.AddComponent<BoxCollider>();
+                chairCol.center = new Vector3(0f, 0.46f, 0f);
+                chairCol.size = new Vector3(0.56f, 0.94f, 0.56f);
+                emptyChair.AddComponent<WorldInteractable>().Configure("vigil_empty_chair", "坐上棺木旁的空木椅守灵");
+            }
+            else
+            {
+                AddWorldInspectionTrigger(root.transform, "Trigger_VigilEmptyChair", new Vector3(-1.45f, 0.75f, -1.65f), new Vector3(0.75f, 1.0f, 0.75f), "vigil_empty_chair", "坐上棺木旁的空木椅守灵");
+            }
+
+            // Actor_Nurse seated right of coffin (nudged forward-right for 100% unobstructed #E60012 red facial bandage)
+            MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", "Chair_Nurse", root.transform, new Vector3(2.55f, 0.24f, 0.95f), new Vector3(0f, -140f, 0f), Vector3.one));
+            var nurse = SculptedActorBuilder.CreateActor(ActorArchetype.Nurse, "Actor_Nurse", root.transform, new Vector3(2.55f, 0.24f, 0.95f), -140f, seated: true);
             nurse.AddComponent<GazeTarget>().Set("NurseRedBandage", "护士脸上的正红绷带");
-            nurse.AddComponent<WorldInteractable>().Configure("vigil_nurse", "凝视守灵护士");
+            nurse.AddComponent<WorldInteractable>().Configure("vigil_nurse", "凝视静默织毛线的红绷带护士");
             nurseAnchor = nurse.transform;
 
-            MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", "Chair_Caretaker", root.transform, new Vector3(-1.58f, 0f, 2.18f), new Vector3(0f, 152f, 0f), Vector3.one));
-            var caretaker = SculptedActorBuilder.CreateActor(ActorArchetype.Caretaker, "Actor_Caretaker", root.transform, new Vector3(-1.58f, 0f, 2.18f), 152f, seated: true);
+            // Actor_Caretaker standing upright (Idle_Stand) beside Coffee Side Table against West wall pier holding canary mug
+            var caretaker = SculptedActorBuilder.CreateActor(ActorArchetype.Caretaker, "Actor_Caretaker", root.transform, new Vector3(-3.55f, 0.24f, 0.35f), 95f, seated: false, overrideInitialState: "Idle_Stand");
             caretaker.AddComponent<GazeTarget>().Set("YellowCoffeeCup", "看门人的亮黄色热咖啡杯");
 
-            GameObject coffeeStool = InstantiateSceneFbx("Vigil_SideTableCoffee.fbx", "VigilCoffeeStool", root.transform, new Vector3(-2.12f, 0f, 1.42f), new Vector3(0f, 22f, 0f), Vector3.one);
+            GameObject coffeeStool = InstantiateSceneFbx("Vigil_SideTableCoffee.fbx", "VigilCoffeeStool", root.transform, new Vector3(-3.85f, 0.24f, -0.75f), new Vector3(0f, 18f, 0f), Vector3.one);
             if (coffeeStool == null)
             {
                 coffeeStool = new GameObject("VigilCoffeeStool");
                 coffeeStool.transform.SetParent(root.transform, false);
-                coffeeStool.transform.localPosition = new Vector3(-2.12f, 0f, 1.42f);
+                coffeeStool.transform.localPosition = new Vector3(-3.85f, 0.24f, -0.75f);
             }
             MarkStatic(coffeeStool);
             var stoolCol = coffeeStool.AddComponent<BoxCollider>();
             stoolCol.center = new Vector3(0f, 0.45f, 0f);
             stoolCol.size = new Vector3(0.68f, 0.90f, 0.68f);
-            coffeeStool.AddComponent<WorldInteractable>().Configure("vigil_coffee", "看门人的热牛奶咖啡");
+            coffeeStool.AddComponent<WorldInteractable>().Configure("vigil_coffee", "端起看门人的热牛奶咖啡");
 
-            MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", "Chair_Perez", root.transform, new Vector3(2.45f, 0f, 1.48f), new Vector3(0f, -128f, 0f), Vector3.one));
-            SculptedActorBuilder.CreateActor(ActorArchetype.Perez, "Actor_Perez", root.transform, new Vector3(2.45f, 0f, 1.48f), -128f, seated: true);
-
-            // 4 elderly nursing home friends (mix of Idle_Sit and Mourn_Sob for natural mourning variety!)
-            Vector3[] elderPositions =
+            // 5 Elderly Inmates (Actor_Perez + 4 Elders) seated neatly along East wall X=+5.10, Y=+0.24m
+            var eastInmates = new (ActorArchetype arch, string name, float z, string state)[]
             {
-                new Vector3(-3.82f, 0f, -0.25f),
-                new Vector3(-3.82f, 0f, 2.15f),
-                new Vector3( 3.82f, 0f, -0.25f),
-                new Vector3( 3.82f, 0f, 2.15f)
+                (ActorArchetype.Juror, "Actor_Elder_0", -3.40f, "Idle_Sit"),
+                (ActorArchetype.Juror, "Actor_Elder_1", -1.70f, "Chaplain_Hands"),
+                (ActorArchetype.Perez, "Actor_Perez",    0.00f, null),
+                (ActorArchetype.Juror, "Actor_Elder_2",  1.70f, "Idle_Sit"),
+                (ActorArchetype.Juror, "Actor_Elder_3",  3.40f, "Chaplain_Hands")
             };
-            float[] elderYaws = { 90f, 102f, -90f, -102f };
-            for (int i = 0; i < elderPositions.Length; i++)
+            for (int i = 0; i < eastInmates.Length; i++)
             {
-                MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", $"Chair_Elder_{i}", root.transform, elderPositions[i], new Vector3(0f, elderYaws[i], 0f), Vector3.one));
-                string elderState = (i == 1 || i == 3) ? "Mourn_Sob" : "Idle_Sit";
-                SculptedActorBuilder.CreateActor(ActorArchetype.Juror, $"Actor_Elder_{i}", root.transform, elderPositions[i], elderYaws[i], seated: true, overrideInitialState: elderState);
+                var inm = eastInmates[i];
+                Vector3 pos = new Vector3(5.10f, 0.24f, inm.z);
+                MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", $"Chair_{inm.name}", root.transform, pos, new Vector3(0f, -90f, 0f), Vector3.one));
+                SculptedActorBuilder.CreateActor(inm.arch, inm.name, root.transform, pos, -90f, seated: true, overrideInitialState: inm.state);
             }
 
-            // Light Probe Group covering y = 0.2m ~ 2.4m across gameplay & NPC area
-            AddLightProbeGroup(root.transform, "VigilLightProbes", new Vector3(0f, 1.30f, 0f), new Vector3(8.4f, 2.2f, 7.6f), 5, 3, 5);
+            // 3 LightProbeGroups covering Courtyard, Veranda+Hall, and Pure-Indoor Director Corridor
+            AddLightProbeGroup(root.transform, "VigilProbes_Courtyard",   new Vector3(-16.0f, 1.40f, 0.0f), new Vector3(12.0f, 2.4f, 16.0f), 4, 2, 4);
+            AddLightProbeGroup(root.transform, "VigilProbes_VerandaHall", new Vector3(  0.5f, 1.60f, 0.0f), new Vector3(18.0f, 2.4f, 14.0f), 6, 3, 5);
+            AddLightProbeGroup(root.transform, "VigilProbes_Corridor",    new Vector3(  0.6f, 1.50f, 9.0f), new Vector3( 9.0f, 2.2f,  4.5f), 4, 2, 2);
 
-            // Spawn & Audit Camera Anchors (child Transforms so coordinates never drift)
-            var spawnGo = CreateAnchor("VigilSpawn", root.transform, new Vector3(0f, 0.06f, -2.75f), Vector3.zero);
-            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(0.0f, 1.92f, -2.90f), Vector3.zero);
-            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(0.08f, 1.08f, 1.85f), Vector3.zero);
+            // Spawn & Audit Camera Anchors (per Manifest §1.2 & §4.2)
+            var spawnGo = CreateAnchor("VigilSpawn", root.transform, new Vector3(-18.50f, 0.06f, 0.00f), new Vector3(0f, 90f, 0f));
+            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(-3.20f, 2.05f, -4.40f), Vector3.zero);
+            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3( 1.10f, 1.15f,  1.20f), Vector3.zero);
             playerSpawn = spawnGo.transform;
             return root;
         }
 
         // =========================================================================
-        // ZONE 2: 1:1 CAMUS BELCOURT 6-DISTRICT COASTAL TOWN (z = 120)
-        // ~112m x 96m walkable coastal town (x ∈ [-42, +42], z_local ∈ [-26, +46])
-        // ① South: Meursault's 2F Apartment, Exterior Staircase & Real 2F Balcony (y=4.350m)
-        // ② Center Axis: Rue de Lyon Tramway Avenue, Streetcar, Tram/Bus Stop, Newsstand, Fountain
-        // ③ East Street: Café Céleste Sunlit Terrace & Window Booth
-        // ④ Southeast Corner: Cinéma Fernandel, Raymond's Billiard Bar & Grocer Stall
-        // ⑤ North Waterfront: West Port Bathing Jetty + Floating Raft & East Harbor Crane Pier
-        // ⑥ West Deep Quarter: Old-Town Casbah Stepped Alley, Flying Arch Bridges & Kerosene Lamp
+        // ZONE 2: V3 220m x 185m 3-TIER PARALLEL BELCOURT PORT TOWN (Origin = (0, 0, 420))
+        // Tier 1 (North +Z): West Bathing Cove | Center Sailboat Basin | East Commercial Cargo Port
+        // Tier 2 (Middle):   Horizontal E-W Rue de Lyon Tram Blvd + 3 Palm Sea-Alleys + Meursault 2F Balcony
+        // Tier 3 (South -Z): SW Casbah Stepped Arch Alley + South Terraced Hillside + NE Courthouse Dome
         // =========================================================================
         private static GameObject BuildAlgiersWalkableHubZone(out Transform playerSpawn)
         {
@@ -767,216 +849,124 @@ namespace Outstander.EditorTools
             var warmPlasterMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmPlaster");
             var ochreMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
             var creamMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
+            var sandMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SunGoldSand");
             var cobaltShutterMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CobaltShutter");
             var turqShutterMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseShutter");
             var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
             var ironMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WroughtIron");
+            var seaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseSea");
             var deepSeaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_DeepOcean");
             var emberMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Accent_NurseRed");
             var brassMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_BrassGold");
             var slateMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_ActorCoolSlate");
 
             // ---------------------------------------------------------------------
-            // 0. TOWN PAVING & GROUND PLANE (x ∈ [-42, +42], z_local ∈ [-27, +26.2])
+            // 0. TOWN BASE GROUND, CONTINUOUS OCHRE HILLSIDE TERRAIN, RUE DE LYON & CORNICHE
             // ---------------------------------------------------------------------
-            MarkStatic(CreateFacetedCube("PlazaGroundCollider", root.transform, new Vector3(0f, -0.10f, -0.4f), new Vector3(84f, 0.20f, 53.2f), Vector3.zero, warmPlasterMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CenterAvenueBand", root.transform, new Vector3(0f, 0.005f, 1.5f), new Vector3(12.6f, 0.015f, 45.5f), Vector3.zero, ochreMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("SidewalkLeft", root.transform, new Vector3(-9.65f, 0.015f, 0.5f), new Vector3(6.7f, 0.03f, 46.0f), Vector3.zero, creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("SidewalkRight", root.transform, new Vector3(9.65f, 0.015f, 0.5f), new Vector3(6.7f, 0.03f, 46.0f), Vector3.zero, creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("EastTerracePaving", root.transform, new Vector3(18.5f, 0.015f, -2.5f), new Vector3(12.5f, 0.03f, 40.0f), Vector3.zero, creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("OldTownAlleyCobble", root.transform, new Vector3(-22.5f, 0.015f, 4.5f), new Vector3(20.0f, 0.03f, 34.0f), Vector3.zero, ochreMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("HarborPromenadeStrip", root.transform, new Vector3(0f, 0.02f, 23.6f), new Vector3(76f, 0.04f, 5.2f), Vector3.zero, creamMat, keepCollider: false));
+            // Continuous ochre Mediterranean terrain base slab across South/SW Hillside & Casbah (X ∈ [-120, +120], Z ∈ [-105, +35], top Y = -0.15m)
+            MarkStatic(CreateFacetedCube("BelcourtHillsideTerrainBase", root.transform, new Vector3(0f, -0.35f, -35.0f), new Vector3(240f, 0.40f, 140.0f), Vector3.zero, ochreMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("BelcourtGroundCollider", root.transform, new Vector3(0f, -0.10f, 4.0f), new Vector3(212f, 0.20f, 64.0f), Vector3.zero, warmPlasterMat, keepCollider: true));
+            // Horizontal East-West Rue de Lyon roadway Z ∈ [-5.0, +9.0]
+            MarkStatic(CreateFacetedCube("RueDeLyonRoadwayEW", root.transform, new Vector3(0f, 0.005f, 2.0f), new Vector3(200f, 0.014f, 14.0f), Vector3.zero, ochreMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonSidewalk_S", root.transform, new Vector3(0f, 0.015f, -7.5f), new Vector3(200f, 0.030f, 5.2f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonSidewalk_N", root.transform, new Vector3(0f, 0.015f, 11.5f), new Vector3(200f, 0.030f, 5.2f), Vector3.zero, creamMat, keepCollider: false));
+            // 3 Perpendicular Palm Sea-Alleys connecting Rue de Lyon to Corniche (X = -56, -4, +54)
+            MarkStatic(CreateFacetedCube("SeaAlleyPaving_West",   root.transform, new Vector3(-56.0f, 0.015f, 20.0f), new Vector3(7.6f, 0.030f, 13.0f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("SeaAlleyPaving_Center", root.transform, new Vector3( -4.0f, 0.015f, 20.0f), new Vector3(7.6f, 0.030f, 13.0f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("SeaAlleyPaving_East",   root.transform, new Vector3( 54.0f, 0.015f, 20.0f), new Vector3(10.4f, 0.030f, 13.0f), Vector3.zero, creamMat, keepCollider: false));
+            // Corniche Palm Promenade Z ∈ [+26.0, +36.0], Y = +0.040m
+            MarkStatic(CreateFacetedCube("CornichePromenadeSlab", root.transform, new Vector3(0f, 0.020f, 31.0f), new Vector3(198f, 0.040f, 10.2f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CornicheSeawallBulkhead", root.transform, new Vector3(0f, -0.95f, 36.0f), new Vector3(204f, 1.90f, 0.65f), Vector3.zero, creamMat, keepCollider: false));
 
             // ---------------------------------------------------------------------
-            // ① SOUTH DISTRICT: MEURSAULT'S 2-STORY APARTMENT, EXTERIOR STAIRCASE
-            //    & REAL WALKABLE 2ND-FLOOR BALCONY (y = 4.350m)
+            // TIER 1: NORTH 3-BASIN MEDITERRANEAN WATERFRONT (Z ∈ [+26, +95])
             // ---------------------------------------------------------------------
-            float[] southXs = { -22.95f, -13.77f, -4.59f, 4.59f, 13.77f, 22.95f };
-            for (int i = 0; i < southXs.Length; i++)
+            // Widened Turquoise Harbor Sea (X ∈ [-260, +260], Z ∈ [+32, +190]) & Deep Cobalt Horizon (X ∈ [-360, +360], Z ∈ [+130, +340])
+            MarkStatic(CreateFacetedCube("AlgiersTurquoiseHarborSea", root.transform, new Vector3(0f, -0.52f, 111.0f), new Vector3(520f, 0.16f, 158.0f), Vector3.zero, seaMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("AlgiersDeepSeaHorizon", root.transform, new Vector3(0f, -0.78f, 235.0f), new Vector3(720f, 0.24f, 210.0f), Vector3.zero, deepSeaMat, keepCollider: false));
+
+            // Modular Corniche Balustrades along Z = +35.8 (open at West Cove steps X∈[-66,-58] and East Cargo Quay X>=+34)
+            float[] balustradeXs = { -92f, -84f, -76f, -69.5f, -52f, -44f, -36f, -28f, -20f, -12f, -4f, 4f, 12f, 20f, 28f };
+            for (int i = 0; i < balustradeXs.Length; i++)
             {
-                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"SouthArcade_{i}", root.transform, new Vector3(southXs[i], 0f, -24.60f), Vector3.zero, Vector3.one));
-            }
-            AddInvisibleBoxCollider(root.transform, "SouthWallCollider", new Vector3(0f, 4.6f, -24.4f), new Vector3(66f, 9.2f, 3.2f));
-
-            // Exterior cream-stone staircase rising y=0 -> exact y=4.350m (open -X/+X landing at z∈[-22.26, -20.06], x∈[-9.20, -6.00])
-            MarkStatic(InstantiateSceneFbx("Algiers_ExteriorStaircase.fbx", "MeursaultExteriorStaircase", root.transform, new Vector3(-7.60f, 0f, -12.70f), new Vector3(0f, 180f, 0f), Vector3.one));
-            // Smooth CharacterController-friendly sloped stair ramp collider (normal offset -0.09m so top face sits flush along treads)
-            AddSlopedBoxCollider(root.transform, "StaircaseWalkRampCollider", new Vector3(-7.60f, 2.09f, -16.42f), new Vector3(1.88f, 0.18f, 8.62f), new Vector3(29.53f, 0f, 0f));
-            AddSlopedBoxCollider(root.transform, "StaircaseGuardLeft", new Vector3(-8.64f, 2.85f, -16.38f), new Vector3(0.18f, 1.35f, 8.55f), new Vector3(29.53f, 0f, 0f));
-            AddSlopedBoxCollider(root.transform, "StaircaseGuardRight", new Vector3(-6.56f, 2.85f, -16.38f), new Vector3(0.18f, 1.35f, 8.55f), new Vector3(29.53f, 0f, 0f));
-
-            // Continuous 2F Corridor Slabs joining staircase landing seamlessly at exact y = 4.350m (zero Z-fighting on landing)
-            MarkStatic(CreateFacetedCube("SecondFloorCorridor_East", root.transform, new Vector3(1.50f, 4.21f, -21.18f), new Vector3(15.0f, 0.28f, 2.24f), Vector3.zero, creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("SecondFloorCorridor_West", root.transform, new Vector3(-10.35f, 4.21f, -21.18f), new Vector3(2.30f, 0.28f, 2.24f), Vector3.zero, creamMat, keepCollider: false));
-            // Single seamless flat 2F corridor floor collider (top flush at exact y = 4.350m)
-            AddInvisibleBoxCollider(root.transform, "SecondFloorCorridorCollider", new Vector3(-1.25f, 4.21f, -21.18f), new Vector3(20.6f, 0.28f, 2.28f));
-
-            // Colonnade piers supporting the 2F corridor deck cleanly down to y = 0
-            float[] pierXs = { -11.15f, -3.75f, 3.75f, 8.65f };
-            for (int p = 0; p < pierXs.Length; p++)
-            {
-                MarkStatic(CreateFacetedCube($"SecondFloorPier_{p}", root.transform, new Vector3(pierXs[p], 2.04f, -20.22f), new Vector3(0.34f, 4.08f, 0.34f), Vector3.zero, creamMat, keepCollider: true));
+                GameObject bal = InstantiateSceneFbx("Algiers_CornicheBalustrade.fbx", $"CornicheBalustrade_{i}", root.transform, new Vector3(balustradeXs[i], 0.04f, 35.8f), Vector3.zero, Vector3.one);
+                if (bal != null)
+                {
+                    MarkStatic(bal);
+                    AddInvisibleBoxCollider(bal.transform, "BalustradeCol", new Vector3(0f, 0.58f, 0f), new Vector3(8.0f, 1.15f, 0.48f));
+                }
             }
 
-            // 2F Corridor wrought-iron guard rails (leaving x ∈ [-3.47, +3.47] WIDE OPEN onto Meursault's Balcony!)
-            BuildCorridorIronRail(root.transform, "CorridorRail_FarWest", new Vector3(-10.35f, 4.35f, -20.10f), 2.30f, ironMat, brassMat);
-            BuildCorridorIronRail(root.transform, "CorridorRail_MidWest", new Vector3(-4.74f, 4.35f, -20.10f), 2.52f, ironMat, brassMat);
-            BuildCorridorIronRail(root.transform, "CorridorRail_East", new Vector3(6.24f, 4.35f, -20.10f), 5.52f, ironMat, brassMat);
-            // End-cap iron rails & invisible fall-prevention colliders at x = -11.48 and x = +8.98
-            AddInvisibleBoxCollider(root.transform, "CorridorEndGuard_W", new Vector3(-11.50f, 5.10f, -21.18f), new Vector3(0.18f, 1.50f, 2.30f));
-            AddInvisibleBoxCollider(root.transform, "CorridorEndGuard_E", new Vector3(9.00f, 5.10f, -21.18f), new Vector3(0.18f, 1.50f, 2.30f));
-            AddInvisibleBoxCollider(root.transform, "CorridorBackGuard", new Vector3(-1.25f, 5.10f, -22.36f), new Vector3(20.6f, 1.50f, 0.18f));
-
-            // 2F Apartment Doors along the corridor (Salamano west, Meursault center, Raymond east)
-            BuildApartmentDoor(root.transform, "Door_2F_Salamano", new Vector3(-10.25f, 4.35f, -22.30f), woodMat, creamMat, brassMat);
-            BuildApartmentDoor(root.transform, "Door_2F_Meursault", new Vector3(0.00f, 4.35f, -22.30f), woodMat, creamMat, brassMat);
-            BuildApartmentDoor(root.transform, "Door_2F_Raymond", new Vector3(6.40f, 4.35f, -22.30f), woodMat, creamMat, brassMat);
-
-            // Real Overhanging 2nd-Floor Iron Balcony (placed at y=4.11f -> top slab flush at EXACT y=4.350m!)
-            MarkStatic(InstantiateSceneFbx("Algiers_OverhangingBalcony.fbx", "MeursaultOverhangingBalcony", root.transform, new Vector3(0.0f, 4.11f, -20.10f), Vector3.zero, Vector3.one));
-            AddInvisibleBoxCollider(root.transform, "BalconyFloorCollider", new Vector3(0.0f, 4.23f, -19.05f), new Vector3(7.12f, 0.24f, 2.12f));
-            AddInvisibleBoxCollider(root.transform, "BalconyRailFrontCollider", new Vector3(0.0f, 5.05f, -18.02f), new Vector3(7.12f, 1.40f, 0.16f));
-            AddInvisibleBoxCollider(root.transform, "BalconyRailLeftCollider", new Vector3(-3.52f, 5.05f, -19.05f), new Vector3(0.16f, 1.40f, 2.12f));
-            AddInvisibleBoxCollider(root.transform, "BalconyRailRightCollider", new Vector3(3.52f, 5.05f, -19.05f), new Vector3(0.16f, 1.40f, 2.12f));
-
-            // Balcony Railing [E] Inspection Trigger overlooking Rue de Lyon & Cinéma Fernandel
-            AddWorldInspectionTrigger(root.transform, "Inspect_BalconyRailing", new Vector3(1.45f, 4.95f, -18.30f), new Vector3(2.4f, 1.2f, 0.9f), "algiers_railing", "扶着滚烫的二楼铁艺栏杆俯瞰街区");
-
-            // Ground-Floor White Stone Apartment Entry Steps (Ending 3D sunlit reunion landmark!)
-            MarkStatic(CreateFacetedCube("ApartmentWhiteStep_1", root.transform, new Vector3(0.0f, 0.08f, -19.0f), new Vector3(4.6f, 0.16f, 1.3f), Vector3.zero, creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("ApartmentWhiteStep_2", root.transform, new Vector3(0.0f, 0.18f, -19.6f), new Vector3(4.0f, 0.16f, 0.7f), Vector3.zero, creamMat, keepCollider: false));
-
-            // ---------------------------------------------------------------------
-            // ② CENTER AXIS: RUE DE LYON TRAMWAY AVENUE, STREETCAR, TRAM/BUS STOP,
-            //    NEWSSTAND KIOSK & CORNER FOUNTAIN
-            // ---------------------------------------------------------------------
-            MarkStatic(CreateFacetedCube("TramTrack_L", root.transform, new Vector3(-3.3f, 0.016f, 2.75f), new Vector3(0.08f, 0.02f, 37.5f), Vector3.zero, ironMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("TramTrack_R", root.transform, new Vector3(-1.9f, 0.016f, 2.75f), new Vector3(0.08f, 0.02f, 37.5f), Vector3.zero, ironMat, keepCollider: false));
-
-            // 4 Overhead Tramway Catenary Arches (contact wire continuous at exact y = 3.850m over x = -2.60)
-            float[] catenaryZs = { -10.5f, -2.5f, 5.5f, 13.5f };
-            for (int c = 0; c < catenaryZs.Length; c++)
+            // 12 Corniche Date Palms along Z = +32.5 + Sea-Alley Palms framing all 3 north-south sightlines
+            float[] cornichePalmXs = { -90f, -76f, -50f, -34f, -18f, -8f, 4f, 18f, 32f, 44f, 62f, 82f };
+            for (int p = 0; p < cornichePalmXs.Length; p++)
             {
-                MarkStatic(InstantiateSceneFbx("Algiers_CatenaryArch.fbx", $"AlgiersCatenaryArch_{c}", root.transform, new Vector3(0f, 0f, catenaryZs[c]), Vector3.zero, Vector3.one));
+                float sc = 0.96f + (p % 4) * 0.05f;
+                MarkStatic(InstantiateSceneFbx("Algiers_PalmTree.fbx", $"CornichePalm_{p}", root.transform, new Vector3(cornichePalmXs[p], 0.04f, 32.5f), new Vector3(0f, p * 37f, 0f), Vector3.one * sc));
+            }
+            Vector3[] alleyPalmPos =
+            {
+                new Vector3(-59.2f, 0.03f, 16.5f), new Vector3(-52.8f, 0.03f, 16.5f),
+                new Vector3(-59.2f, 0.03f, 22.8f), new Vector3(-52.8f, 0.03f, 22.8f),
+                new Vector3( -7.2f, 0.03f, 16.5f), new Vector3( -0.8f, 0.03f, 16.5f),
+                new Vector3( -7.2f, 0.03f, 22.8f), new Vector3( -0.8f, 0.03f, 22.8f),
+                new Vector3( 49.4f, 0.03f, 17.5f), new Vector3( 58.6f, 0.03f, 17.5f),
+                new Vector3( 49.4f, 0.03f, 23.5f), new Vector3( 58.6f, 0.03f, 23.5f)
+            };
+            for (int p = 0; p < alleyPalmPos.Length; p++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_PalmTree.fbx", $"SeaAlleyPalm_{p}", root.transform, alleyPalmPos[p], new Vector3(0f, p * 49f, 0f), Vector3.one * (0.94f + (p % 3) * 0.06f)));
             }
 
-            // Vintage 1940s Algiers Streetcar patrolling Rue de Lyon (dynamic - NEVER static!)
-            GameObject tram = InstantiateSceneFbx("Algiers_Streetcar.fbx", "AlgiersStreetcar", root.transform, new Vector3(-2.6f, 0f, 2.0f), Vector3.zero, Vector3.one);
-            if (tram != null)
+            // --- TIER 1A: WEST BATHING COVE (Bains du Port, X ∈ [-105, -34]) ---
+            MarkStatic(CreateFacetedCube("WestCoveBeachSand", root.transform, new Vector3(-66.0f, -0.06f, 39.6f), new Vector3(58.0f, 0.14f, 7.2f), Vector3.zero, sandMat, keepCollider: true));
+            // Curving Ochre/Terracotta Reef Promontories shielding West Bathing Cove
+            var coveRocks = new (string name, Vector3 pos, float yaw, Vector3 scale)[]
             {
-                var tramCol = tram.AddComponent<BoxCollider>();
-                tramCol.center = new Vector3(0f, 1.45f, 0f);
-                tramCol.size = new Vector3(2.20f, 2.90f, 5.85f);
-                var patrol = tram.AddComponent<StreetcarPatrol>();
-                patrol.Configure(-10.5f, 16.5f, 1.55f, 5.2f);
+                ("WestCoveRock_W1", new Vector3(-98.0f, -0.45f, 52.0f),  22f, Vector3.one),
+                ("WestCoveRock_W2", new Vector3(-102.0f,-0.45f, 66.0f), -15f, new Vector3(1.10f, 1.05f, 1.15f)),
+                ("WestCoveRock_E1", new Vector3(-36.0f, -0.45f, 54.0f), -28f, Vector3.one),
+                ("WestCoveRock_E2", new Vector3(-34.0f, -0.45f, 68.0f),  12f, new Vector3(0.95f, 0.90f, 1.05f))
+            };
+            for (int r = 0; r < coveRocks.Length; r++)
+            {
+                var cr = coveRocks[r];
+                GameObject rk = InstantiateSceneFbx("Algiers_CoveBreakwaterRock.fbx", cr.name, root.transform, cr.pos, new Vector3(0f, cr.yaw, 0f), cr.scale);
+                if (rk != null)
+                {
+                    MarkStatic(rk);
+                    AddInvisibleBoxCollider(rk.transform, "RockCol", new Vector3(0f, 2.4f, 0f), new Vector3(14.0f, 5.0f, 10.5f));
+                }
             }
 
-            // Tram & Suburban Beach Bus Stop Shelter (open front +Z -> rotated +90° to face east across Rue de Lyon!)
-            GameObject busStop = InstantiateSceneFbx("Algiers_TramBusStop.fbx", "AlgiersTramBusStop", root.transform, new Vector3(-8.20f, 0.03f, 5.80f), new Vector3(0f, 90f, 0f), Vector3.one);
-            if (busStop != null)
+            // 2× ChangingCabanaRow (6 total striped blue/white cabanas facing +Z sea along Z = +39.5)
+            float[] cabanaXs = { -73.0f, -52.0f };
+            for (int cb = 0; cb < cabanaXs.Length; cb++)
             {
-                MarkStatic(busStop);
-                AddInvisibleBoxCollider(busStop.transform, "TramStopBackSolid", new Vector3(0f, 1.30f, -0.76f), new Vector3(4.3f, 2.6f, 0.28f));
-                AddWorldInspectionTrigger(busStop.transform, "Inspect_TramBusStop", new Vector3(0f, 1.20f, 0.55f), new Vector3(4.6f, 2.4f, 1.8f), "belcourt_busstop", "查看电车与周日海滩巴士时刻表");
+                GameObject cab = InstantiateSceneFbx("Algiers_ChangingCabanaRow.fbx", $"WestCoveCabanaRow_{cb}", root.transform, new Vector3(cabanaXs[cb], 0.00f, 39.5f), Vector3.zero, Vector3.one);
+                if (cab != null)
+                {
+                    MarkStatic(cab);
+                    AddInvisibleBoxCollider(cab.transform, "CabanaSolid", new Vector3(0f, 1.40f, 0f), new Vector3(4.80f, 2.80f, 2.00f));
+                }
             }
 
-            // 2 Subtle Dark-Shadow Smoking Silhouettes opposite the Tram Stop (activated during Raymond Beat 2 / Days 11-17!)
-            var shadowGroup = new GameObject("Algiers_TramShadowFigures");
-            shadowGroup.transform.SetParent(root.transform, false);
-            BuildTramShadowSilhouette(shadowGroup.transform, "TramShadow_A", new Vector3(7.9f, 0.03f, 4.9f), -84f, slateMat, emberMat);
-            BuildTramShadowSilhouette(shadowGroup.transform, "TramShadow_B", new Vector3(8.5f, 0.03f, 6.6f), -98f, slateMat, emberMat);
-            shadowGroup.SetActive(false);
+            // Walkable West Bathing Jetty extending from Corniche Z=+36.0 smoothly to Z=+58.5 (deck top Y=+0.550m!)
+            // Approach boardwalk Z∈[+36.4,+48.2] + Algiers_BathingJettyRaft at (-62.0, 0.0, +48.1) ending at Z=+58.5!
+            MarkStatic(CreateFacetedCube("WestJettyApproachDeck", root.transform, new Vector3(-62.0f, 0.48f, 42.3f), new Vector3(3.80f, 0.14f, 11.8f), Vector3.zero, woodMat, keepCollider: false));
+            AddInvisibleBoxCollider(root.transform, "WestJettyApproachCol", new Vector3(-62.0f, 0.275f, 42.3f), new Vector3(3.80f, 0.55f, 11.8f));
+            AddSlopedBoxCollider(root.transform, "WestJettyCornicheRamp", new Vector3(-62.0f, 0.24f, 35.85f), new Vector3(4.20f, 0.14f, 1.35f), new Vector3(-24.5f, 0f, 0f));
+            AddInvisibleBoxCollider(root.transform, "WestJettyApproachGuardW", new Vector3(-63.95f, 1.35f, 42.3f), new Vector3(0.16f, 1.60f, 11.8f));
+            AddInvisibleBoxCollider(root.transform, "WestJettyApproachGuardE", new Vector3(-60.05f, 1.35f, 42.3f), new Vector3(0.16f, 1.60f, 11.8f));
 
-            // Octagonal French Corner Newsstand Kiosk (northeast Rue de Lyon corner)
-            GameObject newsstand = InstantiateSceneFbx("Algiers_NewsstandKiosk.fbx", "AlgiersNewsstandKiosk", root.transform, new Vector3(8.40f, 0.03f, 15.20f), new Vector3(0f, -135f, 0f), Vector3.one);
-            if (newsstand != null)
-            {
-                MarkStatic(newsstand);
-                AddInvisibleBoxCollider(newsstand.transform, "NewsstandSolid", new Vector3(0f, 1.50f, 0f), new Vector3(2.2f, 3.0f, 2.2f));
-                AddWorldInspectionTrigger(newsstand.transform, "Inspect_Newsstand", new Vector3(0f, 1.25f, 0.45f), new Vector3(2.8f, 2.4f, 2.8f), "belcourt_newsstand", "翻看报刊亭《阿尔及尔晚报》与节目单");
-            }
-
-            // Octagonal Corner Drinking Fountain (northwest plaza intersection near Old-Town alley & Harbor Promenade)
-            GameObject fountain = InstantiateSceneFbx("Algiers_CornerFountain.fbx", "AlgiersCornerFountain", root.transform, new Vector3(-8.40f, 0.03f, 16.00f), Vector3.zero, Vector3.one);
-            if (fountain != null)
-            {
-                MarkStatic(fountain);
-                AddInvisibleBoxCollider(fountain.transform, "FountainSolid", new Vector3(0f, 0.90f, 0f), new Vector3(2.0f, 1.8f, 2.0f));
-                AddWorldInspectionTrigger(fountain.transform, "Inspect_Fountain", new Vector3(0f, 1.0f, 0f), new Vector3(2.9f, 2.0f, 2.9f), "belcourt_fountain", "掬一捧街角石砌喷泉凉水");
-            }
-
-            // ---------------------------------------------------------------------
-            // ③ EAST STREET: CAFÉ CÉLESTE SUNLIT RESTAURANT TERRACE
-            // ---------------------------------------------------------------------
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_Cafe_S", root.transform, new Vector3(21.5f, 0f, 2.40f), new Vector3(0f, -90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_Cafe_N", root.transform, new Vector3(21.5f, 0f, 11.64f), new Vector3(0f, -90f, 0f), Vector3.one));
-
-            // Café Céleste Striped Cobalt Awning, Signboard, Menu Easel & Dusk Warm Interior Glow
-            MarkStatic(CreateFacetedCube("CafeCelesteAwningBase", root.transform, new Vector3(18.70f, 3.28f, 6.20f), new Vector3(2.6f, 0.14f, 9.2f), new Vector3(0f, 0f, 18f), cobaltShutterMat, keepCollider: false));
-            for (int st = 0; st < 6; st++)
-            {
-                MarkStatic(CreateFacetedCube($"CafeAwningStripe_{st}", root.transform, new Vector3(18.68f, 3.35f, 2.35f + st * 1.54f), new Vector3(2.62f, 0.08f, 0.76f), new Vector3(0f, 0f, 18f), creamMat, keepCollider: false));
-            }
-            MarkStatic(CreateFacetedCube("CafeSignBoard", root.transform, new Vector3(19.85f, 4.02f, 6.20f), new Vector3(0.16f, 0.62f, 4.6f), Vector3.zero, cobaltShutterMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("CafeMenuEasel", root.transform, new Vector3(15.95f, 0.65f, 1.95f), new Vector3(0.08f, 1.15f, 0.62f), new Vector3(0f, -22f, 8f), woodMat, keepCollider: false));
-            var celesteGlow = AddPointLight(root.transform, "CafeCelesteWarmLight", new Vector3(17.4f, 2.65f, 6.2f), new Color(1.0f, 0.76f, 0.36f), 6.8f, 11.5f, LightmapBakeType.Realtime, LightShadows.None);
-            celesteGlow.enabled = false;
-
-            // Sunlit Terrace Bistro Tables
-            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_1", root.transform, new Vector3(16.90f, 0.03f, 3.90f), new Vector3(0f, 155f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_2", root.transform, new Vector3(14.10f, 0.03f, 6.60f), new Vector3(0f, 118f, 0f), Vector3.one));
-
-            // ---------------------------------------------------------------------
-            // ④ SOUTHEAST CORNER: CINÉMA FERNANDEL, RAYMOND'S BILLIARD BAR & GROCER
-            // ---------------------------------------------------------------------
-            // Cinéma Fernandel (9.20m x 9.40m flush with EastArcade_Cafe_S at z = -2.24 -> spans z ∈ [-11.44, -2.24])
-            GameObject cinema = InstantiateSceneFbx("Algiers_CinemaFacade.fbx", "AlgiersCinemaFernandel", root.transform, new Vector3(21.5f, 0f, -6.84f), new Vector3(0f, -90f, 0f), Vector3.one);
-            if (cinema != null)
-            {
-                MarkStatic(cinema);
-                AddWorldInspectionTrigger(cinema.transform, "Inspect_Cinema", new Vector3(0f, 1.50f, 2.40f), new Vector3(6.8f, 3.0f, 2.6f), "belcourt_cinema", "驻足费尔南德尔滑稽影院门廊与海报橱窗");
-            }
-            AddPointLight(root.transform, "CinemaMarqueeLight", new Vector3(17.5f, 3.25f, -6.84f), new Color(1.0f, 0.80f, 0.40f), 6.2f, 11.0f, LightmapBakeType.Baked, LightShadows.None);
-
-            // Raymond's Billiard Bar Arcade flush south of Cinéma Fernandel
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "EastArcade_Billiard", root.transform, new Vector3(21.5f, 0f, -16.08f), new Vector3(0f, -90f, 0f), Vector3.one));
-            MarkStatic(CreateFacetedCube("RaymondBarAwning", root.transform, new Vector3(18.80f, 3.20f, -15.6f), new Vector3(2.2f, 0.14f, 4.8f), new Vector3(0f, 0f, 16f), terracottaDarkMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("RaymondBarSign", root.transform, new Vector3(19.85f, 3.88f, -15.6f), new Vector3(0.16f, 0.50f, 3.0f), Vector3.zero, brassMat, keepCollider: false));
-            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "RaymondBarTable", root.transform, new Vector3(17.6f, 0.03f, -13.8f), new Vector3(0f, -125f, 0f), Vector3.one));
-
-            // Corner Grocer Stall beside Cinema / Billiard corner
-            GameObject grocer = InstantiateSceneFbx("Algiers_GrocerStall.fbx", "AlgiersGrocerStall", root.transform, new Vector3(15.20f, 0.03f, -19.50f), new Vector3(0f, -22f, 0f), Vector3.one);
-            if (grocer != null)
-            {
-                MarkStatic(grocer);
-                AddInvisibleBoxCollider(grocer.transform, "GrocerSolid", new Vector3(0f, 1.20f, -0.10f), new Vector3(3.7f, 2.4f, 1.5f));
-                AddWorldInspectionTrigger(grocer.transform, "Inspect_Grocer", new Vector3(0f, 1.15f, 0.95f), new Vector3(4.2f, 2.2f, 1.8f), "belcourt_grocer", "查看街角杂货铺柑橘木箱与卷帘");
-            }
-            AddInvisibleBoxCollider(root.transform, "EastWallCollider", new Vector3(21.0f, 4.6f, -2.5f), new Vector3(2.2f, 9.2f, 42f));
-
-            // ---------------------------------------------------------------------
-            // ⑤ NORTH WATERFRONT: HARBOR PROMENADE, WEST BATHING JETTY + RAFT,
-            //    EAST SHIPPING OFFICE + HARBOR CRANE PIER, MEDITERRANEAN SEA + 5 SAILBOATS
-            // ---------------------------------------------------------------------
-            // Continuous Harbor Seawall along z = 26.0 (leaving 4.8m open entrance at x ∈ [-18.4, -13.6] onto West Bathing Jetty!)
-            MarkStatic(CreateFacetedCube("HarborSeawall_FarWest", root.transform, new Vector3(-28.2f, 0.52f, 26.0f), new Vector3(19.6f, 1.04f, 0.48f), Vector3.zero, creamMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("HarborSeawall_Center", root.transform, new Vector3(-0.55f, 0.52f, 26.0f), new Vector3(26.1f, 1.04f, 0.48f), Vector3.zero, creamMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("HarborSeawall_EastCurb", root.transform, new Vector3(33.75f, 0.52f, 26.0f), new Vector3(8.5f, 1.04f, 0.48f), Vector3.zero, creamMat, keepCollider: true));
-
-            // West Port Bathing Jetty extending seaward from z = 26.0 to z = 38.26 (exact deck top y = 0.550m!)
-            GameObject jetty = InstantiateSceneFbx("Algiers_BathingJettyRaft.fbx", "AlgiersWestBathingJetty", root.transform, new Vector3(-16.0f, 0f, 26.96f), Vector3.zero, Vector3.one);
+            GameObject jetty = InstantiateSceneFbx("Algiers_BathingJettyRaft.fbx", "AlgiersWestBathingJetty", root.transform, new Vector3(-62.0f, 0f, 48.1f), Vector3.zero, Vector3.one);
             if (jetty != null)
             {
                 MarkStatic(jetty);
-                // Smooth walkable ramp up shoreward stone steps (z: -0.96 -> 0.00, y: 0.00 -> 0.55m)
-                AddSlopedBoxCollider(jetty.transform, "JettyShoreRampCollider", new Vector3(0f, 0.22f, -0.48f), new Vector3(4.6f, 0.14f, 1.15f), new Vector3(-29.8f, 0f, 0f));
-                // Flat walkable deck colliders at exact top y = 0.550m
                 AddInvisibleBoxCollider(jetty.transform, "JettyCabanaDeckCollider", new Vector3(0f, 0.275f, 2.20f), new Vector3(5.6f, 0.55f, 4.40f));
                 AddInvisibleBoxCollider(jetty.transform, "JettySeawardPierCollider", new Vector3(0f, 0.275f, 7.40f), new Vector3(3.6f, 0.55f, 6.00f));
-                // Cabana solid footprints (leaving central 2.0m walkway wide open!)
                 AddInvisibleBoxCollider(jetty.transform, "JettyCabanaLeftSolid", new Vector3(-1.96f, 1.65f, 2.25f), new Vector3(1.48f, 2.25f, 1.76f));
                 AddInvisibleBoxCollider(jetty.transform, "JettyCabanaRightSolid", new Vector3(1.96f, 1.65f, 2.25f), new Vector3(1.48f, 2.25f, 1.76f));
-                // Subtle water-edge invisible rails so player stays safely on the pier
                 AddInvisibleBoxCollider(jetty.transform, "JettyGuardLeft", new Vector3(-1.86f, 1.35f, 7.40f), new Vector3(0.14f, 1.60f, 6.20f));
                 AddInvisibleBoxCollider(jetty.transform, "JettyGuardRight", new Vector3(1.86f, 1.35f, 7.40f), new Vector3(0.14f, 1.60f, 6.20f));
                 AddInvisibleBoxCollider(jetty.transform, "JettyGuardEnd", new Vector3(0f, 1.35f, 10.45f), new Vector3(3.7f, 1.60f, 0.16f));
@@ -984,242 +974,593 @@ namespace Outstander.EditorTools
                 AddInvisibleBoxCollider(jetty.transform, "JettySideGuardE", new Vector3(2.85f, 1.35f, 2.20f), new Vector3(0.14f, 1.60f, 4.50f));
             }
 
-            // Floating Bathing Raft bobbing gently beside West Jetty in turquoise water + [E] inspection trigger
-            MarkStatic(InstantiateSceneFbx("Algiers_BathingRaft.fbx", "AlgiersFloatingBathingRaft", root.transform, new Vector3(-21.2f, -0.34f, 36.2f), new Vector3(0f, 18f, 0f), Vector3.one));
-            AddWorldInspectionTrigger(root.transform, "Inspect_BathingRaft", new Vector3(-17.1f, 1.25f, 35.4f), new Vector3(2.4f, 2.0f, 2.8f), "belcourt_raft", "俯望海滨浴场木筏与松石绿海水");
+            // Floating Bathing Raft beside West Jetty + leisure_raft_swim & belcourt_raft triggers
+            MarkStatic(InstantiateSceneFbx("Algiers_BathingRaft.fbx", "AlgiersFloatingBathingRaft", root.transform, new Vector3(-69.5f, -0.34f, 63.5f), new Vector3(0f, 18f, 0f), Vector3.one));
+            AddWorldInspectionTrigger(root.transform, "Trigger_LeisureRaftSwim", new Vector3(-69.50f, 0.80f, 63.50f), new Vector3(4.2f, 2.2f, 4.2f), "leisure_raft_swim", "登上西湾浮木筏听海浪晒太阳");
+            AddWorldInspectionTrigger(root.transform, "Inspect_BathingRaft", new Vector3(-63.10f, 1.25f, 56.50f), new Vector3(3.2f, 2.2f, 3.4f), "belcourt_raft", "俯望西湾海滨浴场浮木筏");
 
-            // East Harbor Cargo Quay Apron + Bulkhead Skirt + Shipping Office Portico + 7.7m Lattice Cargo Crane Pier
-            MarkStatic(CreateFacetedCube("HarborQuayBulkhead", root.transform, new Vector3(0f, -0.78f, 26.02f), new Vector3(76f, 1.56f, 0.56f), Vector3.zero, creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("EastCargoQuayApron", root.transform, new Vector3(22.0f, -0.02f, 26.8f), new Vector3(15.2f, 0.16f, 6.4f), Vector3.zero, creamMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("EastQuayBulkhead", root.transform, new Vector3(22.0f, -0.78f, 29.88f), new Vector3(15.2f, 1.56f, 0.50f), Vector3.zero, creamMat, keepCollider: false));
-            AddInvisibleBoxCollider(root.transform, "EastQuayNorthGuard", new Vector3(22.0f, 0.90f, 30.05f), new Vector3(15.4f, 1.80f, 0.25f));
-            AddInvisibleBoxCollider(root.transform, "EastQuayWestGuard", new Vector3(14.35f, 0.90f, 28.0f), new Vector3(0.25f, 1.80f, 4.2f));
-            AddInvisibleBoxCollider(root.transform, "EastQuayEastGuard", new Vector3(29.65f, 0.90f, 28.0f), new Vector3(0.25f, 1.80f, 4.2f));
+            // Far-West Cliffside Coastal Road Ramp visually leading toward Masson's Beach (-102, 0 -> +4.5, +22)
+            MarkStatic(CreateFacetedCube("WestCoastalRoadRamp", root.transform, new Vector3(-103.5f, 2.15f, 22.0f), new Vector3(16.0f, 0.50f, 7.6f), new Vector3(0f, 0f, -15.5f), ochreMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("WestCoastalCliffBacking", root.transform, new Vector3(-108.0f, 5.20f, 14.0f), new Vector3(12.0f, 10.4f, 32.0f), new Vector3(0f, 8f, 0f), coralMat, keepCollider: true));
 
-            var shippingRoot = new GameObject("ShippingOfficeCorner");
-            shippingRoot.transform.SetParent(root.transform, false);
-            shippingRoot.transform.localPosition = new Vector3(25.2f, 0f, 20.2f);
-            shippingRoot.transform.localRotation = Quaternion.Euler(0f, -148f, 0f);
-            Mesh porticoArch = FacetedMeshFactory.CreateArchFrameMesh("ShippingPorticoArch", 3.4f, 3.6f, 0.50f, 0.32f);
-            MarkStatic(CreateFacetedMesh("ShippingOfficePortico", shippingRoot.transform, Vector3.zero, Vector3.one, Vector3.zero, creamMat, porticoArch));
-            MarkStatic(CreateFacetedCube("ShippingOfficeBackWall", shippingRoot.transform, new Vector3(0f, 1.9f, 0.95f), new Vector3(3.7f, 3.8f, 0.40f), Vector3.zero, terracottaDarkMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("ShippingOfficeRoof", shippingRoot.transform, new Vector3(0f, 3.85f, 0.45f), new Vector3(4.0f, 0.28f, 1.6f), Vector3.zero, saffronMat, keepCollider: false));
-
-            GameObject cranePier = InstantiateSceneFbx("Algiers_HarborCranePier.fbx", "AlgiersHarborCranePier", root.transform, new Vector3(21.8f, 0.06f, 26.4f), new Vector3(0f, -16f, 0f), Vector3.one);
-            if (cranePier != null)
+            // --- TIER 1B: CENTER SAILBOAT BASIN (X ∈ [-34, +34]) ---
+            // Stone Inner Mole Pier jutting North at X = +10.0, Z ∈ [+36, +64], deck Y = +0.35m
+            float[] moleZs = { 42.0f, 54.0f, 62.0f };
+            for (int m = 0; m < moleZs.Length; m++)
             {
-                MarkStatic(cranePier);
-                AddInvisibleBoxCollider(cranePier.transform, "CraneBaseSolid", new Vector3(0f, 1.40f, 0f), new Vector3(3.3f, 2.8f, 3.3f));
-                AddWorldInspectionTrigger(cranePier.transform, "Inspect_HarborCrane", new Vector3(0.5f, 1.35f, -1.8f), new Vector3(5.6f, 2.6f, 3.2f), "belcourt_crane", "仰望东港货运吊机与码放木箱");
+                GameObject mq = InstantiateSceneFbx("Algiers_BreakwaterQuayWall.fbx", $"CenterMolePier_{m}", root.transform, new Vector3(10.0f, 0.35f, moleZs[m]), new Vector3(0f, 90f, 0f), new Vector3(m == 2 ? 0.50f : 1.0f, 1.0f, 1.0f));
+                if (mq != null)
+                {
+                    MarkStatic(mq);
+                    AddInvisibleBoxCollider(mq.transform, "MoleDeckCol", new Vector3(0f, -0.25f, 0f), new Vector3(12.0f, 0.50f, 4.2f));
+                }
+            }
+            AddSlopedBoxCollider(root.transform, "CenterMoleStepRamp", new Vector3(10.0f, 0.16f, 35.8f), new Vector3(4.0f, 0.14f, 1.0f), new Vector3(-19f, 0f, 0f));
+
+            // 7 Moored Sailboats framed cleanly through Central Palm Sea-Alley (X = -4.0)
+            Vector3[] sailboatPositions =
+            {
+                new Vector3(-22.0f, -0.34f, 50.0f),
+                new Vector3(-12.5f, -0.34f, 46.5f),
+                new Vector3( -4.8f, -0.34f, 52.5f),
+                new Vector3( -1.2f, -0.34f, 64.0f),
+                new Vector3(  4.5f, -0.34f, 48.5f),
+                new Vector3( 19.5f, -0.34f, 54.0f),
+                new Vector3( 27.0f, -0.34f, 62.0f)
+            };
+            for (int b = 0; b < sailboatPositions.Length; b++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_Sailboat.fbx", $"HarborSailboat_{b}", root.transform, sailboatPositions[b], new Vector3(0f, 18f + b * 31f, 0f), Vector3.one));
             }
 
-            // Hidden Ending 1B Grey Paris quay spectators (activated only during Ending 1B cinematic!)
+            // --- TIER 1C: EAST COMMERCIAL CARGO PORT (X ∈ [+34, +105], Quay Y = +0.060m) ---
+            MarkStatic(CreateFacetedCube("EastCargoPortApron_S", root.transform, new Vector3(68.0f, -0.02f, 33.0f), new Vector3(68.0f, 0.16f, 14.0f), Vector3.zero, creamMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("EastCargoPortApron_Pier", root.transform, new Vector3(87.0f, -0.02f, 62.0f), new Vector3(30.0f, 0.16f, 48.0f), Vector3.zero, creamMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("EastCargoPierBulkhead", root.transform, new Vector3(72.0f, -1.15f, 62.0f), new Vector3(0.60f, 2.30f, 48.0f), Vector3.zero, creamMat, keepCollider: false));
+            AddInvisibleBoxCollider(root.transform, "EastCargoQuayGuard_W", new Vector3(71.8f, 0.90f, 62.0f), new Vector3(0.28f, 1.80f, 46.0f));
+            AddInvisibleBoxCollider(root.transform, "EastCargoQuayGuard_N", new Vector3(87.0f, 0.90f, 86.0f), new Vector3(32.0f, 1.80f, 0.30f));
+            AddInvisibleBoxCollider(root.transform, "EastCargoQuayGuard_E", new Vector3(102.5f, 2.0f, 56.0f), new Vector3(0.50f, 4.0f, 64.0f));
+
+            // L-Shaped Concrete Breakwater along Z = +84.0 (X ∈ [+30, +104]) + East Quay Wall segments
+            float[] northBreakwaterXs = { 36f, 48f, 60f, 72f, 84f, 96f };
+            for (int i = 0; i < northBreakwaterXs.Length; i++)
+            {
+                GameObject bw = InstantiateSceneFbx("Algiers_BreakwaterQuayWall.fbx", $"EastBreakwaterNorth_{i}", root.transform, new Vector3(northBreakwaterXs[i], 0.06f, 84.0f), Vector3.zero, Vector3.one);
+                if (bw != null)
+                {
+                    MarkStatic(bw);
+                    AddInvisibleBoxCollider(bw.transform, "BreakwaterDeckCol", new Vector3(0f, -0.20f, 0f), new Vector3(12.0f, 0.40f, 4.2f));
+                }
+            }
+            float[] eastQuayZs = { 45f, 57f, 69f, 79f };
+            for (int i = 0; i < eastQuayZs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_BreakwaterQuayWall.fbx", $"EastCargoQuayWall_{i}", root.transform, new Vector3(73.8f, 0.06f, eastQuayZs[i]), new Vector3(0f, -90f, 0f), Vector3.one));
+            }
+
+            // Harbor Lighthouse on West Tip of Concrete Breakwater (+36.0, 0.06, +84.0)
+            GameObject lighthouse = InstantiateSceneFbx("Algiers_HarborLighthouse.fbx", "AlgiersHarborLighthouse", root.transform, new Vector3(36.0f, 0.06f, 84.0f), Vector3.zero, Vector3.one);
+            if (lighthouse != null)
+            {
+                MarkStatic(lighthouse);
+                AddInvisibleBoxCollider(lighthouse.transform, "LighthouseCol", new Vector3(0f, 7.0f, 0f), new Vector3(4.2f, 14.0f, 4.2f));
+            }
+
+            // 2× TripoHero Cargo Steamers moored cleanly in East Cargo Basin (waterline Y = -1.65f so lower terracotta hull sits half-submerged!)
+            GameObject steamer1 = InstantiateTripoOrFallbackFbx("Algiers_CargoSteamer_Tripo.fbx", "Algiers_Sailboat.fbx", "AlgiersCargoSteamer_1", root.transform, new Vector3(66.0f, -1.65f, 54.0f), Vector3.zero, Vector3.one);
+            if (steamer1 != null)
+            {
+                MarkStatic(steamer1);
+                AddInvisibleBoxCollider(steamer1.transform, "SteamerCol_1", new Vector3(0f, 4.25f, 0f), new Vector3(6.0f, 8.5f, 23.5f));
+            }
+            GameObject steamer2 = InstantiateTripoOrFallbackFbx("Algiers_CargoSteamer_Tripo.fbx", "Algiers_Sailboat.fbx", "AlgiersCargoSteamer_2", root.transform, new Vector3(52.0f, -1.65f, 77.5f), new Vector3(0f, 90f, 0f), Vector3.one);
+            if (steamer2 != null)
+            {
+                MarkStatic(steamer2);
+                AddInvisibleBoxCollider(steamer2.transform, "SteamerCol_2", new Vector3(0f, 4.25f, 0f), new Vector3(6.0f, 8.5f, 23.5f));
+            }
+
+            // Hero TripoHero Harbor Crane (+75.5, 0.06, +58.0, canonical landmark name "AlgiersHarborCranePier") + Secondary Crane (+75.5, 0.06, +74.0)
+            GameObject heroCrane = InstantiateTripoOrFallbackFbx("Algiers_HarborCrane_Tripo.fbx", "Algiers_HarborCranePier.fbx", "AlgiersHarborCranePier", root.transform, new Vector3(75.5f, 0.06f, 58.0f), new Vector3(0f, -90f, 0f), Vector3.one);
+            if (heroCrane != null)
+            {
+                MarkStatic(heroCrane);
+                AddInvisibleBoxCollider(heroCrane.transform, "CraneBaseSolid", new Vector3(0f, 1.60f, 0f), new Vector3(3.8f, 3.2f, 3.8f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Inspect_HarborCrane", new Vector3(75.50f, 1.40f, 56.20f), new Vector3(5.6f, 2.8f, 4.2f), "belcourt_crane", "仰望东港货运吊机与蒸汽货轮");
+
+            GameObject secCrane = InstantiateSceneFbx("Algiers_HarborCranePier.fbx", "AlgiersHarborCrane_Secondary", root.transform, new Vector3(75.5f, 0.06f, 74.0f), new Vector3(0f, -90f, 0f), Vector3.one);
+            if (secCrane != null)
+            {
+                MarkStatic(secCrane);
+                AddInvisibleBoxCollider(secCrane.transform, "CraneSecBaseSolid", new Vector3(0f, 1.40f, 0f), new Vector3(3.3f, 2.8f, 3.3f));
+            }
+
+            // 2× Cargo Warehouses along East Quay X=+91.0 (Z=+46 & +65, loading arches facing West -X onto apron!)
+            float[] warehouseZs = { 46.0f, 65.0f };
+            for (int w = 0; w < warehouseZs.Length; w++)
+            {
+                GameObject wh = InstantiateSceneFbx("Algiers_CargoWarehouse.fbx", $"AlgiersCargoWarehouse_{w}", root.transform, new Vector3(91.0f, 0.06f, warehouseZs[w]), new Vector3(0f, -90f, 0f), Vector3.one);
+                if (wh != null)
+                {
+                    MarkStatic(wh);
+                    AddInvisibleBoxCollider(wh.transform, "WarehouseCol", new Vector3(0f, 3.70f, 0f), new Vector3(16.0f, 7.4f, 9.8f));
+                }
+            }
+
+            // Colonial Shipping Office at (+78.0, 0.06, +29.5) facing North (+Z) onto East Cargo Apron
+            GameObject shippingOffice = InstantiateSceneFbx("Algiers_ShippingOffice.fbx", "AlgiersShippingOffice", root.transform, new Vector3(78.0f, 0.06f, 29.5f), Vector3.zero, Vector3.one);
+            if (shippingOffice != null)
+            {
+                MarkStatic(shippingOffice);
+                AddInvisibleBoxCollider(shippingOffice.transform, "ShippingOfficeRearSolid", new Vector3(0f, 4.20f, -1.40f), new Vector3(11.6f, 8.4f, 5.2f));
+                AddInvisibleBoxCollider(shippingOffice.transform, "ShippingOfficeDeskSolid", new Vector3(0f, 0.55f, 1.98f), new Vector3(3.4f, 1.10f, 0.85f));
+            }
+
+            // Hidden Ending 1B Grey Paris quay spectators (staged along East Cargo Quay facing Steamer 1; activated only in Ending 1B!)
             var greyParisRow = new GameObject("GreyParisSpectatorsRoot");
             greyParisRow.transform.SetParent(root.transform, false);
             for (int g = 0; g < 5; g++)
             {
-                var spec = SculptedActorBuilder.CreateActor(ActorArchetype.Juror, $"GreyParisSpectator_{g}", greyParisRow.transform, new Vector3(16.6f + g * 1.45f, 0.06f, 28.4f), 0f, seated: false);
+                var spec = SculptedActorBuilder.CreateActor(ActorArchetype.Juror, $"GreyParisSpectator_{g}", greyParisRow.transform, new Vector3(72.6f, 0.06f, 47.0f + g * 1.65f), -90f, seated: false);
                 var specCol = spec.GetComponent<Collider>();
                 if (specCol != null) specCol.enabled = false;
             }
             greyParisRow.SetActive(false);
 
-            // Expansive Turquoise Mediterranean Sea (cleanly seaward of z=26.2 bulkhead so ZERO waves clip the promenade!) + Deep Horizon + 5 Sailboats
-            MarkStatic(InstantiateSceneFbx("Beach_OceanWaves.fbx", "AlgiersHarborWater_W", root.transform, new Vector3(-20f, -0.58f, 50.5f), new Vector3(0f, 90f, 0f), new Vector3(1.55f, 0.40f, 2.38f)));
-            MarkStatic(InstantiateSceneFbx("Beach_OceanWaves.fbx", "AlgiersHarborWater_E", root.transform, new Vector3(20f, -0.58f, 50.5f), new Vector3(0f, 90f, 0f), new Vector3(1.55f, 0.40f, 2.38f)));
-            MarkStatic(CreateFacetedCube("AlgiersHarborSeaFloorBase", root.transform, new Vector3(0f, -0.52f, 48.0f), new Vector3(220f, 0.16f, 43.5f), Vector3.zero, OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseSea"), keepCollider: false));
-            MarkStatic(CreateFacetedCube("AlgiersDeepSeaHorizon", root.transform, new Vector3(0f, -0.78f, 92f), new Vector3(240f, 0.2f, 90f), Vector3.zero, deepSeaMat, keepCollider: false));
+            // ---------------------------------------------------------------------
+            // TIER 2: HORIZONTAL EAST-WEST RUE DE LYON TRAM BOULEVARD (X ∈ [-98, +98])
+            // ---------------------------------------------------------------------
+            // Dual East-West Steel Tram Tracks (Eastbound Z=+0.60, Westbound Z=+3.40, X ∈ [-94, +94])
+            MarkStatic(CreateFacetedCube("TramTrack_EB_S", root.transform, new Vector3(0f, 0.016f, -0.10f), new Vector3(188f, 0.02f, 0.08f), Vector3.zero, ironMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("TramTrack_EB_N", root.transform, new Vector3(0f, 0.016f,  1.30f), new Vector3(188f, 0.02f, 0.08f), Vector3.zero, ironMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("TramTrack_WB_S", root.transform, new Vector3(0f, 0.016f,  2.70f), new Vector3(188f, 0.02f, 0.08f), Vector3.zero, ironMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("TramTrack_WB_N", root.transform, new Vector3(0f, 0.016f,  4.10f), new Vector3(188f, 0.02f, 0.08f), Vector3.zero, ironMat, keepCollider: false));
 
-            Vector3[] boatPos =
+            // Continuous Overhead Contact Wires at exact Y = 3.850m over both E-W tram tracks
+            MarkStatic(CreateFacetedCube("TramOverheadWire_EB", root.transform, new Vector3(0f, 3.850f, 0.60f), new Vector3(184f, 0.026f, 0.026f), Vector3.zero, ironMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("TramOverheadWire_WB", root.transform, new Vector3(0f, 3.850f, 3.40f), new Vector3(184f, 0.026f, 0.026f), Vector3.zero, ironMat, keepCollider: false));
+
+            // 12 Offset Rotated Catenary Arches spanning horizontal E-W Rue de Lyon (NO pole at X = 0 so 2F Balcony has panoramic view!)
+            float[] catenaryXs = { -88f, -72f, -56f, -40f, -24f, -8f, 8f, 24f, 40f, 56f, 72f, 88f };
+            for (int c = 0; c < catenaryXs.Length; c++)
             {
-                new Vector3(-25.5f, -0.30f, 40f),
-                new Vector3(-7.2f,  -0.30f, 36f),
-                new Vector3( 4.6f,  -0.30f, 42f),
-                new Vector3( 24.0f, -0.30f, 46f),
-                new Vector3(-1.4f,  -0.30f, 54f)
-            };
-            for (int b = 0; b < boatPos.Length; b++)
-            {
-                MarkStatic(InstantiateSceneFbx("Algiers_Sailboat.fbx", $"HarborSailboat_{b}", root.transform, boatPos[b], new Vector3(0f, 22f + b * 34f, 0f), Vector3.one));
+                MarkStatic(InstantiateSceneFbx("Algiers_CatenaryArch.fbx", $"AlgiersCatenaryArch_{c}", root.transform, new Vector3(catenaryXs[c], 0f, 2.0f), new Vector3(0f, 90f, 0f), Vector3.one));
             }
 
-            // ---------------------------------------------------------------------
-            // ⑥ WEST DEEP QUARTER: OLD-TOWN CASBAH STEPPED ALLEY, ARCH BRIDGES & KEROSENE LAMP
-            // ---------------------------------------------------------------------
-            // West Rue de Lyon Arcade Row with wide 6.0m open Casbah Alley mouth at z ∈ [-1.56, +4.44]!
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_S", root.transform, new Vector3(-14.6f, 0f, -15.40f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_M", root.transform, new Vector3(-14.6f, 0f, -6.16f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "WestArcade_N", root.transform, new Vector3(-14.6f, 0f, 9.04f), new Vector3(0f, 90f, 0f), Vector3.one));
-            AddInvisibleBoxCollider(root.transform, "WestArcadeWall_South", new Vector3(-14.2f, 4.6f, -11.0f), new Vector3(2.4f, 9.2f, 18.8f));
-            AddInvisibleBoxCollider(root.transform, "WestArcadeWall_North", new Vector3(-14.2f, 4.6f, 9.2f), new Vector3(2.4f, 9.2f, 9.4f));
-
-            // West Townhouse Awning + Salamano Stairwell/Doorway Porch Light (Day 11 Night beacon!)
-            MarkStatic(CreateFacetedCube("WestTownhouseAwningBase", root.transform, new Vector3(-11.85f, 3.25f, -5.8f), new Vector3(2.3f, 0.14f, 7.6f), new Vector3(0f, 0f, -18f), turqShutterMat, keepCollider: false));
-            for (int st = 0; st < 5; st++)
+            // Patrolling Belcourt Tram (TripoHero/Algiers_BelcourtTram_Tripo.fbx, fallback Algiers_Streetcar.fbx)
+            // Parent rotated yaw = +90° so StreetcarPatrol's local-Z motion drives cleanly East-West along X ∈ [-78, +78] at Z = +0.60!
+            var tramPivot = new GameObject("AlgiersTramTrackPivot");
+            tramPivot.transform.SetParent(root.transform, false);
+            tramPivot.transform.localPosition = new Vector3(0f, 0f, 0.60f);
+            tramPivot.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            GameObject tram = InstantiateTripoOrFallbackFbx("Algiers_BelcourtTram_Tripo.fbx", "Algiers_Streetcar.fbx", "AlgiersStreetcar", tramPivot.transform, new Vector3(0f, 0f, -4.0f), Vector3.zero, Vector3.one);
+            if (tram != null)
             {
-                MarkStatic(CreateFacetedCube($"WestAwningStripe_{st}", root.transform, new Vector3(-11.83f, 3.32f, -8.8f + st * 1.50f), new Vector3(2.32f, 0.08f, 0.72f), new Vector3(0f, 0f, -18f), creamMat, keepCollider: false));
+                var tramCol = tram.AddComponent<BoxCollider>();
+                tramCol.center = new Vector3(0f, 1.48f, 0f);
+                tramCol.size = new Vector3(2.20f, 2.95f, 6.65f);
+                var patrol = tram.AddComponent<StreetcarPatrol>();
+                patrol.Configure(-78f, 78f, 2.10f, 5.5f);
             }
-            var porchLight = AddPointLight(root.transform, "SalamanoPorchLight", new Vector3(-12.2f, 2.65f, 1.5f), new Color(1.0f, 0.74f, 0.32f), 6.2f, 9.5f, LightmapBakeType.Realtime, LightShadows.None);
+
+            // Colonial Suburban Bus (TripoHero/Algiers_ColonialBus_Tripo.fbx) at (-34.0, 0, -5.2) yaw -90° + Day 18 Exit Trigger
+            GameObject colonialBus = InstantiateTripoOrFallbackFbx("Algiers_ColonialBus_Tripo.fbx", "Algiers_Streetcar.fbx", "AlgiersColonialBus", root.transform, new Vector3(-34.0f, 0f, -5.2f), new Vector3(0f, -90f, 0f), Vector3.one);
+            if (colonialBus != null)
+            {
+                MarkStatic(colonialBus);
+                AddInvisibleBoxCollider(colonialBus.transform, "ColonialBusSolid", new Vector3(0f, 1.55f, 0f), new Vector3(2.45f, 3.10f, 8.10f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Trigger_BelcourtBusDepart", new Vector3(-34.00f, 1.35f, -5.20f), new Vector3(8.6f, 2.8f, 3.8f), "belcourt_bus_depart", "登上城郊巴士赴马松海滩");
+
+            // South Sidewalk Street Furniture: Tram/Bus Stop (-22, -8.2), Corner Fountain (-14.5, -7.8), Newsstand (+18.5, -7.8)
+            GameObject busStop = InstantiateSceneFbx("Algiers_TramBusStop.fbx", "AlgiersTramBusStop", root.transform, new Vector3(-22.0f, 0.03f, -8.20f), Vector3.zero, Vector3.one);
+            if (busStop != null)
+            {
+                MarkStatic(busStop);
+                AddInvisibleBoxCollider(busStop.transform, "TramStopBackSolid", new Vector3(0f, 1.30f, -0.76f), new Vector3(4.3f, 2.6f, 0.28f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Inspect_TramBusStop", new Vector3(-22.00f, 1.25f, -7.60f), new Vector3(4.6f, 2.4f, 2.0f), "belcourt_busstop", "查看电车与马松海滩巴士时刻表");
+
+            // Subtle Dark-Shadow Smoking Silhouettes opposite Tram Stop under North Arcade (activated Raymond Beat 2 / Days 11-17)
+            var shadowGroup = new GameObject("Algiers_TramShadowFigures");
+            shadowGroup.transform.SetParent(root.transform, false);
+            BuildTramShadowSilhouette(shadowGroup.transform, "TramShadow_A", new Vector3(-23.2f, 0.03f, 10.4f), 174f, slateMat, emberMat);
+            BuildTramShadowSilhouette(shadowGroup.transform, "TramShadow_B", new Vector3(-21.6f, 0.03f, 10.4f), -170f, slateMat, emberMat);
+            shadowGroup.SetActive(false);
+
+            GameObject fountain = InstantiateSceneFbx("Algiers_CornerFountain.fbx", "AlgiersCornerFountain", root.transform, new Vector3(-14.50f, 0.03f, -7.80f), Vector3.zero, Vector3.one);
+            if (fountain != null)
+            {
+                MarkStatic(fountain);
+                AddInvisibleBoxCollider(fountain.transform, "FountainSolid", new Vector3(0f, 0.90f, 0f), new Vector3(2.0f, 1.8f, 2.0f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Inspect_Fountain", new Vector3(-14.50f, 1.05f, -7.80f), new Vector3(2.9f, 2.0f, 2.9f), "belcourt_fountain", "掬一捧街角石砌饮水泉凉水");
+
+            GameObject newsstand = InstantiateSceneFbx("Algiers_NewsstandKiosk.fbx", "AlgiersNewsstandKiosk", root.transform, new Vector3(18.50f, 0.03f, -7.80f), new Vector3(0f, -25f, 0f), Vector3.one);
+            if (newsstand != null)
+            {
+                MarkStatic(newsstand);
+                AddInvisibleBoxCollider(newsstand.transform, "NewsstandSolid", new Vector3(0f, 1.50f, 0f), new Vector3(2.2f, 3.0f, 2.2f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Inspect_Newsstand", new Vector3(18.50f, 1.25f, -7.80f), new Vector3(2.9f, 2.4f, 2.9f), "belcourt_newsstand", "翻看报刊亭《阿尔及尔晚报》");
+
+            // ---------------------------------------------------------------------
+            // NORTH COMMERCIAL STRIP (OPPOSITE BALCONY, Z = +15.8, yaw = 180° facing South -Z)
+            // Leaves 3 Perpendicular Palm Sea-Alleys WIDE OPEN at X=-56, X=-4, X=+54!
+            // ---------------------------------------------------------------------
+            // Block A (Far-West X ∈ [-96, -60])
+            float[] northBlockAXs = { -91.6f, -82.4f, -73.2f, -64.0f };
+            for (int i = 0; i < northBlockAXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"NorthArcade_W_{i}", root.transform, new Vector3(northBlockAXs[i], 0f, 16.2f), new Vector3(0f, 180f, 0f), Vector3.one));
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"CornicheBackFacade_W_{i}", root.transform, new Vector3(northBlockAXs[i], 0f, 23.6f), Vector3.zero, Vector3.one));
+            }
+            AddInvisibleBoxCollider(root.transform, "NorthBlockA_Solid", new Vector3(-77.8f, 4.6f, 19.9f), new Vector3(36.8f, 9.2f, 10.6f));
+
+            // Block B (Mid-West X ∈ [-52, -8])
+            float[] northBlockBXs = { -47.2f, -38.0f, -28.8f, -19.6f };
+            for (int i = 0; i < northBlockBXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"NorthArcade_MW_{i}", root.transform, new Vector3(northBlockBXs[i], 0f, 16.2f), new Vector3(0f, 180f, 0f), Vector3.one));
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"CornicheBackFacade_MW_{i}", root.transform, new Vector3(northBlockBXs[i], 0f, 23.6f), Vector3.zero, Vector3.one));
+            }
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "NorthArcade_MW_End", root.transform, new Vector3(-11.4f, 0f, 16.2f), new Vector3(0f, 180f, 0f), new Vector3(0.78f, 1f, 1f)));
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "CornicheBackFacade_MW_End", root.transform, new Vector3(-11.4f, 0f, 23.6f), Vector3.zero, new Vector3(0.78f, 1f, 1f)));
+            AddInvisibleBoxCollider(root.transform, "NorthBlockB_Solid", new Vector3(-29.9f, 4.6f, 19.9f), new Vector3(44.2f, 9.2f, 10.6f));
+
+            // Block C (Opposite Balcony Hero Commercial Strip X ∈ [+1.5, +48.5], yaw = 180° facing South -Z!)
+            // 1) Cinéma Fernandel (+7.5, 0, +16.4)
+            GameObject cinema = InstantiateSceneFbx("Algiers_CinemaFacade.fbx", "AlgiersCinemaFernandel", root.transform, new Vector3(7.50f, 0f, 16.40f), new Vector3(0f, 180f, 0f), Vector3.one);
+            MarkStatic(cinema);
+            AddWorldInspectionTrigger(root.transform, "Inspect_Cinema", new Vector3(7.50f, 1.50f, 12.60f), new Vector3(6.8f, 3.0f, 2.6f), "belcourt_cinema", "驻足费尔南德尔滑稽影院海报橱窗");
+            AddPointLight(root.transform, "CinemaMarqueeLight", new Vector3(7.50f, 3.35f, 13.0f), new Color(1.0f, 0.80f, 0.40f), 6.2f, 11.5f, LightmapBakeType.Baked, LightShadows.None);
+
+            // 2) Café Céleste (+17.2, 0, +16.4) + Striped Awning + Signboard + Menu Easel + 4 Terrace Bistro Tables
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "NorthArcade_CafeCeleste", root.transform, new Vector3(17.20f, 0f, 16.40f), new Vector3(0f, 180f, 0f), Vector3.one));
+            MarkStatic(CreateFacetedCube("CafeCelesteAwningBase", root.transform, new Vector3(17.20f, 3.28f, 13.60f), new Vector3(9.0f, 0.14f, 2.6f), new Vector3(-18f, 0f, 0f), cobaltShutterMat, keepCollider: false));
+            for (int st = 0; st < 6; st++)
+            {
+                MarkStatic(CreateFacetedCube($"CafeAwningStripe_{st}", root.transform, new Vector3(13.40f + st * 1.52f, 3.35f, 13.58f), new Vector3(0.76f, 0.08f, 2.62f), new Vector3(-18f, 0f, 0f), creamMat, keepCollider: false));
+            }
+            MarkStatic(CreateFacetedCube("CafeSignBoard", root.transform, new Vector3(17.20f, 4.02f, 14.75f), new Vector3(4.8f, 0.62f, 0.16f), Vector3.zero, cobaltShutterMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CafeMenuEasel", root.transform, new Vector3(13.20f, 0.65f, 11.40f), new Vector3(0.62f, 1.15f, 0.08f), new Vector3(8f, -18f, 0f), woodMat, keepCollider: false));
+            var celesteGlow = AddPointLight(root.transform, "CafeCelesteWarmLight", new Vector3(17.2f, 2.65f, 12.6f), new Color(1.0f, 0.76f, 0.36f), 6.8f, 12.0f, LightmapBakeType.Realtime, LightShadows.None);
+            celesteGlow.enabled = false;
+
+            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_1", root.transform, new Vector3(14.20f, 0.03f, 11.80f), new Vector3(0f, 180f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_2", root.transform, new Vector3(16.80f, 0.03f, 10.60f), new Vector3(0f, 165f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_3", root.transform, new Vector3(18.60f, 0.03f, 10.60f), new Vector3(0f, 195f, 0f), Vector3.one));
+
+            // 3) Raymond's Billiard Bar (+26.6, 0, +16.4)
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "NorthArcade_BilliardBar", root.transform, new Vector3(26.60f, 0f, 16.40f), new Vector3(0f, 180f, 0f), Vector3.one));
+            MarkStatic(CreateFacetedCube("RaymondBarAwning", root.transform, new Vector3(26.60f, 3.20f, 13.70f), new Vector3(5.2f, 0.14f, 2.2f), new Vector3(-16f, 0f, 0f), terracottaDarkMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RaymondBarSign", root.transform, new Vector3(26.60f, 3.88f, 14.75f), new Vector3(3.2f, 0.50f, 0.16f), Vector3.zero, brassMat, keepCollider: false));
+            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "RaymondBarTable", root.transform, new Vector3(28.40f, 0.03f, 11.60f), new Vector3(0f, 170f, 0f), Vector3.one));
+
+            // 4) East Shops + Fruit Grocer Stall (+35.0, 0.03, +13.6)
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "NorthArcade_EastShops_1", root.transform, new Vector3(35.80f, 0f, 16.40f), new Vector3(0f, 180f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "NorthArcade_EastShops_2", root.transform, new Vector3(44.40f, 0f, 16.40f), new Vector3(0f, 180f, 0f), new Vector3(0.92f, 1f, 1f)));
+            GameObject grocer = InstantiateSceneFbx("Algiers_GrocerStall.fbx", "AlgiersGrocerStall", root.transform, new Vector3(35.00f, 0.03f, 13.60f), new Vector3(0f, 180f, 0f), Vector3.one);
+            if (grocer != null)
+            {
+                MarkStatic(grocer);
+                AddInvisibleBoxCollider(grocer.transform, "GrocerSolid", new Vector3(0f, 1.20f, -0.10f), new Vector3(3.7f, 2.4f, 1.5f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Inspect_Grocer", new Vector3(35.00f, 1.15f, 12.60f), new Vector3(4.2f, 2.2f, 2.0f), "belcourt_grocer", "查看街角杂货铺柑橘木箱");
+
+            // Corniche-facing rear facades behind Block C
+            float[] northBlockCBackXs = { 7.5f, 17.2f, 26.6f, 35.8f, 44.4f };
+            for (int i = 0; i < northBlockCBackXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"CornicheBackFacade_C_{i}", root.transform, new Vector3(northBlockCBackXs[i], 0f, 23.6f), Vector3.zero, Vector3.one));
+            }
+            AddInvisibleBoxCollider(root.transform, "NorthBlockC_Solid", new Vector3(25.6f, 4.6f, 20.0f), new Vector3(46.5f, 9.2f, 10.6f));
+
+            // Block D (Far-East X ∈ [+60, +96])
+            float[] northBlockDXs = { 64.0f, 73.2f, 82.4f, 91.6f };
+            for (int i = 0; i < northBlockDXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"NorthArcade_E_{i}", root.transform, new Vector3(northBlockDXs[i], 0f, 16.2f), new Vector3(0f, 180f, 0f), Vector3.one));
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"CornicheBackFacade_E_{i}", root.transform, new Vector3(northBlockDXs[i], 0f, 23.6f), Vector3.zero, Vector3.one));
+            }
+            AddInvisibleBoxCollider(root.transform, "NorthBlockD_Solid", new Vector3(77.8f, 4.6f, 19.9f), new Vector3(36.8f, 9.2f, 10.6f));
+
+            // ---------------------------------------------------------------------
+            // MEURSAULT 2F APARTMENT, EXTERIOR STAIRCASE & REAL 2F BALCONY (Y = 4.350m)
+            // ---------------------------------------------------------------------
+            // South Rue de Lyon Arcade Row facing North (+Z), leaving SW Casbah mouth (X∈[-33,-23]) & Hillside Stairs (X∈[+24,+28]) OPEN!
+            float[] southMeursaultXs = { -18.4f, -9.2f, 0.0f, 9.2f, 18.4f };
+            for (int i = 0; i < southMeursaultXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"SouthArcade_Center_{i}", root.transform, new Vector3(southMeursaultXs[i], 0f, -14.20f), Vector3.zero, Vector3.one));
+            }
+            AddInvisibleBoxCollider(root.transform, "SouthWallCollider_Center", new Vector3(0.0f, 4.6f, -14.2f), new Vector3(46.0f, 9.2f, 3.2f));
+
+            float[] southWestXs = { -93.2f, -84.0f, -74.8f, -65.6f, -56.4f, -47.2f, -38.0f };
+            for (int i = 0; i < southWestXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"SouthArcade_West_{i}", root.transform, new Vector3(southWestXs[i], 0f, -14.20f), Vector3.zero, Vector3.one));
+            }
+            AddInvisibleBoxCollider(root.transform, "SouthWallCollider_West", new Vector3(-65.6f, 4.6f, -14.2f), new Vector3(64.5f, 9.2f, 3.2f));
+
+            float[] southEastXs = { 34.0f, 43.2f, 52.4f, 61.6f, 70.8f, 80.0f, 89.2f };
+            for (int i = 0; i < southEastXs.Length; i++)
+            {
+                MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"SouthArcade_East_{i}", root.transform, new Vector3(southEastXs[i], 0f, -14.20f), Vector3.zero, Vector3.one));
+            }
+            AddInvisibleBoxCollider(root.transform, "SouthWallCollider_East", new Vector3(61.6f, 4.6f, -14.2f), new Vector3(64.5f, 9.2f, 3.2f));
+
+            // Exterior Cream-Stone Staircase on East Flank rising Y=0.000 -> exact Y=4.350m parallel to South sidewalk!
+            // yaw = -90°: bottom step at (+19.0, 0, -11.5), climbs West (-X) to landing X∈[+9.44,+11.64] at exact Y=4.350m!
+            MarkStatic(InstantiateSceneFbx("Algiers_ExteriorStaircase.fbx", "MeursaultExteriorStaircase", root.transform, new Vector3(19.00f, 0f, -11.50f), new Vector3(0f, -90f, 0f), Vector3.one));
+            AddSlopedBoxCollider(root.transform, "StaircaseWalkRampCollider", new Vector3(15.32f, 2.09f, -11.50f), new Vector3(8.46f, 0.18f, 1.88f), new Vector3(0f, 0f, -29.53f));
+            AddSlopedBoxCollider(root.transform, "StaircaseGuardNorth", new Vector3(15.32f, 2.85f, -10.46f), new Vector3(8.46f, 1.35f, 0.18f), new Vector3(0f, 0f, -29.53f));
+            AddSlopedBoxCollider(root.transform, "StaircaseGuardSouth", new Vector3(15.32f, 2.85f, -12.54f), new Vector3(8.46f, 1.35f, 0.18f), new Vector3(0f, 0f, -29.53f));
+            AddInvisibleBoxCollider(root.transform, "StaircaseLandingFloorCol", new Vector3(10.54f, 4.21f, -11.50f), new Vector3(2.26f, 0.28f, 3.20f));
+
+            // Continuous 2F Corridor Deck (Y=4.350m, X∈[-12.0,+9.5], Z∈[-12.6,-10.4])
+            MarkStatic(CreateFacetedCube("SecondFloorCorridorSlab", root.transform, new Vector3(-1.25f, 4.21f, -11.50f), new Vector3(21.50f, 0.28f, 2.24f), Vector3.zero, creamMat, keepCollider: false));
+            AddInvisibleBoxCollider(root.transform, "SecondFloorCorridorCollider", new Vector3(-1.25f, 4.21f, -11.50f), new Vector3(21.60f, 0.28f, 2.28f));
+
+            float[] pierXs = { -11.20f, -3.75f, 3.75f, 8.80f };
+            for (int p = 0; p < pierXs.Length; p++)
+            {
+                MarkStatic(CreateFacetedCube($"SecondFloorPier_{p}", root.transform, new Vector3(pierXs[p], 2.04f, -10.56f), new Vector3(0.34f, 4.08f, 0.34f), Vector3.zero, creamMat, keepCollider: true));
+            }
+
+            // 2F Corridor Wrought-Iron Guard Rails (leaving X ∈ [-3.47, +3.47] WIDE OPEN onto Meursault's Balcony!)
+            BuildCorridorIronRail(root.transform, "CorridorRail_West", new Vector3(-7.75f, 4.35f, -10.44f), 8.50f, ironMat, brassMat);
+            BuildCorridorIronRail(root.transform, "CorridorRail_East", new Vector3( 6.50f, 4.35f, -10.44f), 6.00f, ironMat, brassMat);
+            AddInvisibleBoxCollider(root.transform, "CorridorEndGuard_W", new Vector3(-12.05f, 5.10f, -11.50f), new Vector3(0.18f, 1.50f, 2.30f));
+            AddInvisibleBoxCollider(root.transform, "CorridorBackGuard", new Vector3(-1.25f, 5.10f, -12.68f), new Vector3(21.6f, 1.50f, 0.18f));
+
+            // 3 Apartment Doors along 2F Corridor (Salamano -9.2, Meursault 0.0, Raymond +6.5)
+            BuildApartmentDoor(root.transform, "Door_2F_Salamano",  new Vector3(-9.20f, 4.35f, -12.56f), woodMat, creamMat, brassMat);
+            BuildApartmentDoor(root.transform, "Door_2F_Meursault", new Vector3( 0.00f, 4.35f, -12.56f), woodMat, creamMat, brassMat);
+            BuildApartmentDoor(root.transform, "Door_2F_Raymond",   new Vector3( 6.50f, 4.35f, -12.56f), woodMat, creamMat, brassMat);
+
+            // Real Overhanging 2F Iron Balcony at (0.0, 4.11, -10.40) -> top slab flush EXACT Y = +4.350m, Z ∈ [-10.40, -8.30]
+            MarkStatic(InstantiateSceneFbx("Algiers_OverhangingBalcony.fbx", "MeursaultOverhangingBalcony", root.transform, new Vector3(0.0f, 4.11f, -10.40f), Vector3.zero, Vector3.one));
+            AddInvisibleBoxCollider(root.transform, "BalconyFloorCollider", new Vector3(0.0f, 4.23f, -9.35f), new Vector3(7.12f, 0.24f, 2.12f));
+            AddInvisibleBoxCollider(root.transform, "BalconyRailFrontCollider", new Vector3(0.0f, 5.05f, -8.32f), new Vector3(7.12f, 1.40f, 0.16f));
+            AddInvisibleBoxCollider(root.transform, "BalconyRailLeftCollider", new Vector3(-3.52f, 5.05f, -9.35f), new Vector3(0.16f, 1.40f, 2.12f));
+            AddInvisibleBoxCollider(root.transform, "BalconyRailRightCollider", new Vector3(3.52f, 5.05f, -9.35f), new Vector3(0.16f, 1.40f, 2.12f));
+
+            // Ground-Floor White Stone Apartment Entry Steps (Ending 3D sunlit reunion landmark at (0, 0, -10.2))
+            MarkStatic(CreateFacetedCube("ApartmentWhiteStep_1", root.transform, new Vector3(0.0f, 0.08f, -10.20f), new Vector3(4.6f, 0.16f, 1.3f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("ApartmentWhiteStep_2", root.transform, new Vector3(0.0f, 0.18f, -10.80f), new Vector3(4.0f, 0.16f, 0.7f), Vector3.zero, creamMat, keepCollider: false));
+
+            // ---------------------------------------------------------------------
+            // TIER 3A: SW CASBAH OLD-TOWN STEPPED ARCH ALLEY (X ∈ [-88, -18], Z ∈ [-76, -13.5])
+            // ---------------------------------------------------------------------
+            // Landing 1 (Y=0.0), Landing 2 (Y=+1.80), Landing 3 (Y=+3.60) + smooth sloped ramps
+            MarkStatic(CreateFacetedCube("CasbahCobble_L1", root.transform, new Vector3(-31.0f, -0.08f, -20.5f), new Vector3(14.0f, 0.20f, 16.0f), Vector3.zero, ochreMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CasbahRamp_1to2", root.transform, new Vector3(-37.8f, 0.80f, -30.0f), new Vector3(8.5f, 0.22f, 9.2f), new Vector3(-12.5f, 28f, 0f), creamMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CasbahCobble_L2", root.transform, new Vector3(-44.0f, 1.70f, -36.5f), new Vector3(16.0f, 0.20f, 14.0f), Vector3.zero, ochreMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CasbahRamp_2to3", root.transform, new Vector3(-51.5f, 2.60f, -45.5f), new Vector3(8.5f, 0.22f, 9.2f), new Vector3(-12.5f, 28f, 0f), creamMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CasbahCobble_L3", root.transform, new Vector3(-58.0f, 3.50f, -52.5f), new Vector3(18.0f, 0.20f, 16.0f), Vector3.zero, ochreMat, keepCollider: true));
+
+            // 2× Flying Stone Arch Bridges with Overhead Laundry & Wall Kerosene Lantern
+            GameObject arch1 = InstantiateSceneFbx("Algiers_AlleyArchBridge.fbx", "AlgiersAlleyArch_Main", root.transform, new Vector3(-34.0f, 0f, -24.5f), Vector3.zero, Vector3.one);
+            if (arch1 != null)
+            {
+                MarkStatic(arch1);
+                AddInvisibleBoxCollider(arch1.transform, "Arch1PierL", new Vector3(-3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
+                AddInvisibleBoxCollider(arch1.transform, "Arch1PierR", new Vector3( 3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
+            }
+            // Wall Kerosene Lantern Realtime PointLight mounted at exact lantern socket (-31.82, 2.85, -23.35)
+            var keroseneLight = AddPointLight(root.transform, "OldTownKeroseneLight", new Vector3(-31.82f, 2.85f, -23.35f), new Color(1.0f, 0.72f, 0.28f), 7.8f, 12.5f, LightmapBakeType.Realtime, LightShadows.None);
+            keroseneLight.enabled = false;
+            var porchLight = AddPointLight(root.transform, "SalamanoPorchLight", new Vector3(-29.2f, 2.65f, -16.8f), new Color(1.0f, 0.74f, 0.32f), 6.2f, 10.0f, LightmapBakeType.Realtime, LightShadows.None);
             porchLight.enabled = false;
+            AddWorldInspectionTrigger(root.transform, "Inspect_OldTownKerosene", new Vector3(-32.40f, 1.35f, -19.80f), new Vector3(3.0f, 2.4f, 2.8f), "belcourt_kerosene", "端详老城拱桥壁挂煤油灯");
 
-            // Old-Town Casbah Flying Stone Arch Bridge #1 (East-West Alley Entrance, wall kerosene lantern at local (2.18, 2.85, 1.15)!)
-            GameObject archMain = InstantiateSceneFbx("Algiers_AlleyArchBridge.fbx", "AlgiersAlleyArch_Main", root.transform, new Vector3(-19.2f, 0f, 1.50f), new Vector3(0f, 90f, 0f), Vector3.one);
-            if (archMain != null)
+            GameObject arch2 = InstantiateSceneFbx("Algiers_AlleyArchBridge.fbx", "AlgiersAlleyArch_North", root.transform, new Vector3(-46.5f, 1.80f, -36.0f), new Vector3(0f, 28f, 0f), Vector3.one);
+            if (arch2 != null)
             {
-                MarkStatic(archMain);
-                AddInvisibleBoxCollider(archMain.transform, "ArchPierL", new Vector3(-3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
-                AddInvisibleBoxCollider(archMain.transform, "ArchPierR", new Vector3(3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
-            }
-            // Wall Kerosene Lantern Realtime PointLight mounted at exact transformed local (2.18, 2.85, 1.15) -> (-18.05, 2.82, -0.68)!
-            var keroseneLight = AddPointLight(root.transform, "OldTownKeroseneLight", new Vector3(-18.05f, 2.82f, -0.68f), new Color(1.0f, 0.72f, 0.28f), 7.8f, 12.0f, LightmapBakeType.Realtime, LightShadows.None);
-            keroseneLight.enabled = false; // Lit automatically on Dusk & Day 11 Lost Dog Night!
-            AddWorldInspectionTrigger(root.transform, "Inspect_OldTownKerosene", new Vector3(-18.4f, 1.30f, -0.35f), new Vector3(2.6f, 2.4f, 2.2f), "belcourt_kerosene", "端详老城拱桥壁挂煤油灯与晾衣绳");
-
-            // Old-Town Casbah Flying Stone Arch Bridge #2 (North-South Alley leg leading straight to West Harbor & Bathing Jetty!)
-            GameObject archNorth = InstantiateSceneFbx("Algiers_AlleyArchBridge.fbx", "AlgiersAlleyArch_North", root.transform, new Vector3(-25.5f, 0f, 12.50f), Vector3.zero, Vector3.one);
-            if (archNorth != null)
-            {
-                MarkStatic(archNorth);
-                AddInvisibleBoxCollider(archNorth.transform, "ArchNorthPierL", new Vector3(-3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
-                AddInvisibleBoxCollider(archNorth.transform, "ArchNorthPierR", new Vector3(3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
+                MarkStatic(arch2);
+                AddInvisibleBoxCollider(arch2.transform, "Arch2PierL", new Vector3(-3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
+                AddInvisibleBoxCollider(arch2.transform, "Arch2PierR", new Vector3( 3.28f, 3.5f, 0f), new Vector3(1.36f, 7.0f, 2.70f));
             }
 
-            // Old-Town Casbah Enclosing Colorful Mediterranean Facades
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "OldTownWall_S1", root.transform, new Vector3(-21.2f, 0f, -3.50f), Vector3.zero, Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "OldTownWall_S2", root.transform, new Vector3(-30.4f, 0f, -3.50f), Vector3.zero, Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "OldTownWall_W1", root.transform, new Vector3(-31.2f, 0f, 2.60f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "OldTownWall_W2", root.transform, new Vector3(-31.2f, 0f, 11.84f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "OldTownWall_W3", root.transform, new Vector3(-31.2f, 0f, 21.08f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "OldTownInner_N", root.transform, new Vector3(-19.2f, 0f, 11.60f), new Vector3(0f, -90f, 0f), Vector3.one));
-            AddInvisibleBoxCollider(root.transform, "OldTownSouthCollider", new Vector3(-24.5f, 4.6f, -2.6f), new Vector3(20f, 9.2f, 2.2f));
-            AddInvisibleBoxCollider(root.transform, "OldTownWestCollider", new Vector3(-30.2f, 4.6f, 12.0f), new Vector3(2.2f, 9.2f, 32f));
-            AddInvisibleBoxCollider(root.transform, "OldTownInnerBlockCollider", new Vector3(-18.2f, 4.6f, 11.6f), new Vector3(6.8f, 9.2f, 9.2f));
+            // Enclosing SW Casbah Colonial Alley Facades
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "CasbahWall_E1", root.transform, new Vector3(-23.0f, 0f, -22.5f), new Vector3(0f, -90f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "CasbahWall_W1", root.transform, new Vector3(-38.5f, 0f, -22.5f), new Vector3(0f,  90f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "CasbahWall_E2", root.transform, new Vector3(-36.0f, 1.80f, -36.5f), new Vector3(0f, -62f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "CasbahWall_W2", root.transform, new Vector3(-53.0f, 1.80f, -34.0f), new Vector3(0f, 118f, 0f), Vector3.one));
+            AddInvisibleBoxCollider(root.transform, "CasbahWallCol_E1", new Vector3(-23.0f, 4.6f, -22.5f), new Vector3(3.2f, 9.2f, 12.0f));
+            AddInvisibleBoxCollider(root.transform, "CasbahWallCol_W1", new Vector3(-38.5f, 4.6f, -22.5f), new Vector3(3.2f, 9.2f, 12.0f));
 
             // ---------------------------------------------------------------------
-            // 7. STREET LAMPS (10) & MEDITERRANEAN DATE PALMS (8)
+            // TIER 3B: SOUTH TERRACED HILLSIDE RESIDENCES & WALKABLE HILLSIDE STAIRS
+            // ---------------------------------------------------------------------
+            // 3 Stepped Hillside Ground Terraces (Y = +2.40m, +5.20m, +8.40m)
+            MarkStatic(CreateFacetedCube("HillsideTerrace_T1", root.transform, new Vector3(36.0f, 1.20f, -30.5f), new Vector3(114f, 2.40f, 14.0f), Vector3.zero, creamMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("HillsideTerrace_T2", root.transform, new Vector3(32.0f, 2.60f, -46.5f), new Vector3(122f, 5.20f, 18.0f), Vector3.zero, ochreMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("HillsideTerrace_T3", root.transform, new Vector3(26.0f, 4.20f, -66.5f), new Vector3(132f, 8.40f, 22.0f), Vector3.zero, warmPlasterMat, keepCollider: true));
+            // Hillside Bay Overlook Deck (+32.0, +5.20, -48.0) with balustrade
+            MarkStatic(InstantiateSceneFbx("Algiers_CornicheBalustrade.fbx", "HillsideOverlookBalustrade_W", root.transform, new Vector3(29.0f, 5.20f, -38.0f), Vector3.zero, Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Algiers_CornicheBalustrade.fbx", "HillsideOverlookBalustrade_E", root.transform, new Vector3(37.0f, 5.20f, -38.0f), Vector3.zero, Vector3.one));
+
+            // Walkable Cream-Stone Hillside Stairs (X = +26.0, climbing South -Z via yaw = 180°)
+            GameObject hillStairs1 = InstantiateSceneFbx("Algiers_HillsideStairs.fbx", "AlgiersHillsideStairs_1", root.transform, new Vector3(26.0f, 0.00f, -19.0f), new Vector3(0f, 180f, 0f), Vector3.one);
+            MarkStatic(hillStairs1);
+            AddSlopedBoxCollider(root.transform, "HillsideStairsRamp_1", new Vector3(26.0f, 1.12f, -21.40f), new Vector3(2.60f, 0.18f, 5.38f), new Vector3(26.57f, 0f, 0f));
+
+            GameObject hillStairs2 = InstantiateSceneFbx("Algiers_HillsideStairs.fbx", "AlgiersHillsideStairs_2", root.transform, new Vector3(26.0f, 2.40f, -33.2f), new Vector3(0f, 180f, 0f), new Vector3(1.0f, 1.167f, 1.0f));
+            MarkStatic(hillStairs2);
+            AddSlopedBoxCollider(root.transform, "HillsideStairsRamp_2", new Vector3(26.0f, 3.72f, -35.60f), new Vector3(2.60f, 0.18f, 5.56f), new Vector3(30.25f, 0f, 0f));
+
+            // 13× Stepped Saffron/Coral Hillside Terrace Blocks across all 3 elevation tiers (leaving Bay Overlook clear!)
+            var terraceBlocks = new (Vector3 pos, float yaw)[]
+            {
+                // Tier 1 (Y = +2.40m)
+                (new Vector3( -4.0f, 2.40f, -31.0f),   0f),
+                (new Vector3( 12.0f, 2.40f, -31.0f),   0f),
+                (new Vector3( 42.0f, 2.40f, -31.0f),   0f),
+                (new Vector3( 58.0f, 2.40f, -31.0f),   0f),
+                (new Vector3( 74.0f, 2.40f, -31.0f),   0f),
+                // Tier 2 (Y = +5.20m)
+                (new Vector3( -8.0f, 5.20f, -48.0f),   0f),
+                (new Vector3(  9.0f, 5.20f, -48.0f),   0f),
+                (new Vector3( 50.0f, 5.20f, -48.0f),   0f),
+                (new Vector3( 66.0f, 5.20f, -48.0f),   0f),
+                // Tier 3 (Y = +8.40m)
+                (new Vector3(-14.0f, 8.40f, -66.0f),   0f),
+                (new Vector3(  4.0f, 8.40f, -66.0f),   0f),
+                (new Vector3( 22.0f, 8.40f, -66.0f),   0f),
+                (new Vector3( 40.0f, 8.40f, -66.0f),   0f),
+                (new Vector3( 58.0f, 8.40f, -66.0f),   0f),
+                // SW Casbah Upper Skyline Backdrop
+                (new Vector3(-62.0f, 3.60f, -52.0f),  16f),
+                (new Vector3(-78.0f, 5.20f, -62.0f),  12f)
+            };
+            for (int tb = 0; tb < terraceBlocks.Length; tb++)
+            {
+                GameObject blk = InstantiateSceneFbx("Algiers_HillsideTerraceBlock.fbx", $"HillsideTerraceBlock_{tb}", root.transform, terraceBlocks[tb].pos, new Vector3(0f, terraceBlocks[tb].yaw, 0f), Vector3.one);
+                if (blk != null)
+                {
+                    MarkStatic(blk);
+                    AddInvisibleBoxCollider(blk.transform, "TerraceBlockCol", new Vector3(0f, 5.20f, 0f), new Vector3(14.0f, 10.4f, 8.8f));
+                }
+            }
+
+            // ---------------------------------------------------------------------
+            // TIER 3C: NE DISTANT COURTHOUSE HILL & DOME (+96.0, 18.0, -62.0)
+            // Foreshadows Act 4 Cour d'Assises on the terraced ochre ridge!
+            // ---------------------------------------------------------------------
+            MarkStatic(CreateFacetedCube("CourthouseHillBase_1", root.transform, new Vector3(96.0f, 4.5f, -62.0f), new Vector3(44.0f, 9.0f, 40.0f), Vector3.zero, ochreMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourthouseHillBase_2", root.transform, new Vector3(96.0f, 11.5f, -62.0f), new Vector3(36.0f, 6.0f, 32.0f), Vector3.zero, coralMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourthouseHillPlateau", root.transform, new Vector3(96.0f, 16.0f, -62.0f), new Vector3(28.0f, 4.0f, 24.0f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(InstantiateSceneFbx("Algiers_CourthouseDome.fbx", "AlgiersCourthouseDome", root.transform, new Vector3(96.0f, 18.0f, -62.0f), new Vector3(0f, -24f, 0f), Vector3.one));
+
+            // ---------------------------------------------------------------------
+            // STREET LAMPS (14) ALONG HORIZONTAL RUE DE LYON & CORNICHE
             // ---------------------------------------------------------------------
             var lampSpecs = new (string name, Vector3 pos, float yaw, Vector3 lightOffset)[]
             {
-                ("W1", new Vector3(-6.45f, 0f, -11.8f),  90f, new Vector3( 0.64f, 3.85f, 0f)),
-                ("W2", new Vector3(-6.45f, 0f,  -1.8f),  90f, new Vector3( 0.64f, 3.85f, 0f)),
-                ("W3", new Vector3(-6.45f, 0f,  11.8f),  90f, new Vector3( 0.64f, 3.85f, 0f)),
-                ("W4", new Vector3(-6.45f, 0f,  21.4f),  90f, new Vector3( 0.64f, 3.85f, 0f)),
-                ("E1", new Vector3( 6.45f, 0f, -11.8f), -90f, new Vector3(-0.64f, 3.85f, 0f)),
-                ("E2", new Vector3( 6.45f, 0f,  -1.8f), -90f, new Vector3(-0.64f, 3.85f, 0f)),
-                ("E3", new Vector3( 6.45f, 0f,  11.8f), -90f, new Vector3(-0.64f, 3.85f, 0f)),
-                ("E4", new Vector3( 6.45f, 0f,  21.4f), -90f, new Vector3(-0.64f, 3.85f, 0f)),
-                ("HarborW", new Vector3(-21.5f, 0f, 22.8f), 0f, new Vector3(0f, 3.85f, 0.64f)),
-                ("HarborE", new Vector3( 16.5f, 0f, 22.8f), 0f, new Vector3(0f, 3.85f, 0.64f)),
+                ("S1", new Vector3(-68f, 0.03f, -5.4f),   0f, new Vector3(0f, 3.85f,  0.64f)),
+                ("S2", new Vector3(-44f, 0.03f, -5.4f),   0f, new Vector3(0f, 3.85f,  0.64f)),
+                ("S3", new Vector3(-20f, 0.03f, -5.4f),   0f, new Vector3(0f, 3.85f,  0.64f)),
+                ("S4", new Vector3(  4f, 0.03f, -5.4f),   0f, new Vector3(0f, 3.85f,  0.64f)),
+                ("S5", new Vector3( 28f, 0.03f, -5.4f),   0f, new Vector3(0f, 3.85f,  0.64f)),
+                ("S6", new Vector3( 52f, 0.03f, -5.4f),   0f, new Vector3(0f, 3.85f,  0.64f)),
+                ("N1", new Vector3(-68f, 0.03f,  9.4f), 180f, new Vector3(0f, 3.85f, -0.64f)),
+                ("N2", new Vector3(-44f, 0.03f,  9.4f), 180f, new Vector3(0f, 3.85f, -0.64f)),
+                ("N3", new Vector3(-20f, 0.03f,  9.4f), 180f, new Vector3(0f, 3.85f, -0.64f)),
+                ("N4", new Vector3(  4f, 0.03f,  9.4f), 180f, new Vector3(0f, 3.85f, -0.64f)),
+                ("N5", new Vector3( 28f, 0.03f,  9.4f), 180f, new Vector3(0f, 3.85f, -0.64f)),
+                ("N6", new Vector3( 52f, 0.03f,  9.4f), 180f, new Vector3(0f, 3.85f, -0.64f)),
+                ("CornicheW", new Vector3(-58f, 0.04f, 34.4f), 0f, new Vector3(0f, 3.85f, 0.64f)),
+                ("CornicheE", new Vector3( 22f, 0.04f, 34.4f), 0f, new Vector3(0f, 3.85f, 0.64f))
             };
             for (int i = 0; i < lampSpecs.Length; i++)
             {
                 var ls = lampSpecs[i];
                 MarkStatic(InstantiateSceneFbx("Algiers_StreetLamp.fbx", $"AlgiersStreetLamp_{ls.name}", root.transform, ls.pos, new Vector3(0f, ls.yaw, 0f), Vector3.one));
-                var lampLight = AddPointLight(root.transform, $"StreetLampLight_{ls.name}", ls.pos + ls.lightOffset, new Color(1.0f, 0.78f, 0.42f), 5.6f, 10.5f, LightmapBakeType.Realtime, LightShadows.None);
+                var lampLight = AddPointLight(root.transform, $"StreetLampLight_{ls.name}", ls.pos + ls.lightOffset, new Color(1.0f, 0.78f, 0.42f), 5.6f, 11.5f, LightmapBakeType.Realtime, LightShadows.None);
                 lampLight.enabled = false;
             }
 
-            Vector3[] palmPositions =
-            {
-                new Vector3(-10.8f, 0f, -7.8f),
-                new Vector3(-11.4f, 0f, 21.8f),
-                new Vector3(-21.2f, 0f, 21.8f),
-                new Vector3( 11.4f, 0f, -13.2f),
-                new Vector3( 11.8f, 0f,  0.4f),
-                new Vector3( 12.6f, 0f, 12.4f),
-                new Vector3( 11.4f, 0f, 21.8f),
-                new Vector3( 28.4f, 0f, 16.8f)
-            };
-            float[] palmScales = { 0.98f, 1.12f, 1.04f, 0.96f, 1.06f, 1.02f, 1.10f, 1.08f };
-            for (int p = 0; p < palmPositions.Length; p++)
-            {
-                MarkStatic(InstantiateSceneFbx("Algiers_PalmTree.fbx", $"AlgiersPalm_{p}", root.transform, palmPositions[p], new Vector3(0f, p * 44f, 0f), Vector3.one * palmScales[p]));
-            }
-
-            // Perimeter invisible colliders at east/west harbor promenade flanks so player never walks off town edge
-            AddInvisibleBoxCollider(root.transform, "TownPerimeterEastHarbor", new Vector3(30.5f, 3.0f, 12.0f), new Vector3(1.5f, 6.0f, 38.0f));
-            AddInvisibleBoxCollider(root.transform, "TownPerimeterWestHarbor", new Vector3(-31.5f, 3.0f, 22.0f), new Vector3(1.5f, 6.0f, 14.0f));
+            // Perimeter safety colliders along Far-West & Far-East town boundaries
+            AddInvisibleBoxCollider(root.transform, "TownPerimeterWest", new Vector3(-99.5f, 3.0f, 10.0f), new Vector3(1.5f, 6.0f, 56.0f));
+            AddInvisibleBoxCollider(root.transform, "TownPerimeterEast", new Vector3( 99.5f, 3.0f, 10.0f), new Vector3(1.5f, 6.0f, 56.0f));
 
             // ---------------------------------------------------------------------
-            // 8. ALL 7 WALKABLE P5-STYLE EVENT LANDMARKS + CANONICAL RELOCATION ANCHORS
+            // DYNAMIC RELOCATION ANCHORS, ALL 7 STORY LANDMARKS & BALCONY LEISURE TRIGGERS
             // ---------------------------------------------------------------------
             Mesh p5DiamondMesh = FacetedMeshFactory.CreateFacetedDiamondMesh("P5DiamondMarker", 0.16f, 0.38f);
 
-            // Dynamic Canonical Relocation Anchors (read by AlgiersScheduleDirector!)
-            CreateAnchor("MarieJettyAnchor",        root.transform, new Vector3(-16.0f, 0.55f, 34.8f),  new Vector3(0f, 180f, 0f));
-            CreateAnchor("MarieCinemaAnchor",       root.transform, new Vector3( 16.2f, 0.03f, -6.8f),  new Vector3(0f, -95f, 0f));
-            CreateAnchor("RaymondBilliardAnchor",   root.transform, new Vector3( 15.8f, 0.03f, -15.4f), new Vector3(0f, -72f, 0f));
-            CreateAnchor("RaymondTramShadowAnchor", root.transform, new Vector3( -6.8f, 0.03f,  5.4f),  new Vector3(0f,  85f, 0f));
-            CreateAnchor("RaymondUpstairsAnchor",   root.transform, new Vector3(  6.2f, 4.35f, -21.15f),new Vector3(0f, -90f, 0f));
-            CreateAnchor("RobotTramAnchor",         root.transform, new Vector3( -6.6f, 0.03f,  7.6f),  new Vector3(0f, 108f, 0f));
-            CreateAnchor("SalamanoAlleyAnchor",     root.transform, new Vector3(-12.0f, 0.03f,  1.50f), new Vector3(0f,  86f, 0f));
-            CreateAnchor("SalamanoDoorwayAnchor",   root.transform, new Vector3(-16.6f, 0.03f,  0.35f), new Vector3(0f,  52f, 0f));
-            CreateAnchor("BossPierAnchor",          root.transform, new Vector3( 21.4f, 0.04f, 21.2f),  new Vector3(0f, -135f, 0f));
+            // Canonical Dynamic Relocation Anchors (read by AlgiersScheduleDirector!)
+            CreateAnchor("MarieJettyAnchor",        root.transform, new Vector3(-62.0f, 0.55f,  54.8f), new Vector3(0f,  180f, 0f));
+            CreateAnchor("MarieCinemaAnchor",       root.transform, new Vector3(  7.5f, 0.03f,  11.4f), new Vector3(0f,  180f, 0f));
+            CreateAnchor("CelesteTerraceAnchor",    root.transform, new Vector3( 16.8f, 0.03f,  11.6f), new Vector3(0f,  180f, 0f));
+            CreateAnchor("RobotTramAnchor",         root.transform, new Vector3(-19.5f, 0.03f,  -7.2f), new Vector3(0f,   25f, 0f));
+            CreateAnchor("RaymondBilliardAnchor",   root.transform, new Vector3( 26.6f, 0.03f,  11.5f), new Vector3(0f,  172f, 0f));
+            CreateAnchor("RaymondTramShadowAnchor", root.transform, new Vector3(-21.8f, 0.03f,  -7.5f), new Vector3(0f,   15f, 0f));
+            CreateAnchor("RaymondUpstairsAnchor",   root.transform, new Vector3(  6.2f, 4.35f, -11.4f), new Vector3(0f,  -90f, 0f));
+            CreateAnchor("SalamanoAlleyAnchor",     root.transform, new Vector3(-28.5f, 0.03f, -16.8f), new Vector3(0f,   12f, 0f));
+            CreateAnchor("SalamanoDoorwayAnchor",   root.transform, new Vector3(-34.0f, 0.03f, -22.8f), new Vector3(0f,   18f, 0f));
+            CreateAnchor("BossPierAnchor",          root.transform, new Vector3( 74.5f, 0.06f,  32.0f), new Vector3(0f, -145f, 0f));
 
-            // (1) event_marie on West Port Bathing Jetty (beside floating raft!)
-            var marie = SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Street_Marie", root.transform, new Vector3(-16.0f, 0.55f, 34.8f), 180f);
-            marie.AddComponent<GazeTarget>().Set("MarieStreet", "西港浴场栈桥上穿红橙条纹裙的玛丽");
-            marie.AddComponent<WorldInteractable>().Configure("event_marie", "玛丽 · 西港浴场栈桥");
-            AddP5EventMarker(root.transform, "event_marie", new Vector3(-16.0f, 3.00f, 34.8f), Palette.MarieStripeOrange, p5DiamondMesh);
+            // (1) event_marie on West Bathing Jetty
+            var marie = SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Street_Marie", root.transform, new Vector3(-62.0f, 0.55f, 54.8f), 180f);
+            marie.AddComponent<GazeTarget>().Set("MarieStreet", "西湾浴场栈桥上穿红橙条纹裙的玛丽");
+            marie.AddComponent<WorldInteractable>().Configure("event_marie", "走向玛丽 · 西湾浮筏 / 影院街角");
+            AddP5EventMarker(root.transform, "event_marie", new Vector3(-62.0f, 3.00f, 54.8f), Palette.MarieStripeOrange, p5DiamondMesh);
 
-            // (2) event_celeste at Café Céleste sunlit terrace
-            var celeste = SculptedActorBuilder.CreateActor(ActorArchetype.Celeste, "Street_Celeste", root.transform, new Vector3(15.2f, 0.03f, 4.6f), -98f);
-            celeste.AddComponent<WorldInteractable>().Configure("event_celeste", "塞莱斯特 · 餐馆露台");
-            AddP5EventMarker(root.transform, "event_celeste", new Vector3(15.2f, 2.48f, 4.6f), Palette.SunGold, p5DiamondMesh);
+            // (2) event_celeste at Café Céleste terrace
+            var celeste = SculptedActorBuilder.CreateActor(ActorArchetype.Celeste, "Street_Celeste", root.transform, new Vector3(16.8f, 0.03f, 11.6f), 180f);
+            celeste.AddComponent<WorldInteractable>().Configure("event_celeste", "坐进塞莱斯特餐馆露台空位");
+            AddP5EventMarker(root.transform, "event_celeste", new Vector3(16.8f, 2.48f, 11.6f), Palette.SunGold, p5DiamondMesh);
 
             // (3) event_robot cleanly seated in Café Céleste window bistro chair (zero duplicate chair!)
-            Vector3 robotBistroPos = new Vector3(17.2f, 0.03f, 9.4f);
-            float robotBistroYaw = -105f;
+            Vector3 robotChairSeatPos = new Vector3(19.8f, 0.03f, 12.2f);
+            float robotBistroYaw = -165f;
+            Vector3 robotBistroPos = robotChairSeatPos - Quaternion.Euler(0f, robotBistroYaw, 0f) * new Vector3(0.744f, 0f, -0.12f);
             MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "RobotCafeTable", root.transform, robotBistroPos, new Vector3(0f, robotBistroYaw, 0f), Vector3.one));
-            Vector3 robotChairSeatPos = robotBistroPos + Quaternion.Euler(0f, robotBistroYaw, 0f) * new Vector3(0.744f, 0f, -0.12f);
             CreateAnchor("RobotCafeAnchor", root.transform, robotChairSeatPos, new Vector3(0f, robotBistroYaw, 0f));
             var robot = SculptedActorBuilder.CreateActor(ActorArchetype.RobotWoman, "Street_RobotWoman", root.transform, robotChairSeatPos, robotBistroYaw, seated: true);
             robot.AddComponent<GazeTarget>().Set("RobotWomanHat", "戴柠檬黄礼帽的自动人偶女人");
-            robot.AddComponent<WorldInteractable>().Configure("event_robot", "自动人偶女人 · 餐馆临窗");
+            robot.AddComponent<WorldInteractable>().Configure("event_robot", "坐到自动人偶女人对面临窗桌");
             AddP5EventMarker(root.transform, "event_robot", robotChairSeatPos + Vector3.up * 2.45f, Palette.AccentCanary, p5DiamondMesh);
 
-            // (4) event_salamano at Old-Town Casbah Alley mouth with dog on RIGHT side + yellow dynamic leash
-            var salamano = SculptedActorBuilder.CreateActor(ActorArchetype.Salamano, "Street_Salamano", root.transform, new Vector3(-12.0f, 0.03f, 1.50f), 86f);
-            salamano.AddComponent<WorldInteractable>().Configure("event_salamano", "老萨拉马诺与狗 · 老城拱巷");
-            AddP5EventMarker(root.transform, "event_salamano", new Vector3(-12.0f, 2.48f, 1.50f), Palette.AccentCanary, p5DiamondMesh);
+            // (4) event_salamano at SW Casbah Arch Alley entrance with dog
+            var salamano = SculptedActorBuilder.CreateActor(ActorArchetype.Salamano, "Street_Salamano", root.transform, new Vector3(-28.5f, 0.03f, -16.8f), 12f);
+            salamano.AddComponent<WorldInteractable>().Configure("event_salamano", "叩响萨拉马诺木门 / 老城煤油灯巷交谈");
+            AddP5EventMarker(root.transform, "event_salamano", new Vector3(-28.5f, 2.48f, -16.8f), Palette.AccentCanary, p5DiamondMesh);
 
-            // (5) event_raymond at Southeast Billiard Bar corner (relocates to Tram Stop & 2F Landing dynamically!)
-            var raymond = SculptedActorBuilder.CreateActor(ActorArchetype.Raymond, "Street_Raymond", root.transform, new Vector3(15.8f, 0.03f, -15.4f), -72f);
-            raymond.AddComponent<WorldInteractable>().Configure("event_raymond", "雷蒙 · 街角台球吧");
-            AddP5EventMarker(root.transform, "event_raymond", new Vector3(15.8f, 2.48f, -15.4f), Palette.RaymondTieCobalt, p5DiamondMesh);
+            // (5) event_raymond outside Billiard Bar
+            var raymond = SculptedActorBuilder.CreateActor(ActorArchetype.Raymond, "Street_Raymond", root.transform, new Vector3(26.6f, 0.03f, 11.5f), 172f);
+            raymond.AddComponent<WorldInteractable>().Configure("event_raymond", "走进台球吧 / 叩响二楼雷蒙木门");
+            AddP5EventMarker(root.transform, "event_raymond", new Vector3(26.6f, 2.48f, 11.5f), Palette.RaymondTieCobalt, p5DiamondMesh);
 
-            // (6) event_boss at East Harbor Shipping Office & Crane Pier
-            var boss = SculptedActorBuilder.CreateActor(ActorArchetype.Boss, "Street_Boss", root.transform, new Vector3(21.4f, 0.04f, 21.2f), -135f);
-            boss.AddComponent<WorldInteractable>().Configure("event_boss", "货运行老板 · 东港吊机码头");
-            AddP5EventMarker(root.transform, "event_boss", new Vector3(21.4f, 2.49f, 21.2f), Palette.CoralTerracotta, p5DiamondMesh);
+            // (6) event_boss at East Shipping Office portico overlooking Steamers & Crane
+            var boss = SculptedActorBuilder.CreateActor(ActorArchetype.Boss, "Street_Boss", root.transform, new Vector3(74.5f, 0.06f, 32.0f), -145f);
+            boss.AddComponent<WorldInteractable>().Configure("event_boss", "走进东港货运行坐上办公桌");
+            AddP5EventMarker(root.transform, "event_boss", new Vector3(74.5f, 2.51f, 32.0f), Palette.CoralTerracotta, p5DiamondMesh);
 
-            // (7) event_balcony ON THE REAL 2ND-FLOOR OVERHANGING BALCONY (y = 4.350m)!
+            // (7) Meursault 2F Balcony Props + All Balcony Leisure & Day-End Triggers (Y = 4.350m)
             var balconySpot = new GameObject("Spot_BalconyChair");
             balconySpot.transform.SetParent(root.transform, false);
-            balconySpot.transform.localPosition = new Vector3(-0.35f, 4.35f, -19.05f);
-            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "SolitudeBistroSet", balconySpot.transform, Vector3.zero, new Vector3(0f, 200f, 0f), Vector3.one));
-            MarkStatic(CreateFacetedCube("JuneCalendarLedger", balconySpot.transform, new Vector3(-0.12f, 0.78f, 0.08f), new Vector3(0.24f, 0.025f, 0.30f), new Vector3(0f, -14f, 0f), creamMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("TableCigPack", balconySpot.transform, new Vector3(0.16f, 0.785f, 0.14f), new Vector3(0.08f, 0.026f, 0.11f), new Vector3(0f, 22f, 0f), emberMat, keepCollider: false));
-            var spotCol = balconySpot.AddComponent<BoxCollider>();
-            spotCol.center = new Vector3(0f, 0.65f, 0f);
-            spotCol.size = new Vector3(1.65f, 1.30f, 1.35f);
-            spotCol.isTrigger = true;
-            balconySpot.AddComponent<WorldInteractable>().Configure("event_balcony", "二楼阳台椅 · 抽烟独思");
-            AddP5EventMarker(root.transform, "event_balcony", new Vector3(-0.35f, 6.65f, -19.05f), Palette.BladeFlareWhite, p5DiamondMesh);
+            balconySpot.transform.localPosition = new Vector3(-0.35f, 4.35f, -9.15f);
+            MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "SolitudeBistroSet", balconySpot.transform, Vector3.zero, new Vector3(0f, 196f, 0f), Vector3.one));
+            MarkStatic(CreateFacetedCube("JuneCalendarLedger", balconySpot.transform, new Vector3(-0.10f, 0.78f, 0.25f), new Vector3(0.24f, 0.025f, 0.30f), new Vector3(0f, -14f, 0f), creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("TableCigPack", balconySpot.transform, new Vector3(-0.38f, 0.785f, 0.05f), new Vector3(0.08f, 0.026f, 0.11f), new Vector3(0f, 22f, 0f), emberMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("TableBathSaltsClipping", balconySpot.transform, new Vector3(0.16f, 0.782f, 0.10f), new Vector3(0.16f, 0.012f, 0.12f), new Vector3(0f, 12f, 0f), ochreMat, keepCollider: false));
+            MarkStatic(InstantiateSceneFbx("Prop_CanaryMug.fbx", "BalconyCoffeeMug", balconySpot.transform, new Vector3(0.55f, 0.78f, 0.06f), new Vector3(0f, -30f, 0f), Vector3.one * 0.90f));
+
+            AddWorldInspectionTrigger(root.transform, "Trigger_LeisureBalconySmoke",    new Vector3(-1.05f, 5.05f, -9.20f), new Vector3(0.75f, 1.10f, 0.85f), "leisure_balcony_smoke",    "反坐二楼阳台木椅 · 抽烟看电车");
+            AddWorldInspectionTrigger(root.transform, "Trigger_LeisureBalconyClipping", new Vector3(-0.15f, 5.10f, -9.05f), new Vector3(0.55f, 0.85f, 0.55f), "leisure_balcony_clipping", "端详剪下的旧报浴盐广告");
+            AddWorldInspectionTrigger(root.transform, "Trigger_LeisureBalconyCoffee",   new Vector3( 0.45f, 5.10f, -9.05f), new Vector3(0.55f, 0.85f, 0.55f), "leisure_balcony_coffee",   "饮一口阳台温热咖啡");
+            AddWorldInspectionTrigger(root.transform, "Trigger_EventBalcony",           new Vector3(-0.35f, 5.15f, -8.65f), new Vector3(0.85f, 1.00f, 0.65f), "event_balcony",            "翻开二楼阳台日程本（结束今日）");
+            AddWorldInspectionTrigger(root.transform, "Inspect_BalconyRailing",         new Vector3( 1.85f, 5.15f, -8.45f), new Vector3(2.10f, 1.20f, 0.85f), "algiers_railing",          "扶着滚烫铁艺栏杆俯瞰里昂街与海湾");
+            AddP5EventMarker(root.transform, "event_balcony", new Vector3(-0.35f, 6.65f, -8.85f), Palette.BladeFlareWhite, p5DiamondMesh);
 
             // ---------------------------------------------------------------------
-            // 9. MULTI-ZONE LIGHT PROBE GROUPS ACROSS ALL 6 BELCOURT DISTRICTS
+            // 7 DISTRICT LIGHT PROBE GROUPS (Manifest §1.3)
             // ---------------------------------------------------------------------
-            AddLightProbeGroup(root.transform, "AlgiersProbes_RueDeLyon",      new Vector3(  0.0f, 1.35f,  2.0f), new Vector3(22f, 2.3f, 42f), 5, 3, 7);
-            AddLightProbeGroup(root.transform, "AlgiersProbes_Balcony2F",      new Vector3( -1.0f, 5.45f,-20.2f), new Vector3(20f, 2.0f,  5f), 5, 2, 3);
-            AddLightProbeGroup(root.transform, "AlgiersProbes_EastCafeCinema", new Vector3( 16.0f, 1.35f, -2.5f), new Vector3(10f, 2.3f, 34f), 3, 3, 6);
-            AddLightProbeGroup(root.transform, "AlgiersProbes_WestCasbahAlley",new Vector3(-22.5f, 1.35f,  8.5f), new Vector3(16f, 2.3f, 22f), 4, 3, 5);
-            AddLightProbeGroup(root.transform, "AlgiersProbes_HarborQuays",    new Vector3(  1.0f, 1.55f, 27.5f), new Vector3(52f, 2.3f, 16f), 7, 3, 4);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_RueDeLyon_W",      new Vector3(-42.0f, 1.50f,   2.0f), new Vector3(76f, 2.6f, 22f), 6, 2, 3);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_RueDeLyon_E",      new Vector3( 42.0f, 1.50f,   2.0f), new Vector3(76f, 2.6f, 22f), 6, 2, 3);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_Balcony2F",        new Vector3( -1.0f, 5.45f, -10.8f), new Vector3(24f, 2.2f,  6f), 5, 2, 3);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_WestBathingCove",  new Vector3(-66.0f, 1.50f,  50.0f), new Vector3(48f, 2.6f, 32f), 5, 2, 4);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_CenterCorniche",   new Vector3(  0.0f, 1.50f,  31.0f), new Vector3(68f, 2.6f, 14f), 6, 2, 2);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_EastCargoPort",    new Vector3( 72.0f, 1.80f,  52.0f), new Vector3(48f, 3.0f, 48f), 5, 2, 5);
+            AddLightProbeGroup(root.transform, "AlgiersProbes_SWCasbahAlley",    new Vector3(-40.0f, 2.40f, -30.0f), new Vector3(34f, 4.2f, 34f), 4, 3, 4);
 
-            // Spawn & Audit Camera Anchors
-            var spawnGo = CreateAnchor("BalconySpawn", root.transform, new Vector3(0f, 0.10f, -14.8f), Vector3.zero);
-            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(0.0f, 5.15f, -16.2f), Vector3.zero);
-            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(0.0f, 1.95f,  12.5f), Vector3.zero);
+            // Named V3 Ending Anchors (EXACT names read by EndingCinematicDirector.cs + Manifest §4.1)
+            CreateAnchor(EndingCinematicDirector.AnchorBalcony1A,             root.transform, new Vector3(  0.00f, 4.35f,  -9.20f), Vector3.zero);
+            CreateAnchor(EndingCinematicDirector.AnchorEastCargoSteamer1B,    root.transform, new Vector3( 66.00f, 0.06f,  54.00f), new Vector3(0f, 180f, 0f));
+            CreateAnchor(EndingCinematicDirector.AnchorWestBathingSteps2,     root.transform, new Vector3(-62.00f, 0.55f,  58.50f), Vector3.zero);
+            CreateAnchor(EndingCinematicDirector.AnchorApartmentSteps3D,      root.transform, new Vector3(  0.00f, 0.03f, -10.20f), Vector3.zero);
+            CreateAnchor("V3_Apartment_WhiteSteps",                           root.transform, new Vector3(  0.00f, 0.03f, -10.20f), Vector3.zero);
+            CreateAnchor(EndingCinematicDirector.AnchorBelcourtHarborOverview4, root.transform, new Vector3(-4.00f, 0.00f,  8.00f), Vector3.zero);
+
+            // Spawn & Audit Camera Anchors (per Manifest §1.3 & §4.2)
+            var spawnGo = CreateAnchor("BalconySpawn", root.transform, new Vector3(0.00f, 4.41f, -9.20f), Vector3.zero);
+            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(0.45f, 5.85f, -8.80f), Vector3.zero);
+            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(4.00f, 1.80f, 24.00f), Vector3.zero);
             playerSpawn = spawnGo.transform;
             return root;
         }
@@ -1301,7 +1642,8 @@ namespace Outstander.EditorTools
         }
 
         // =========================================================================
-        // ZONE 3: 42°C BLINDING BEACH CLIMAX (z = 280)
+        // ZONE 3: V3 MASSON SEA-FACING BUNGALOW & ~160m BLINDING BEACH (Origin = (0, 0, 900))
+        // Bungalow backed into rear sandstone cliff bluff with shaded veranda & stairs strictly facing +Z (Sea!)
         // =========================================================================
         private static GameObject BuildBeachZone(out Transform playerSpawn)
         {
@@ -1311,69 +1653,151 @@ namespace Outstander.EditorTools
             var sandMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SunGoldSand");
             var seaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseSea");
             var deepSeaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_DeepOcean");
-            var pebbleMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TerracottaDark");
-            var ochreRockMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
             var sunDiscMat = Palette.GetSignatureAccentMaterial("BlazingBeachSun", Palette.SunShaftGold, 2.2f);
 
-            // Undulating Faceted Golden Sand Dunes with MeshCollider
-            Mesh duneMesh = FacetedMeshFactory.CreateFacetedTerrainDune("BlindingSandDunes", 22, 24, 42f, 44f, 0.52f);
-            var sandGo = CreateFacetedMesh("SandDunes", root.transform, new Vector3(0f, 0f, 10f), Vector3.one, Vector3.zero, sandMat, duneMesh);
-            sandGo.AddComponent<MeshCollider>().sharedMesh = duneMesh;
-            MarkStatic(sandGo);
-
-            // Sculpted Blender Plunging Shoreline Ocean Waves (clean foam waterline cutting cleanly through sand dunes with zero Z-clipping!)
-            MarkStatic(InstantiateSceneFbx("Beach_OceanWaves.fbx", "BeachOceanWaves", root.transform, new Vector3(-15.5f, -0.18f, 12.0f), Vector3.zero, new Vector3(1.05f, 1.15f, 1.25f)));
-            MarkStatic(CreateFacetedCube("SeaCobaltOuter", root.transform, new Vector3(-48f, -0.20f, 14f), new Vector3(44f, 0.25f, 70f), Vector3.zero, deepSeaMat, keepCollider: false));
-
-            // Stepped Terracotta & Ochre Mediterranean Headland Cliffs
-            MarkStatic(InstantiateSceneFbx("Beach_CoastalCliff.fbx", "CoastalCliff_Primary", root.transform, new Vector3(7.1f, -0.25f, 13.6f), new Vector3(0f, 14f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Beach_CoastalCliff.fbx", "CoastalCliff_Headland", root.transform, new Vector3(11.4f, -0.35f, 23.8f), new Vector3(0f, -24f, 0f), new Vector3(1.18f, 1.15f, 1.15f)));
-
-            // Blazing Low-Poly Sun Disc high above horizon
-            Mesh sunDiscMesh = FacetedMeshFactory.CreateTaperedPrism("BlazingSunDisc", 10, 4.2f, 4.2f, 4.2f, 4.2f, 0.35f);
-            CreateFacetedMesh("BlazingSunDisc", root.transform, new Vector3(-6f, 24f, 42f), Vector3.one, new Vector3(72f, -12f, 0f), sunDiscMat, sunDiscMesh);
-
-            // PHASE 2B FIX: Shallow Recessed Freshwater Spring Basin ringed by low faceted pebbles (raised cleanly above local dune crest!)
-            var springRoot = new GameObject("BeachSpringPool");
-            springRoot.transform.SetParent(root.transform, false);
-            springRoot.transform.localPosition = new Vector3(1.85f, 0.14f, 9.35f);
-
-            Mesh basinWaterMesh = FacetedMeshFactory.CreateTaperedPrism("FreshwaterSpringBasin", 10, 1.48f, 1.18f, 1.38f, 1.10f, 0.06f);
-            MarkStatic(CreateFacetedMesh("SpringWaterSurface", springRoot.transform, new Vector3(0f, 0.03f, 0f), Vector3.one, Vector3.zero, seaMat, basinWaterMesh));
-
-            // 10 low faceted coastal pebbles framing the shallow spring basin
-            for (int p = 0; p < 10; p++)
+            // 1. ~160m Curved Golden Mediterranean Beach Terrain (MeshCollider, X ∈ [-10, +175], Z ∈ [-26, +26])
+            GameObject sandTerrain = InstantiateSceneFbx("Beach_CurvedSandTerrain.fbx", "BeachCurvedSandTerrain", root.transform, Vector3.zero, Vector3.zero, Vector3.one);
+            if (sandTerrain != null)
             {
-                float a = (p / 10f) * Mathf.PI * 2f + 0.18f;
-                float rx = 1.45f + (p % 3) * 0.10f;
-                float rz = 1.18f + ((p + 1) % 3) * 0.09f;
-                Vector3 pPos = new Vector3(Mathf.Cos(a) * rx, 0.02f, Mathf.Sin(a) * rz);
-                Mesh rockMesh = FacetedMeshFactory.CreateFacetedRockMesh($"SpringPebble_{p}", 31 + p * 7, 0.26f + (p % 3) * 0.08f, 0.11f + (p % 2) * 0.05f, 0.22f + ((p + 2) % 3) * 0.07f);
-                MarkStatic(CreateFacetedMesh($"SpringPebble_{p}", springRoot.transform, pPos, Vector3.one, new Vector3(0f, p * 37f, 0f), (p % 2 == 0) ? pebbleMat : ochreRockMat, rockMesh));
+                MarkStatic(sandTerrain);
+                var filters = sandTerrain.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < filters.Length; i++)
+                {
+                    if (filters[i].sharedMesh == null) continue;
+                    var mc = filters[i].gameObject.GetComponent<MeshCollider>();
+                    if (mc == null) mc = filters[i].gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = filters[i].sharedMesh;
+                    mc.convex = false;
+                }
+            }
+            else
+            {
+                Mesh fallbackDune = FacetedMeshFactory.CreateFacetedTerrainDune("BlindingSandDunesFallback", 26, 16, 185f, 52f, 0.52f);
+                var fb = CreateFacetedMesh("SandDunes", root.transform, new Vector3(82f, 0f, 0f), Vector3.one, Vector3.zero, sandMat, fallbackDune);
+                fb.AddComponent<MeshCollider>().sharedMesh = fallbackDune;
+                MarkStatic(fb);
+            }
+            // West beach extension skirt so West camera views never see a void past X=-10
+            MarkStatic(CreateFacetedCube("WestBeachSandExtension", root.transform, new Vector3(-28f, -0.05f, 2f), new Vector3(38f, 0.20f, 54f), Vector3.zero, sandMat, keepCollider: false));
+
+            // 2. Rear Sandstone Cliff Bluff Backing Masson's Bungalow & entire 160m Beach (Z ∈ [-19, -12])
+            var rearCliffs = new (Vector3 pos, float yaw, Vector3 scale)[]
+            {
+                (new Vector3(-26f, -0.4f, -14.5f),   8f, new Vector3(1.25f, 1.20f, 1.15f)),
+                (new Vector3(-12f, -0.4f, -15.2f),  -6f, new Vector3(1.20f, 1.25f, 1.10f)),
+                (new Vector3(  1f, -0.4f, -14.8f),   4f, new Vector3(1.25f, 1.30f, 1.15f)),
+                (new Vector3( 16f, -0.4f, -15.6f), -12f, new Vector3(1.30f, 1.15f, 1.15f)),
+                (new Vector3( 34f, -0.4f, -16.2f),  10f, new Vector3(1.45f, 1.25f, 1.20f)),
+                (new Vector3( 54f, -0.4f, -16.8f),  -8f, new Vector3(1.50f, 1.20f, 1.20f)),
+                (new Vector3( 76f, -0.4f, -16.4f),  14f, new Vector3(1.55f, 1.30f, 1.20f)),
+                (new Vector3( 98f, -0.4f, -16.0f), -10f, new Vector3(1.50f, 1.22f, 1.20f)),
+                (new Vector3(122f, -0.4f, -15.6f),   6f, new Vector3(1.55f, 1.28f, 1.20f)),
+                (new Vector3(144f, -0.4f, -15.2f), -14f, new Vector3(1.45f, 1.25f, 1.20f))
+            };
+            for (int c = 0; c < rearCliffs.Length; c++)
+            {
+                MarkStatic(InstantiateSceneFbx("Beach_CoastalCliff.fbx", $"RearSandstoneBluff_{c}", root.transform, rearCliffs[c].pos, new Vector3(0f, rearCliffs[c].yaw, 0f), rearCliffs[c].scale));
+            }
+            AddInvisibleBoxCollider(root.transform, "RearCliffToeBoundary", new Vector3(76f, 2.5f, -9.2f), new Vector3(180f, 5.0f, 1.0f));
+            AddInvisibleBoxCollider(root.transform, "WestBeachBoundary", new Vector3(-9.5f, 2.5f, 4.0f), new Vector3(1.0f, 5.0f, 34.0f));
+
+            // 3. Masson's Sea-Facing Bungalow at (0.0, 0.0, -2.90), strictly facing +Z (North/Sea!)
+            // Cabin Z∈[-6.70,-3.25], Veranda Z∈[-3.25,-1.00] (deck Y=1.150m), Front Stairs Z∈[-1.00,+1.20] descending to Y=0.000m
+            GameObject bungalow = InstantiateSceneFbx("Beach_MassonBungalow.fbx", "BeachMassonBungalow", root.transform, new Vector3(0.0f, 0.0f, -2.90f), Vector3.zero, Vector3.one);
+            if (bungalow != null)
+            {
+                MarkStatic(bungalow);
+                // Walkable veranda floor deck collider (top flush at exact Y = 1.150m)
+                AddInvisibleBoxCollider(bungalow.transform, "VerandaDeckCol", new Vector3(0f, 0.575f, 0.78f), new Vector3(10.2f, 1.15f, 2.26f));
+                // Smooth sloped front stair ramp descending +Z from Z=+1.90 (Y=1.15) to Z=+4.10 (Y=0.00) at 27.6°
+                AddSlopedBoxCollider(bungalow.transform, "VerandaFrontStairsRamp", new Vector3(0f, 0.495f, 3.00f), new Vector3(2.18f, 0.16f, 2.52f), new Vector3(27.6f, 0f, 0f));
+                // Solid cabin wall & veranda railing guards (leaving central stair opening X∈[-1.15,+1.15] wide open!)
+                AddInvisibleBoxCollider(bungalow.transform, "BungalowCabinSolid", new Vector3(0f, 2.60f, -2.08f), new Vector3(9.8f, 3.2f, 3.50f));
+                AddInvisibleBoxCollider(bungalow.transform, "VerandaRailGuard_FL", new Vector3(-3.00f, 1.75f, 1.78f), new Vector3(3.75f, 1.25f, 0.18f));
+                AddInvisibleBoxCollider(bungalow.transform, "VerandaRailGuard_FR", new Vector3( 3.00f, 1.75f, 1.78f), new Vector3(3.75f, 1.25f, 0.18f));
+                AddInvisibleBoxCollider(bungalow.transform, "VerandaRailGuard_W",  new Vector3(-4.92f, 1.75f, 0.72f), new Vector3(0.18f, 1.25f, 2.20f));
+                AddInvisibleBoxCollider(bungalow.transform, "VerandaRailGuard_E",  new Vector3( 4.92f, 1.75f, 0.72f), new Vector3(0.18f, 1.25f, 2.20f));
             }
 
-            var springCol = springRoot.AddComponent<BoxCollider>();
-            springCol.center = new Vector3(-0.3f, 1.0f, -0.4f);
-            springCol.size = new Vector3(3.4f, 2.2f, 3.4f);
-            springCol.isTrigger = true;
-            springRoot.AddComponent<WorldInteractable>().Configure("beach_spring", "走向阴影下的泉水与人影");
+            // Marie & Raymond in cool shaded veranda + Veranda Wine Table trigger
+            var beachMarie = SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Beach_Marie", root.transform, new Vector3(-2.80f, 1.15f, -2.40f), 28f, seated: false);
+            beachMarie.AddComponent<WorldInteractable>().Configure("beach_veranda_marie", "与荫凉下的玛丽闲聊");
 
-            // Musa standing at the shaded edge of the spring basin — BladeStarburst is now mounted cleanly on Prop_MusaKnife's blade tip inside Socket_MusaKnife!
-            var musa = SculptedActorBuilder.CreateActor(ActorArchetype.MusaArab, "Beach_Musa", root.transform, new Vector3(1.25f, 0.02f, 8.20f), 192f);
+            var beachRaymond = SculptedActorBuilder.CreateActor(ActorArchetype.Raymond, "Beach_Raymond", root.transform, new Vector3(2.60f, 1.15f, -2.60f), -24f, seated: false);
+            beachRaymond.AddComponent<WorldInteractable>().Configure("beach_veranda_raymond", "与露台旁的雷蒙交谈");
+
+            AddWorldInspectionTrigger(root.transform, "Trigger_BeachVerandaWine", new Vector3(-2.10f, 1.95f, -2.40f), new Vector3(1.10f, 1.10f, 1.10f), "beach_veranda_wine", "在面海露台喝一口冷葡萄酒");
+
+            // 4. 4× Tiled Sculpted Ocean Waves along Crescent Waterline + Cobalt Deep Sea + Blazing Sun
+            var waveTiles = new (Vector3 pos, float yaw)[]
+            {
+                (new Vector3( 10.0f, -0.18f, 26.2f), 84f),
+                (new Vector3( 56.0f, -0.18f, 30.6f), 88f),
+                (new Vector3(104.0f, -0.18f, 30.6f), 92f),
+                (new Vector3(150.0f, -0.18f, 25.8f), 97f)
+            };
+            for (int w = 0; w < waveTiles.Length; w++)
+            {
+                MarkStatic(InstantiateSceneFbx("Beach_OceanWaves.fbx", $"BeachOceanWaves_{w}", root.transform, waveTiles[w].pos, new Vector3(0f, waveTiles[w].yaw, 0f), new Vector3(1.10f, 1.05f, 1.32f)));
+            }
+            MarkStatic(CreateFacetedCube("BeachShallowTurquoiseSea", root.transform, new Vector3(82f, -0.34f, 29f), new Vector3(280f, 0.16f, 26f), Vector3.zero, seaMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("BeachCobaltDeepSea", root.transform, new Vector3(82f, -0.28f, 82f), new Vector3(320f, 0.24f, 92f), Vector3.zero, deepSeaMat, keepCollider: false));
+
+            // Surf-edge invisible safety rails following the crescent bay curve
+            AddInvisibleBoxCollider(root.transform, "SurfRail_0", new Vector3( 18f, 1.5f, 15.2f), new Vector3(48f, 3.0f, 0.6f));
+            AddInvisibleBoxCollider(root.transform, "SurfRail_1", new Vector3( 62f, 1.5f, 18.8f), new Vector3(46f, 3.0f, 0.6f));
+            AddInvisibleBoxCollider(root.transform, "SurfRail_2", new Vector3(106f, 1.5f, 18.8f), new Vector3(46f, 3.0f, 0.6f));
+            AddInvisibleBoxCollider(root.transform, "SurfRail_3", new Vector3(148f, 1.5f, 15.0f), new Vector3(42f, 3.0f, 0.6f));
+
+            AddWorldInspectionTrigger(root.transform, "Trigger_BeachSurfWade", new Vector3(18.0f, 0.55f, 13.0f), new Vector3(5.0f, 2.0f, 3.5f), "beach_surf_wade", "踩进松石绿清凉碎浪");
+
+            // Blazing Faceted Mediterranean Sun Disc overhead at (+78, +48, +72)
+            Mesh sunDiscMesh = FacetedMeshFactory.CreateTaperedPrism("BlazingSunDisc", 10, 5.4f, 5.4f, 5.4f, 5.4f, 0.42f);
+            CreateFacetedMesh("BlazingSunDisc", root.transform, new Vector3(78f, 48f, 72f), Vector3.one, new Vector3(72f, -12f, 0f), sunDiscMat, sunDiscMesh);
+
+            // 5. Terracotta Spring Cove Headland (+166.0, -0.25, +1.5) casting deep cool shadow over spring & Musa!
+            // Built-in pebble-ringed freshwater spring lands at exact (+160.5, +0.05, +1.2); Musa stance cleared at (+159.4, 0.14, +0.6)
+            GameObject headland = InstantiateSceneFbx("Beach_SpringCoveHeadland.fbx", "BeachSpringCoveHeadland", root.transform, new Vector3(166.0f, -0.25f, 1.50f), Vector3.zero, Vector3.one);
+            if (headland != null)
+            {
+                MarkStatic(headland);
+                // Composite colliders enclosing cliff walls while leaving shaded spring cove mouth open
+                AddInvisibleBoxCollider(headland.transform, "HeadlandEastMassifCol", new Vector3(4.2f, 5.0f, -1.5f), new Vector3(12.5f, 10.0f, 16.0f));
+                AddInvisibleBoxCollider(headland.transform, "HeadlandNorthArmCol",   new Vector3(1.5f, 3.5f,  6.8f), new Vector3(13.0f,  7.0f,  6.2f));
+                AddInvisibleBoxCollider(headland.transform, "HeadlandSouthFlankCol", new Vector3(-3.8f, 2.5f, -6.8f), new Vector3(10.0f, 5.0f,  5.6f));
+            }
+
+            // Freshwater Spring Climax Trigger (also discovered by OutstanderGameDirector via beach_spring!)
+            AddWorldInspectionTrigger(root.transform, "BeachSpringPool", new Vector3(158.0f, 1.10f, 1.00f), new Vector3(5.2f, 2.4f, 5.2f), "beach_spring", "踏入赤红礁石泉眼阴影");
+
+            // Musa standing at shaded spring edge (+159.4, 0.14, +0.6), yaw -96° facing West toward approaching Meursault
+            var musa = SculptedActorBuilder.CreateActor(ActorArchetype.MusaArab, "Beach_Musa", root.transform, new Vector3(159.4f, 0.14f, 0.60f), -96f);
             musa.AddComponent<GazeTarget>().Set("MusaBladeGlint", "刺穿视野的刀刃白金反光");
 
-            // Light Probe Group across beach walking lane & spring confrontation area
-            AddLightProbeGroup(root.transform, "BeachLightProbes", new Vector3(0.5f, 1.30f, 5.5f), new Vector3(10f, 2.2f, 14f), 4, 3, 5);
+            // 3 LightProbeGroups covering Veranda, 160m Beach Corridor, and Shaded Spring Cove
+            AddLightProbeGroup(root.transform, "BeachProbes_Veranda",    new Vector3(  0.0f, 1.80f, -2.5f), new Vector3( 14f, 2.8f, 10f), 4, 2, 3);
+            AddLightProbeGroup(root.transform, "BeachProbes_Corridor",   new Vector3( 78.0f, 1.50f,  4.0f), new Vector3(145f, 2.6f, 22f), 9, 2, 3);
+            AddLightProbeGroup(root.transform, "BeachProbes_SpringCove", new Vector3(158.0f, 1.60f,  1.0f), new Vector3( 18f, 2.8f, 14f), 4, 2, 4);
 
-            var spawnGo = CreateAnchor("BeachSpawn", root.transform, new Vector3(0f, 0.14f, 0f), Vector3.zero);
-            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(-0.2f, 1.65f, 4.0f), Vector3.zero);
-            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(1.25f, 1.10f, 8.5f), Vector3.zero);
+            // Named V3 Ending Anchors (EXACT names read by EndingCinematicDirector.cs + Manifest §4.1)
+            CreateAnchor("V3_Beach_MassonVeranda",                    root.transform, new Vector3(  0.00f, 1.15f, -2.40f), Vector3.zero);
+            CreateAnchor(EndingCinematicDirector.AnchorBeachSpring4,  root.transform, new Vector3(160.50f, 0.14f,  1.20f), new Vector3(0f, 90f, 0f));
+            CreateAnchor("V3_Beach_SpringConfrontation",              root.transform, new Vector3(155.50f, 0.14f,  0.80f), new Vector3(0f, 90f, 0f));
+
+            // Spawn & Audit Camera Anchors (per Manifest §1.4 & §4.2)
+            var spawnGo = CreateAnchor("BeachSpawn", root.transform, new Vector3(0.00f, 1.21f, -2.60f), new Vector3(0f, 24f, 0f));
+            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(-1.60f, 2.55f, -2.10f), Vector3.zero);
+            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(42.00f, 1.40f,  5.50f), Vector3.zero);
             playerSpawn = spawnGo.transform;
             return root;
         }
 
         // =========================================================================
-        // ZONE 4: MONUMENTAL FRENCH COLONIAL MARIONETTE COURTROOM (z = 420)
+        // ZONE 4: V3 AUTHENTIC FRENCH COUR D'ASSISES + STRINGS-ONLY LOCK (Origin = (0, 0, 1300))
+        // - Hall 18.4m W x 21.6m D x 9.6m H with dark upper shadow ceiling (Y=6.8..9.6m)
+        // - ZERO overhead wooden cross-paddles!
+        // - Vertical silver strings ONLY on Judge, 2 Assessors, Clerk, Prosecutor & 12 Jurors!
+        // - ZERO strings on Public Gallery friends or witnesses!
         // =========================================================================
         private static GameObject BuildCourtroomZone(
             out Transform playerSpawn,
@@ -1387,243 +1811,284 @@ namespace Outstander.EditorTools
             var saffronWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SaffronWall");
             var coralWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TerracottaDark");
             var floorMat = Palette.GetFacetedWorldMaterial("CourtCobaltFloor", Palette.CourtFloorUltramarine, Palette.CellNightBlue, outlineWidth: 0f);
+            var darkCeilingVoidMat = Palette.GetFacetedWorldMaterial("CourtUpperShadowVoid", new Color(0.04f, 0.06f, 0.14f), Palette.CellNightBlue, skewFactor: 0.15f, desatResistance: 0f, outlineWidth: 0f);
             var runnerMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
             var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
-            var ceilMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseTile");
-            var courtSunbeamMat = Palette.CreateVolumetricSunbeamMaterial("CourtroomGoldenSunbeam", new Color(1.0f, 0.80f, 0.30f, 0.16f), intensity: 1.0f, edgePower: 1.95f);
+            var creamMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
+            var brassMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_BrassGold");
+            var courtSunbeamMat = Palette.CreateVolumetricSunbeamMaterial("CourtroomGoldenSunbeam", new Color(1.0f, 0.80f, 0.30f, 0.14f), intensity: 1.0f, edgePower: 1.95f);
 
-            // Monumental Hall Shell
-            MarkStatic(CreateFacetedCube("CourtFloor", root.transform, new Vector3(0f, -0.10f, 4.5f), new Vector3(15.2f, 0.20f, 17.2f), Vector3.zero, floorMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtAisleRunner", root.transform, new Vector3(0f, 0.01f, 4.8f), new Vector3(2.8f, 0.02f, 11.5f), Vector3.zero, runnerMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("CourtCeilingBacking", root.transform, new Vector3(0f, 5.72f, 4.5f), new Vector3(15.2f, 0.20f, 17.2f), Vector3.zero, ceilMat, keepCollider: false));
+            // 1. Realistic French Cour d'Assises Shell: 18.4m W (X∈[-9.2,+9.2]) × 21.6m D (Z∈[-6.6,+15.0]) × 9.6m H
+            MarkStatic(CreateFacetedCube("CourtFloor", root.transform, new Vector3(0f, -0.10f, 4.20f), new Vector3(18.8f, 0.20f, 22.0f), Vector3.zero, floorMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtAisleRunner", root.transform, new Vector3(0f, 0.01f, 3.60f), new Vector3(2.8f, 0.02f, 13.8f), Vector3.zero, runnerMat, keepCollider: false));
 
-            // Coffered Turquoise-and-Mahogany Ceiling Grid (static)
-            float[] tileXs = { -4.80f, -1.60f, 1.60f, 4.80f };
-            float[] tileZs = { -1.20f, 2.00f, 5.20f, 8.40f, 11.60f };
-            for (int ix = 0; ix < tileXs.Length; ix++)
+            // Lower warm colonial walls (Y = 0 -> 6.80m) + Dark Upper Shadow Void Walls & Ceiling (Y = 6.80 -> 9.65m)
+            MarkStatic(CreateFacetedCube("CourtNorthWall_Low", root.transform, new Vector3(0f, 3.40f, 15.10f), new Vector3(18.8f, 6.80f, 0.36f), Vector3.zero, coralWallMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtSouthWall_Low", root.transform, new Vector3(0f, 3.40f, -6.70f), new Vector3(18.8f, 6.80f, 0.36f), Vector3.zero, saffronWallMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtWestWall_Low",  root.transform, new Vector3(-9.30f, 3.40f, 4.20f), new Vector3(0.36f, 6.80f, 22.0f), Vector3.zero, coralWallMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtEastWall_Low",  root.transform, new Vector3( 9.30f, 3.40f, 4.20f), new Vector3(0.36f, 6.80f, 22.0f), Vector3.zero, coralWallMat, keepCollider: true));
+
+            // Dark Upper Shadow Ceiling Vault (Y = 6.80 -> 9.65m) so vertical silver strings vanish naturally into darkness above
+            MarkStatic(CreateFacetedCube("CourtUpperVoid_N", root.transform, new Vector3(0f, 8.20f, 15.10f), new Vector3(18.8f, 2.90f, 0.36f), Vector3.zero, darkCeilingVoidMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtUpperVoid_S", root.transform, new Vector3(0f, 8.20f, -6.70f), new Vector3(18.8f, 2.90f, 0.36f), Vector3.zero, darkCeilingVoidMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtUpperVoid_W", root.transform, new Vector3(-9.30f, 8.20f, 4.20f), new Vector3(0.36f, 2.90f, 22.0f), Vector3.zero, darkCeilingVoidMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtUpperVoid_E", root.transform, new Vector3( 9.30f, 8.20f, 4.20f), new Vector3(0.36f, 2.90f, 22.0f), Vector3.zero, darkCeilingVoidMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtCeilingDarkCap", root.transform, new Vector3(0f, 9.65f, 4.20f), new Vector3(19.0f, 0.24f, 22.2f), Vector3.zero, darkCeilingVoidMat, keepCollider: false));
+            // Subtle dark mahogany cornice belt at Y = 6.75m separating sunlit lower court from upper shadow void
+            MarkStatic(CreateFacetedCube("CourtCorniceBelt_N", root.transform, new Vector3(0f, 6.75f, 14.85f), new Vector3(18.4f, 0.26f, 0.26f), Vector3.zero, woodMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtCorniceBelt_S", root.transform, new Vector3(0f, 6.75f, -6.45f), new Vector3(18.4f, 0.26f, 0.26f), Vector3.zero, woodMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtCorniceBelt_W", root.transform, new Vector3(-9.05f, 6.75f, 4.20f), new Vector3(0.26f, 0.26f, 21.6f), Vector3.zero, woodMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("CourtCorniceBelt_E", root.transform, new Vector3( 9.05f, 6.75f, 4.20f), new Vector3(0.26f, 0.26f, 21.6f), Vector3.zero, woodMat, keepCollider: false));
+
+            // 2 Slow Vintage Colonial Ceiling Fans hung at (-3.4, 6.80, +6.2) and (+3.4, 6.80, +6.2) (dynamic - NEVER static!)
+            var fanSpecs = new (string name, Vector3 pos, float yaw, float speed)[]
             {
-                for (int iz = 0; iz < tileZs.Length; iz++)
-                {
-                    MarkStatic(InstantiateSceneFbx(
-                        "Court_CofferedCeilingTile.fbx",
-                        $"CofferedTile_{ix}_{iz}",
-                        root.transform,
-                        new Vector3(tileXs[ix], 5.62f, tileZs[iz]),
-                        Vector3.zero,
-                        Vector3.one));
-                }
-            }
-
-            // 3 Vintage 4-Blade Colonial Ceiling Fans with CeilingFanSpinner (dynamic - NEVER static!)
-            var fanPositions = new (string name, Vector3 pos, float yaw, float speed)[]
-            {
-                ("CourtCeilingFan_L", new Vector3(-3.2f, 5.38f, 4.2f), 18f, 48f),
-                ("CourtCeilingFan_R", new Vector3( 3.2f, 5.38f, 4.2f), 46f, -54f),
-                ("CourtCeilingFan_C", new Vector3( 0.0f, 5.38f, 8.4f), 32f, 52f)
+                ("CourtCeilingFan_L", new Vector3(-3.4f, 6.80f, 6.20f), 18f,  38f),
+                ("CourtCeilingFan_R", new Vector3( 3.4f, 6.80f, 6.20f), 46f, -42f)
             };
-            for (int f = 0; f < fanPositions.Length; f++)
+            for (int f = 0; f < fanSpecs.Length; f++)
             {
-                var fp = fanPositions[f];
-                GameObject fanGo = InstantiateSceneFbx("Court_CeilingFan.fbx", fp.name, root.transform, fp.pos, new Vector3(0f, fp.yaw, 0f), Vector3.one);
+                GameObject fanGo = InstantiateSceneFbx("Court_CeilingFan.fbx", fanSpecs[f].name, root.transform, fanSpecs[f].pos, new Vector3(0f, fanSpecs[f].yaw, 0f), Vector3.one);
                 if (fanGo != null)
                 {
-                    fanGo.AddComponent<CeilingFanSpinner>().Configure(fp.speed);
+                    fanGo.AddComponent<CeilingFanSpinner>().Configure(fanSpecs[f].speed);
                 }
             }
 
-            MarkStatic(CreateFacetedCube("CourtFrontWall", root.transform, new Vector3(0f, 2.8f, 12.85f), new Vector3(15.2f, 5.7f, 0.35f), Vector3.zero, coralWallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtBackWall", root.transform, new Vector3(0f, 2.8f, -3.8f), new Vector3(15.2f, 5.7f, 0.35f), Vector3.zero, saffronWallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtLeftWall", root.transform, new Vector3(-7.42f, 2.8f, 4.5f), new Vector3(0.35f, 5.7f, 17.2f), Vector3.zero, coralWallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtRightWall", root.transform, new Vector3(7.42f, 2.8f, 4.5f), new Vector3(0.35f, 5.7f, 17.2f), Vector3.zero, coralWallMat, keepCollider: true));
+            // Monumental Arched Judicial Backdrop behind Judge Dais (Z = +14.6) + Twin Judicial Chamber Doors (X = ±6.2)
+            Mesh backArchFrame = FacetedMeshFactory.CreateArchFrameMesh("CourtBackWallArchFrame", 5.6f, 4.4f, 0.30f, 0.24f);
+            MarkStatic(CreateFacetedMesh("CourtFrontArchFrame", root.transform, new Vector3(0f, 1.55f, 14.65f), Vector3.one, Vector3.zero, woodMat, backArchFrame));
+            Mesh backArchPanel = FacetedMeshFactory.CreateArchPanelMesh("CourtBackWallArchPanel", 5.20f, 4.20f, 0.08f);
+            MarkStatic(CreateFacetedMesh("CourtFrontPanel", root.transform, new Vector3(0f, 1.55f, 14.78f), Vector3.one, Vector3.zero, saffronWallMat, backArchPanel));
+            MarkStatic(CreateFacetedCube("CourtWainscotFrontCenter", root.transform, new Vector3(0f, 0.80f, 14.72f), new Vector3(6.2f, 1.60f, 0.14f), Vector3.zero, woodMat, keepCollider: false));
+            BuildApartmentDoor(root.transform, "JudicialChamberDoor_L", new Vector3(-6.20f, 0.0f, 14.84f), woodMat, creamMat, brassMat);
+            BuildApartmentDoor(root.transform, "JudicialChamberDoor_R", new Vector3( 6.20f, 0.0f, 14.84f), woodMat, creamMat, brassMat);
 
-            // PHASE 2B FIX: Replace rectangular CourtFrontPanel with procedural arched mesh fitting cleanly inside CourtFrontArchFrame (zero protruding corners!)
-            Mesh backArchFrame = FacetedMeshFactory.CreateArchFrameMesh("CourtBackWallArchFrame", 4.4f, 3.6f, 0.28f, 0.22f);
-            MarkStatic(CreateFacetedMesh("CourtFrontArchFrame", root.transform, new Vector3(0f, 1.45f, 12.50f), Vector3.one, Vector3.zero, woodMat, backArchFrame));
-            Mesh backArchPanel = FacetedMeshFactory.CreateArchPanelMesh("CourtBackWallArchPanel", 4.00f, 3.40f, 0.08f);
-            MarkStatic(CreateFacetedMesh("CourtFrontPanel", root.transform, new Vector3(0f, 1.45f, 12.60f), Vector3.one, Vector3.zero, saffronWallMat, backArchPanel));
-            MarkStatic(CreateFacetedCube("CourtWainscotFrontCenter", root.transform, new Vector3(0f, 0.72f, 12.56f), new Vector3(4.8f, 1.44f, 0.12f), Vector3.zero, woodMat, keepCollider: false));
-
-            // Pilaster Wall Bays
-            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtFrontPilasterBay_L", root.transform, new Vector3(-4.72f, 0f, 12.52f), new Vector3(0f, 180f, 0f), new Vector3(1.06f, 1.0f, 1.0f)));
-            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtFrontPilasterBay_R", root.transform, new Vector3( 4.72f, 0f, 12.52f), new Vector3(0f, 180f, 0f), new Vector3(1.06f, 1.0f, 1.0f)));
-
-            float[] rightBayZs = { -1.52f, 2.52f, 6.56f, 10.60f };
-            for (int rb = 0; rb < rightBayZs.Length; rb++)
+            // Pilaster Wall Bays along East & North flanks
+            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtNorthPilaster_L", root.transform, new Vector3(-6.20f, 0f, 14.80f), new Vector3(0f, 180f, 0f), new Vector3(1.10f, 1.15f, 1.0f)));
+            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtNorthPilaster_R", root.transform, new Vector3( 6.20f, 0f, 14.80f), new Vector3(0f, 180f, 0f), new Vector3(1.10f, 1.15f, 1.0f)));
+            float[] eastBayZs = { -3.5f, 0.7f, 4.9f, 9.1f, 13.0f };
+            for (int eb = 0; eb < eastBayZs.Length; eb++)
             {
-                MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", $"CourtRightPilasterBay_{rb}", root.transform, new Vector3(7.16f, 0f, rightBayZs[rb]), new Vector3(0f, -90f, 0f), new Vector3(0.965f, 1.0f, 1.0f)));
+                MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", $"CourtEastPilaster_{eb}", root.transform, new Vector3(9.00f, 0f, eastBayZs[eb]), new Vector3(0f, -90f, 0f), new Vector3(1.0f, 1.15f, 1.0f)));
             }
 
-            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtLeftPilasterBay_Rear", root.transform, new Vector3(-7.16f, 0f, -1.55f), new Vector3(0f, 90f, 0f), new Vector3(0.96f, 1.0f, 1.0f)));
-            MarkStatic(CreateFacetedCube("CourtWainscotLeft", root.transform, new Vector3(-7.22f, 0.72f, 6.6f), new Vector3(0.12f, 1.44f, 12.2f), Vector3.zero, woodMat, keepCollider: false));
-            float[] leftPierZs = { 0.62f, 4.20f, 7.80f, 11.42f };
-            for (int lp = 0; lp < leftPierZs.Length; lp++)
-            {
-                MarkStatic(CreateFacetedCube($"CourtLeftPilasterPier_{lp}", root.transform, new Vector3(-7.14f, 2.70f, leftPierZs[lp]), new Vector3(0.28f, 5.40f, 0.42f), Vector3.zero, saffronWallMat, keepCollider: false));
-                MarkStatic(CreateFacetedCube($"CourtLeftPilasterCap_{lp}", root.transform, new Vector3(-7.08f, 5.26f, leftPierZs[lp]), new Vector3(0.38f, 0.24f, 0.54f), Vector3.zero, saffronWallMat, keepCollider: false));
-            }
-
-            // 3 Tall Windows + Soft Volumetric Sunbeams (fake FloorSunBeamPatch_* cubes removed!)
+            // 4 Tall Arched Colonial Windows on West Wall (X = -9.05, Z = -1.5, +2.5, +6.5, +10.5) + Volumetric Sunbeams
             var courtDaySunbeamsRoot = new GameObject("CourtNormalDaySunbeams");
             courtDaySunbeamsRoot.transform.SetParent(root.transform, false);
-            for (int w = 0; w < 3; w++)
+            float[] westWinZs = { -1.5f, 2.5f, 6.5f, 10.5f };
+            for (int w = 0; w < westWinZs.Length; w++)
             {
-                float wz = 2.4f + w * 3.6f;
-                MarkStatic(InstantiateSceneFbx("Court_TallWindowUnit.fbx", $"CourtTallWindow_{w}", root.transform, new Vector3(-7.18f, 1.45f, wz), new Vector3(0f, 90f, 0f), Vector3.one));
+                float wz = westWinZs[w];
+                MarkStatic(InstantiateSceneFbx("Court_TallWindowUnit.fbx", $"CourtTallWindow_{w}", root.transform, new Vector3(-9.02f, 1.45f, wz), new Vector3(0f, 90f, 0f), Vector3.one));
+                BuildVolumetricBeamQuad(courtDaySunbeamsRoot.transform, $"CourtGoldenSunbeamA_{w}", new Vector3(-5.2f, 2.75f, wz + 0.55f), new Vector3(7.4f, 2.35f, 1f), new Vector3(8f, 10f, -34f), courtSunbeamMat);
+                BuildVolumetricBeamQuad(courtDaySunbeamsRoot.transform, $"CourtGoldenSunbeamB_{w}", new Vector3(-5.2f, 2.75f, wz + 0.55f), new Vector3(7.4f, 2.10f, 1f), new Vector3(-18f, 10f, -34f), courtSunbeamMat);
+            }
+            MarkStatic(CreateFacetedCube("CourtWainscotWest", root.transform, new Vector3(-9.06f, 0.72f, 4.20f), new Vector3(0.14f, 1.44f, 21.4f), Vector3.zero, woodMat, keepCollider: false));
 
-                BuildVolumetricBeamQuad(
-                    courtDaySunbeamsRoot.transform,
-                    $"CourtGoldenSunbeamA_{w}",
-                    new Vector3(-4.2f, 2.55f, wz + 0.55f),
-                    new Vector3(6.8f, 2.35f, 1f),
-                    new Vector3(8f, 10f, -34f),
-                    courtSunbeamMat);
-                BuildVolumetricBeamQuad(
-                    courtDaySunbeamsRoot.transform,
-                    $"CourtGoldenSunbeamB_{w}",
-                    new Vector3(-4.2f, 2.55f, wz + 0.55f),
-                    new Vector3(6.8f, 2.10f, 1f),
-                    new Vector3(-18f, 10f, -34f),
-                    courtSunbeamMat);
+            // Baked Warm Judicial Interior PointLights
+            AddPointLight(root.transform, "CourtCenterStageLight", new Vector3(0.0f, 5.40f, 5.20f), new Color(1.0f, 0.88f, 0.56f), 8.5f, 19f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "CourtJudgeDaisLight",   new Vector3(0.0f, 5.50f, 11.4f), new Color(1.0f, 0.87f, 0.54f), 8.2f, 17f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "CourtGalleryFillLight", new Vector3(-5.8f, 4.60f, 2.60f), new Color(1.0f, 0.90f, 0.64f), 6.5f, 16f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "CourtJuryBoxFillLight", new Vector3( 5.8f, 4.60f, 6.70f), new Color(1.0f, 0.88f, 0.62f), 6.5f, 16f, LightmapBakeType.Baked, LightShadows.None);
+
+            // ---------------------------------------------------------------------
+            // 2. AUTHENTIC FRENCH COUR D'ASSISES FURNISHINGS (5 NEW V3 BLENDER FBXs)
+            // ---------------------------------------------------------------------
+            // 2-Step Chamfered Mahogany Dais (Step 1 Y=0.26m for Clerk Desk; Step 2 Y=0.78m for 3-Seat Judge Bench)
+            MarkStatic(CreateFacetedCube("JudgeDaisStep1_Clerk", root.transform, new Vector3(0f, 0.13f, 11.60f), new Vector3(8.8f, 0.26f, 6.4f), Vector3.zero, woodMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("JudgeDaisStep2_Bench", root.transform, new Vector3(0f, 0.52f, 12.50f), new Vector3(8.0f, 0.52f, 4.6f), Vector3.zero, woodMat, keepCollider: true));
+
+            // Center 3-Seat Judge + 2 Assessors Bench at (0.0, 0.78, +11.40), yaw 180° + Judge Toque
+            GameObject threeSeatBench = InstantiateSceneFbx("Court_ThreeSeatJudgeBench.fbx", "CourtThreeSeatJudgeBench", root.transform, new Vector3(0.0f, 0.78f, 11.40f), new Vector3(0f, 180f, 0f), Vector3.one);
+            if (threeSeatBench != null)
+            {
+                MarkStatic(threeSeatBench);
+                AddInvisibleBoxCollider(threeSeatBench.transform, "JudgeBenchSolid", new Vector3(0f, 0.79f, 0f), new Vector3(6.80f, 1.58f, 1.85f));
+                MarkStatic(InstantiateSceneFbx("Prop_JudgeToque.fbx", "JudgeBenchToque", threeSeatBench.transform, new Vector3(0.92f, 1.31f, 0.28f), new Vector3(0f, -18f, 0f), Vector3.one * 1.05f));
             }
 
-            // Rebalanced Baked Interior PointLights (warm golden Mediterranean judicial warmth, never blown out!)
-            AddPointLight(root.transform, "CourtCenterStageLight", new Vector3(0.6f, 4.45f, 4.6f), new Color(1.0f, 0.88f, 0.56f), 8.2f, 17f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "CourtJudgeDaisLight", new Vector3(0f, 4.55f, 9.6f), new Color(1.0f, 0.87f, 0.54f), 7.6f, 15f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "CourtGalleryFillLight", new Vector3(-4.2f, 4.05f, 5.6f), new Color(1.0f, 0.90f, 0.64f), 6.2f, 14f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "CourtJuryBoxFillLight", new Vector3(4.6f, 4.05f, 6.2f), new Color(1.0f, 0.88f, 0.62f), 6.2f, 14f, LightmapBakeType.Baked, LightShadows.None);
+            // Clerk Desk (Greffier) at (0.0, 0.26, +9.25), yaw 180° + Wooden Chair behind desk
+            GameObject clerkDesk = InstantiateSceneFbx("Court_ClerkDesk.fbx", "CourtClerkDesk", root.transform, new Vector3(0.0f, 0.26f, 9.25f), new Vector3(0f, 180f, 0f), Vector3.one);
+            if (clerkDesk != null)
+            {
+                MarkStatic(clerkDesk);
+                AddInvisibleBoxCollider(clerkDesk.transform, "ClerkDeskSolid", new Vector3(0f, 0.48f, 0f), new Vector3(2.40f, 0.96f, 1.15f));
+            }
+            MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", "Chair_CourtClerk", root.transform, new Vector3(0.0f, 0.26f, 9.90f), new Vector3(0f, 180f, 0f), Vector3.one));
 
-            // Heavy Mahogany Defendant Dock framing the player
-            GameObject dockGo = InstantiateSceneFbx("Court_DefendantDock.fbx", "DefendantDock", root.transform, new Vector3(0f, 0f, 0.15f), Vector3.zero, Vector3.one);
+            // Right 2-Row Tiered Jury Box (Banc des Jurés) at (+6.80, 0.0, +6.70), yaw -90° -> aligns 1:1 with all 12 jurors!
+            GameObject juryBox = InstantiateSceneFbx("Court_TieredJuryBox.fbx", "CourtTieredJuryBox", root.transform, new Vector3(6.80f, 0.0f, 6.70f), new Vector3(0f, -90f, 0f), Vector3.one);
+            if (juryBox != null)
+            {
+                MarkStatic(juryBox);
+                AddInvisibleBoxCollider(juryBox.transform, "JuryBoxSolid", new Vector3(0f, 0.88f, 0f), new Vector3(9.20f, 1.75f, 3.40f));
+            }
+
+            // Left Prosecutor Podium (Ministère Public) at (-4.60, 0.0, +5.40), yaw +128°
+            GameObject lectern = InstantiateSceneFbx("Court_ProsecutorLectern.fbx", "ProsecutorLectern", root.transform, new Vector3(-4.60f, 0.0f, 5.40f), new Vector3(0f, 128f, 0f), Vector3.one);
+            if (lectern != null)
+            {
+                MarkStatic(lectern);
+                AddInvisibleBoxCollider(lectern.transform, "LecternSolid", new Vector3(0f, 0.65f, 0f), new Vector3(1.40f, 1.30f, 1.00f));
+            }
+
+            // Center Witness Bar (Barre des Témoins) at (0.0, 0.0, +5.80), yaw 0° + Witness Anchors
+            GameObject witnessBar = InstantiateSceneFbx("Court_WitnessBar.fbx", "CourtWitnessBar", root.transform, new Vector3(0.0f, 0.0f, 5.80f), Vector3.zero, Vector3.one);
+            if (witnessBar != null)
+            {
+                MarkStatic(witnessBar);
+                AddInvisibleBoxCollider(witnessBar.transform, "WitnessBarSolid", new Vector3(0f, 0.54f, 0f), new Vector3(2.20f, 1.08f, 0.55f));
+            }
+            CreateAnchor("WitnessStandAnchor",     root.transform, new Vector3( 0.00f, 0f, 5.15f), Vector3.zero);
+            CreateAnchor("WitnessGalleryAnchor_0", root.transform, new Vector3(-2.35f, 0f, 6.45f), new Vector3(0f, 45f, 0f));
+            CreateAnchor("WitnessGalleryAnchor_1", root.transform, new Vector3(-2.35f, 0f, 7.65f), new Vector3(0f, 62f, 0f));
+            CreateAnchor("WitnessGalleryAnchor_2", root.transform, new Vector3(-2.35f, 0f, 8.85f), new Vector3(0f, 75f, 0f));
+
+            // Foreground Mahogany Defendant Dock at (0.0, 0.0, +1.40), yaw 0°
+            GameObject dockGo = InstantiateSceneFbx("Court_DefendantDock.fbx", "DefendantDock", root.transform, new Vector3(0.0f, 0.0f, 1.40f), Vector3.zero, Vector3.one);
             if (dockGo == null)
             {
                 dockGo = new GameObject("DefendantDock");
                 dockGo.transform.SetParent(root.transform, false);
-                dockGo.transform.localPosition = new Vector3(0f, 0f, 0.15f);
+                dockGo.transform.localPosition = new Vector3(0.0f, 0.0f, 1.40f);
             }
             MarkStatic(dockGo);
             AddInvisibleBoxCollider(dockGo.transform, "DockFrontSolid", new Vector3(0f, 0.58f, 0.82f), new Vector3(2.6f, 1.16f, 0.16f));
-            AddInvisibleBoxCollider(dockGo.transform, "DockLeftSolid", new Vector3(-1.26f, 0.58f, 0f), new Vector3(0.16f, 1.16f, 1.7f));
-            AddInvisibleBoxCollider(dockGo.transform, "DockRightSolid", new Vector3(1.26f, 0.58f, 0f), new Vector3(0.16f, 1.16f, 1.7f));
-            var dockCol = dockGo.AddComponent<BoxCollider>();
-            dockCol.center = new Vector3(0f, 0.95f, 0.80f);
-            dockCol.size = new Vector3(2.5f, 0.85f, 0.55f);
-            dockCol.isTrigger = true;
-            dockGo.AddComponent<WorldInteractable>().Configure("court_dock", "握紧木质被告栏");
+            AddInvisibleBoxCollider(dockGo.transform, "DockLeftSolid",  new Vector3(-1.26f, 0.58f, 0f), new Vector3(0.16f, 1.16f, 1.7f));
+            AddInvisibleBoxCollider(dockGo.transform, "DockRightSolid", new Vector3( 1.26f, 0.58f, 0f), new Vector3(0.16f, 1.16f, 1.7f));
 
-            // Monumental Paneled Mahogany Judge Dais + Prop_JudgeToque resting cleanly on bench desktop (y=1.55m)!
-            GameObject judgeBench = InstantiateSceneFbx("Court_JudgeBench.fbx", "JudgeBenchDais", root.transform, new Vector3(0f, 0f, 9.55f), new Vector3(0f, 180f, 0f), Vector3.one);
-            MarkStatic(judgeBench);
-            if (judgeBench != null)
+            // Courtroom Interactables: court_dock, court_observe_hands, court_observe_gallery
+            AddWorldInspectionTrigger(root.transform, "Trigger_CourtDock",           new Vector3( 0.00f, 1.05f,  2.20f), new Vector3(2.4f, 1.1f, 0.70f), "court_dock",            "双手扶上红木被告栏站定");
+            AddWorldInspectionTrigger(root.transform, "Trigger_CourtObserveHands",   new Vector3(-0.75f, 1.15f,  1.80f), new Vector3(0.9f, 0.9f, 0.80f), "court_observe_hands",   "低头端详自己空无一物的双手");
+            AddWorldInspectionTrigger(root.transform, "Trigger_CourtObserveGallery", new Vector3(-5.20f, 1.25f, -1.20f), new Vector3(3.4f, 1.8f, 1.40f), "court_observe_gallery", "回望旁听席上毫无丝线的亲友");
+
+            // Public Gallery Divider Rails along Z = -1.20 (leaving center aisle X∈[-1.4,+1.4] open)
+            GameObject railL = InstantiateSceneFbx("Court_GalleryDividerRail.fbx", "CourtGalleryDividerRail_L", root.transform, new Vector3(-5.20f, 0f, -1.20f), Vector3.zero, Vector3.one);
+            if (railL != null)
             {
-                MarkStatic(InstantiateSceneFbx("Prop_JudgeToque.fbx", "JudgeBenchToque", judgeBench.transform, new Vector3(1.10f, 1.55f, 0.12f), new Vector3(0f, -18f, 0f), Vector3.one * 1.05f));
+                MarkStatic(railL);
+                AddInvisibleBoxCollider(railL.transform, "GalleryRailCol_L", new Vector3(0f, 0.52f, 0f), new Vector3(7.60f, 1.04f, 0.28f));
             }
-            MarkStatic(CreateFacetedCube("JudgeDaisBackPlatform", root.transform, new Vector3(0f, 0.39f, 10.75f), new Vector3(4.6f, 0.78f, 1.9f), Vector3.zero, woodMat, keepCollider: false));
-            MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", "JudgeChair", root.transform, new Vector3(0f, 0.78f, 10.72f), new Vector3(0f, 180f, 0f), new Vector3(1.12f, 1.12f, 1.12f)));
-
-            // Prosecutor Lectern
-            GameObject lectern = InstantiateSceneFbx("Court_ProsecutorLectern.fbx", "ProsecutorLectern", root.transform, new Vector3(2.15f, 0f, 4.95f), new Vector3(0f, -152f, 0f), Vector3.one);
-            if (lectern != null)
+            GameObject railR = InstantiateSceneFbx("Court_GalleryDividerRail.fbx", "CourtGalleryDividerRail_R", root.transform, new Vector3( 5.20f, 0f, -1.20f), Vector3.zero, Vector3.one);
+            if (railR != null)
             {
-                MarkStatic(lectern);
-                var lCol = lectern.AddComponent<BoxCollider>();
-                lCol.center = new Vector3(0f, 0.65f, 0f);
-                lCol.size = new Vector3(1.40f, 1.30f, 1.00f);
+                MarkStatic(railR);
+                AddInvisibleBoxCollider(railR.transform, "GalleryRailCol_R", new Vector3(0f, 0.52f, 0f), new Vector3(7.60f, 1.04f, 0.28f));
             }
 
-            // Tiered Jury Box + 4 Gallery Benches (static)
-            MarkStatic(CreateFacetedCube("JuryBoxFrontRail", root.transform, new Vector3(3.85f, 0.56f, 6.2f), new Vector3(0.14f, 1.12f, 5.4f), Vector3.zero, woodMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("JuryBoxTierBack", root.transform, new Vector3(5.65f, 0.16f, 6.2f), new Vector3(1.35f, 0.32f, 5.4f), Vector3.zero, woodMat, keepCollider: false));
+            // Public Gallery Benches (Left side X=-7.20 facing East + Rear Z=-3.40 facing North)
+            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_LeftA", root.transform, new Vector3(-7.20f, 0f,  2.60f), new Vector3(0f, 90f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_LeftB", root.transform, new Vector3(-7.20f, 0f,  6.40f), new Vector3(0f, 90f, 0f), Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_RearL", root.transform, new Vector3(-4.60f, 0f, -3.40f), Vector3.zero, Vector3.one));
+            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_RearR", root.transform, new Vector3( 4.60f, 0f, -3.40f), Vector3.zero, Vector3.one));
 
-            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_FrontA", root.transform, new Vector3(-3.65f, 0f, 4.85f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_FrontB", root.transform, new Vector3(-3.65f, 0f, 8.65f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_BackA", root.transform, new Vector3(-5.05f, 0f, 4.85f), new Vector3(0f, 90f, 0f), Vector3.one));
-            MarkStatic(InstantiateSceneFbx("Court_GalleryBench.fbx", "GalleryBench_BackB", root.transform, new Vector3(-5.05f, 0f, 8.65f), new Vector3(0f, 90f, 0f), Vector3.one));
-
-            // Witness Stand Rail + Dynamic Witness Anchors for Trial Beat 2 (tucked neatly beside left gallery aisle edge)
-            MarkStatic(CreateFacetedCube("WitnessStandRail", root.transform, new Vector3(-2.10f, 0.52f, 5.85f), new Vector3(0.95f, 1.04f, 0.14f), new Vector3(0f, 34f, 0f), woodMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("WitnessStandCap", root.transform, new Vector3(-2.10f, 1.06f, 5.85f), new Vector3(1.02f, 0.08f, 0.22f), new Vector3(0f, 34f, 0f), runnerMat, keepCollider: false));
-            CreateAnchor("WitnessStandAnchor", root.transform, new Vector3(-2.30f, 0f, 5.30f), new Vector3(0f, 48f, 0f));
-            CreateAnchor("WitnessGalleryAnchor_0", root.transform, new Vector3(-2.35f, 0f, 6.95f), new Vector3(0f, 75f, 0f));
-            CreateAnchor("WitnessGalleryAnchor_1", root.transform, new Vector3(-2.35f, 0f, 8.20f), new Vector3(0f, 85f, 0f));
-            CreateAnchor("WitnessGalleryAnchor_2", root.transform, new Vector3(-2.35f, 0f, 9.35f), new Vector3(0f, 95f, 0f));
-
-            // Dynamic Trial Beat 2 Witness Actors (hidden by default; revealed & placed by AlgiersScheduleDirector during trialStep == 2)
-            var witnessSpecs = new (ActorArchetype arch, string name)[]
-            {
-                (ActorArchetype.Celeste, "Witness_Celeste"),
-                (ActorArchetype.Marie, "Witness_Marie"),
-                (ActorArchetype.Salamano, "Witness_Salamano"),
-                (ActorArchetype.Caretaker, "Witness_Caretaker"),
-                (ActorArchetype.Boss, "Witness_Boss"),
-                (ActorArchetype.Raymond, "Witness_Raymond")
-            };
-            for (int w = 0; w < witnessSpecs.Length; w++)
-            {
-                var wObj = SculptedActorBuilder.CreateActor(witnessSpecs[w].arch, witnessSpecs[w].name, root.transform, new Vector3(-1.68f, 0f, 5.05f), 48f, seated: false);
-                wObj.SetActive(false);
-            }
-
-            // Marionette Rigging Stage
+            // ---------------------------------------------------------------------
+            // 3. MARIONETTE COURT STAGE — STRICT STRINGS-ONLY JUDICIAL REGISTRATION
+            //    ZERO cross-paddles! Register ONLY Judge, 2 Assessors, Clerk, Prosecutor, 12 Jurors!
+            // ---------------------------------------------------------------------
             marionetteStage = root.AddComponent<MarionetteCourtStage>();
             marionetteStage.Initialize(root.transform, handL, handR, courtDaySunbeamsRoot);
 
-            var prosecutor = SculptedActorBuilder.CreateActor(ActorArchetype.Prosecutor, "Court_Prosecutor", root.transform, new Vector3(1.05f, 0f, 4.35f), -164f, seated: false);
+            // Presiding Judge + 2 Assessors elevated +0.36m (Y=1.14m) with matching mahogany seat risers behind Court_ThreeSeatJudgeBench
+            MarkStatic(CreateFacetedCube("JudgeSeatRiser_Center", root.transform, new Vector3(0.00f, 0.96f, 12.00f), new Vector3(1.10f, 0.36f, 1.05f), Vector3.zero, woodMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("JudgeSeatRiser_AssessorL", root.transform, new Vector3(-2.05f, 0.96f, 12.00f), new Vector3(1.10f, 0.36f, 1.05f), Vector3.zero, woodMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("JudgeSeatRiser_AssessorR", root.transform, new Vector3(2.05f, 0.96f, 12.00f), new Vector3(1.10f, 0.36f, 1.05f), Vector3.zero, woodMat, keepCollider: false));
+
+            var judge = SculptedActorBuilder.CreateActor(ActorArchetype.Judge, "Court_Judge", root.transform, new Vector3(0.00f, 1.14f, 12.00f), 180f, seated: true);
+            marionetteStage.RegisterJudicialPuppet(judge.transform);
+
+            var assessorL = SculptedActorBuilder.CreateActor(ActorArchetype.Judge, "Court_Assessor_L", root.transform, new Vector3(-2.05f, 1.14f, 12.00f), 180f, seated: true);
+            marionetteStage.RegisterJudicialPuppet(assessorL.transform);
+
+            var assessorR = SculptedActorBuilder.CreateActor(ActorArchetype.Judge, "Court_Assessor_R", root.transform, new Vector3( 2.05f, 1.14f, 12.00f), 180f, seated: true);
+            marionetteStage.RegisterJudicialPuppet(assessorR.transform);
+
+            // Court Clerk (Greffier) seated behind Court_ClerkDesk
+            var clerk = SculptedActorBuilder.CreateActor(ActorArchetype.Juror, "Court_Clerk", root.transform, new Vector3(0.00f, 0.26f, 9.90f), 180f, seated: true);
+            marionetteStage.RegisterJudicialPuppet(clerk.transform);
+
+            // Standing Prosecutor at Left Podium (-5.15, 0, +5.85)
+            var prosecutor = SculptedActorBuilder.CreateActor(ActorArchetype.Prosecutor, "Court_Prosecutor", root.transform, new Vector3(-5.15f, 0.00f, 5.85f), 128f, seated: false);
             prosecutor.AddComponent<GazeTarget>().Set("ProsecutorScarletSash", "检察官的深猩红色司法绶带");
-            marionetteStage.RegisterPuppetActor(prosecutor.GetComponent<MarionetteBindings>());
+            marionetteStage.RegisterJudicialPuppet(prosecutor.transform);
 
-            var judge = SculptedActorBuilder.CreateActor(ActorArchetype.Judge, "Court_Judge", root.transform, new Vector3(0f, 0.78f, 10.72f), 180f, seated: true);
-            marionetteStage.RegisterPuppetActor(judge.GetComponent<MarionetteBindings>());
-
-            for (int r = 0; r < 2; r++)
+            // 12 Seated Jurors in 2-Row Tiered Jury Box (Row 1 elevated +0.18m to Y=0.50m; Row 2 X=+7.30 Y=0.72m; Z = +3.2..+10.2 @ 1.4m pitch)
+            for (int row = 0; row < 2; row++)
             {
-                float jx = r == 0 ? 4.55f : 5.65f;
-                float jy = r == 0 ? 0f : 0.32f;
-                for (int c = 0; c < 3; c++)
+                float jx = row == 0 ? 5.90f : 7.30f;
+                float jy = row == 0 ? 0.50f : 0.72f;
+                for (int col = 0; col < 6; col++)
                 {
-                    int idx = r * 3 + c;
-                    float jz = 4.6f + c * 1.55f;
-                    MarkStatic(InstantiateSceneFbx("Vigil_WoodenChair.fbx", $"JuryChair_{idx}", root.transform, new Vector3(jx, jy, jz), new Vector3(0f, -90f, 0f), Vector3.one));
+                    int idx = row * 6 + col;
+                    float jz = 3.20f + col * 1.40f;
                     var juror = SculptedActorBuilder.CreateActor(ActorArchetype.Juror, $"Court_Juror_{idx}", root.transform, new Vector3(jx, jy, jz), -90f, seated: true);
-                    marionetteStage.RegisterPuppetActor(juror.GetComponent<MarionetteBindings>());
+                    marionetteStage.RegisterJudicialPuppet(juror.transform);
                 }
             }
 
-            var galleryRobot = SculptedActorBuilder.CreateActor(ActorArchetype.RobotWoman, "Gallery_RobotWoman", root.transform, new Vector3(-3.65f, 0f, 4.30f), 96f, seated: true);
-            marionetteStage.RegisterPuppetActor(galleryRobot.GetComponent<MarionetteBindings>());
+            // ---------------------------------------------------------------------
+            // 4. STRICTLY UNSTRUNG PUBLIC GALLERY FRIENDS & BEAT 2 WITNESSES (0 STRINGS!)
+            // ---------------------------------------------------------------------
+            SculptedActorBuilder.CreateActor(ActorArchetype.Marie,      "Gallery_Marie",      root.transform, new Vector3(-7.20f, 0f,  2.00f), 90f, seated: true);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Celeste,    "Gallery_Celeste",    root.transform, new Vector3(-7.20f, 0f,  3.25f), 90f, seated: true);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Nurse,      "Gallery_Nurse",      root.transform, new Vector3(-7.20f, 0f,  5.75f), 90f, seated: true);
+            SculptedActorBuilder.CreateActor(ActorArchetype.RobotWoman, "Gallery_RobotWoman", root.transform, new Vector3(-7.20f, 0f,  7.00f), 90f, seated: true);
+            SculptedActorBuilder.CreateActor(ActorArchetype.Salamano,   "Gallery_Salamano",   root.transform, new Vector3(-4.60f, 0f, -3.40f),  0f, seated: true);
 
-            var galleryNurse = SculptedActorBuilder.CreateActor(ActorArchetype.Nurse, "Gallery_Nurse", root.transform, new Vector3(-3.65f, 0f, 5.75f), 92f, seated: true);
-            marionetteStage.RegisterPuppetActor(galleryNurse.GetComponent<MarionetteBindings>());
-
-            var galleryMarie = SculptedActorBuilder.CreateActor(ActorArchetype.Marie, "Gallery_Marie", root.transform, new Vector3(-3.65f, 0f, 7.65f), 98f, seated: true);
-            marionetteStage.RegisterPuppetActor(galleryMarie.GetComponent<MarionetteBindings>());
-
-            float[] specZs = { 4.30f, 5.75f, 7.80f };
-            for (int sp = 0; sp < specZs.Length; sp++)
+            Vector3[] rearSpectators =
             {
-                var spec = SculptedActorBuilder.CreateActor(ActorArchetype.Juror, $"Gallery_Spectator_{sp}", root.transform, new Vector3(-5.05f, 0f, specZs[sp]), 90f, seated: true);
-                marionetteStage.RegisterPuppetActor(spec.GetComponent<MarionetteBindings>());
+                new Vector3(-3.40f, 0f, -3.40f),
+                new Vector3( 3.40f, 0f, -3.40f),
+                new Vector3( 4.60f, 0f, -3.40f),
+                new Vector3( 5.80f, 0f, -3.40f)
+            };
+            for (int sp = 0; sp < rearSpectators.Length; sp++)
+            {
+                SculptedActorBuilder.CreateActor(ActorArchetype.Juror, $"Gallery_Spectator_{sp}", root.transform, rearSpectators[sp], 0f, seated: true);
             }
 
-            // Light Probe Group across entire Courtroom floor, gallery, jury, and judge dais
-            AddLightProbeGroup(root.transform, "CourtroomLightProbes", new Vector3(0f, 1.35f, 5.5f), new Vector3(12.5f, 2.3f, 13.0f), 5, 3, 5);
+            // Dynamic Trial Beat 2 Witness Actors (hidden by default; NEVER strung!)
+            var witnessSpecs = new (ActorArchetype arch, string name)[]
+            {
+                (ActorArchetype.Celeste,   "Witness_Celeste"),
+                (ActorArchetype.Marie,     "Witness_Marie"),
+                (ActorArchetype.Salamano,  "Witness_Salamano"),
+                (ActorArchetype.Caretaker, "Witness_Caretaker"),
+                (ActorArchetype.Boss,      "Witness_Boss"),
+                (ActorArchetype.Raymond,   "Witness_Raymond")
+            };
+            for (int w = 0; w < witnessSpecs.Length; w++)
+            {
+                var wObj = SculptedActorBuilder.CreateActor(witnessSpecs[w].arch, witnessSpecs[w].name, root.transform, new Vector3(0.0f, 0f, 5.15f), 0f, seated: false);
+                wObj.SetActive(false);
+            }
 
-            var spawnGo = CreateAnchor("CourtSpawn", root.transform, new Vector3(0f, 0.06f, 0.08f), Vector3.zero);
-            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(0.0f, 1.85f, 0.2f), Vector3.zero);
-            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(0.0f, 1.45f, 7.5f), Vector3.zero);
+            // Light Probe Groups across Courtroom well, gallery, jury, and judge dais
+            AddLightProbeGroup(root.transform, "CourtroomProbes_Main",     new Vector3(0f, 1.50f,  3.5f), new Vector3(16.0f, 2.6f, 15.0f), 6, 3, 6);
+            AddLightProbeGroup(root.transform, "CourtroomProbes_DaisJury", new Vector3(2f, 2.10f, 10.2f), new Vector3(13.0f, 2.8f,  7.5f), 5, 2, 4);
+
+            // Named V3 Ending Anchors (EXACT names read by EndingCinematicDirector.cs)
+            CreateAnchor(EndingCinematicDirector.AnchorCourtDefendantDock, root.transform, new Vector3( 0.00f, 0.00f, 1.40f), Vector3.zero);
+            CreateAnchor(EndingCinematicDirector.AnchorCourtPublicGallery, root.transform, new Vector3(-7.20f, 0.00f, 3.60f), new Vector3(0f, 90f, 0f));
+
+            // Spawn & Audit Camera Anchors (per Manifest §1.5 & §4.2)
+            var spawnGo = CreateAnchor("CourtSpawn", root.transform, new Vector3(0.00f, 0.06f, 0.25f), Vector3.zero);
+            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(0.00f, 2.25f, -0.45f), Vector3.zero);
+            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(0.00f, 2.05f,  9.80f), Vector3.zero);
             playerSpawn = spawnGo.transform;
             return root;
         }
 
         // =========================================================================
-        // ZONE 5: COBALT-STONE PRISON CELL + BARRED MEDITERRANEAN STARRY SKY (z = 560)
+        // ZONE 5: V3 CONDEMNED VAULTED PRISON CELL (Origin = (0, 0, 1650))
+        // Barrel-vaulted cold stone cell, barred starry window, iron cot, Czech newspaper stool, arched peephole door
         // =========================================================================
         private static GameObject BuildPrisonCellZone(out Transform playerSpawn, out Transform starSkyAnchor)
         {
             var root = new GameObject("Zone_PrisonCell");
             root.transform.position = PrisonZoneOrigin;
 
-            var stoneMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PrisonStone");
-            var stoneFloorMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PrisonFloor");
             var starGoldMat = Palette.GetSignatureAccentMaterial("NightStarGold", Palette.SunShaftGold, 2.0f);
             var starWhiteMat = Palette.GetSignatureAccentMaterial("NightStarWhite", Palette.BladeFlareWhite, 2.2f);
             var starCyanMat = Palette.GetSignatureAccentMaterial("NightStarCyan", Palette.TurquoiseSea, 1.8f);
@@ -1631,62 +2096,79 @@ namespace Outstander.EditorTools
             var nightSeaMat = Palette.GetFacetedWorldMaterial("NightMediterraneanSea", Palette.CellNightBlue, Palette.ScorchedTar, outlineWidth: 0f);
             var moonlightShaftMat = Palette.CreateVolumetricSunbeamMaterial("PrisonMoonlightShaft", new Color(0.55f, 0.78f, 1.0f, 0.085f), intensity: 0.90f, edgePower: 2.2f);
 
-            // Compact Cobalt-Stone Cell Enclosure (static)
-            MarkStatic(CreateFacetedCube("CellFloor", root.transform, new Vector3(0f, -0.10f, 0f), new Vector3(5.2f, 0.20f, 5.6f), Vector3.zero, stoneFloorMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CellCeiling", root.transform, new Vector3(0f, 3.85f, 0f), new Vector3(5.2f, 0.24f, 5.6f), Vector3.zero, stoneMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("CellWallBack", root.transform, new Vector3(0f, 1.90f, -2.7f), new Vector3(5.2f, 3.9f, 0.30f), Vector3.zero, stoneMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CellWallLeft", root.transform, new Vector3(-2.55f, 1.90f, 0f), new Vector3(0.30f, 3.9f, 5.6f), Vector3.zero, stoneMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CellWallRight", root.transform, new Vector3(2.55f, 1.90f, 0f), new Vector3(0.30f, 3.9f, 5.6f), Vector3.zero, stoneMat, keepCollider: true));
+            // 1. Barrel-Vaulted Cold Blue-Stone Cell Enclosure (Prison_VaultedCellShell.fbx)
+            // Clear interior X∈[-2.6,+2.6], Z∈[-2.7,+2.7], Floor top Y=0.000m, +Z window cutout, +X arched door cutout
+            GameObject cellShell = InstantiateSceneFbx("Prison_VaultedCellShell.fbx", "PrisonVaultedCellShell", root.transform, Vector3.zero, Vector3.zero, Vector3.one);
+            MarkStatic(cellShell);
+            AddInvisibleBoxCollider(root.transform, "CellFloorCollider", new Vector3( 0.00f, -0.10f,  0.00f), new Vector3(5.8f, 0.20f, 6.0f));
+            AddInvisibleBoxCollider(root.transform, "CellWallCol_South", new Vector3( 0.00f,  2.10f, -2.85f), new Vector3(5.8f, 4.20f, 0.30f));
+            AddInvisibleBoxCollider(root.transform, "CellWallCol_North", new Vector3( 0.00f,  2.10f,  2.85f), new Vector3(5.8f, 4.20f, 0.30f));
+            AddInvisibleBoxCollider(root.transform, "CellWallCol_West",  new Vector3(-2.75f,  2.10f,  0.00f), new Vector3(0.30f, 4.20f, 6.0f));
+            AddInvisibleBoxCollider(root.transform, "CellWallCol_East",  new Vector3( 2.75f,  2.10f,  0.00f), new Vector3(0.30f, 4.20f, 6.0f));
 
-            for (int r = -1; r <= 1; r++)
-            {
-                MarkStatic(CreateFacetedCube($"CellRib_{r}", root.transform, new Vector3(0f, 3.65f, r * 1.65f), new Vector3(4.9f, 0.22f, 0.24f), Vector3.zero, stoneFloorMat, keepCollider: false));
-            }
-
-            // Front Wall (z = +2.65) with open barred window cutout sealed by rebuilt Prison_BarredWindow.fbx spandrels
-            MarkStatic(CreateFacetedCube("FrontWallLower", root.transform, new Vector3(0f, 0.75f, 2.65f), new Vector3(5.2f, 1.50f, 0.36f), Vector3.zero, stoneMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("FrontWallUpper", root.transform, new Vector3(0f, 3.48f, 2.65f), new Vector3(5.2f, 0.74f, 0.36f), Vector3.zero, stoneMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("FrontWallPillarL", root.transform, new Vector3(-1.90f, 2.31f, 2.65f), new Vector3(1.40f, 1.64f, 0.36f), Vector3.zero, stoneMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("FrontWallPillarR", root.transform, new Vector3( 1.90f, 2.31f, 2.65f), new Vector3(1.40f, 1.64f, 0.36f), Vector3.zero, stoneMat, keepCollider: true));
-
-            GameObject windowGo = InstantiateSceneFbx("Prison_BarredWindow.fbx", "PrisonBarredWindow", root.transform, new Vector3(0f, 1.50f, 2.62f), Vector3.zero, Vector3.one);
+            // 2. High Barred Starry Window fitted cleanly into +Z cutout at (0.0, 1.65, +2.80)
+            GameObject windowGo = InstantiateSceneFbx("Prison_BarredWindow.fbx", "PrisonBarredWindow", root.transform, new Vector3(0f, 1.65f, 2.80f), Vector3.zero, Vector3.one);
             if (windowGo == null)
             {
                 windowGo = new GameObject("PrisonBarredWindow");
                 windowGo.transform.SetParent(root.transform, false);
-                windowGo.transform.localPosition = new Vector3(0f, 1.50f, 2.62f);
+                windowGo.transform.localPosition = new Vector3(0f, 1.65f, 2.80f);
             }
             MarkStatic(windowGo);
-            var winCol = windowGo.AddComponent<BoxCollider>();
-            winCol.center = new Vector3(0f, 0.75f, -0.25f);
-            winCol.size = new Vector3(2.50f, 2.0f, 0.95f);
-            winCol.isTrigger = true;
-            windowGo.AddComponent<WorldInteractable>().Configure("prison_window", "仰望铁窗外的地中海星空");
+            AddWorldInspectionTrigger(root.transform, "Trigger_PrisonWindow", new Vector3(0.00f, 1.85f, 2.35f), new Vector3(2.40f, 2.10f, 1.10f), "prison_window", "立于高窗下仰望地中海星海听汽笛");
 
-            // Soft volumetric moonlight shaft angling down through barred window into the cell
-            BuildVolumetricBeamQuad(root.transform, "PrisonMoonlightShaftA", new Vector3(0f, 1.55f, 1.45f), new Vector3(2.2f, 3.4f, 1f), new Vector3(36f, 0f, 0f), moonlightShaftMat);
-            BuildVolumetricBeamQuad(root.transform, "PrisonMoonlightShaftB", new Vector3(0f, 1.55f, 1.45f), new Vector3(2.0f, 3.2f, 1f), new Vector3(36f, 24f, 0f), moonlightShaftMat);
+            // Volumetric Silver-Blue Moonlight Shafts slanting down from barred window onto floor & Czech newspaper stool
+            BuildVolumetricBeamQuad(root.transform, "PrisonMoonlightShaftA", new Vector3(0.15f, 1.62f, 1.55f), new Vector3(2.3f, 3.6f, 1f), new Vector3(36f,  0f, 0f), moonlightShaftMat);
+            BuildVolumetricBeamQuad(root.transform, "PrisonMoonlightShaftB", new Vector3(0.20f, 1.62f, 1.55f), new Vector3(2.1f, 3.4f, 1f), new Vector3(36f, 26f, 0f), moonlightShaftMat);
 
-            // Wrought-Iron Cot + Cut-Stone Door & Lantern (static)
-            GameObject cotGo = InstantiateSceneFbx("Prison_IronCot.fbx", "PrisonIronCot", root.transform, new Vector3(-1.82f, 0f, -0.15f), Vector3.zero, Vector3.one);
+            // 3. West Wall Wrought-Iron Cot at (-1.82, 0.0, -0.35), yaw 180° so pillow sits at North end facing starry window!
+            GameObject cotGo = InstantiateSceneFbx("Prison_IronCot.fbx", "PrisonIronCot", root.transform, new Vector3(-1.82f, 0f, -0.35f), new Vector3(0f, 180f, 0f), Vector3.one);
             if (cotGo != null)
             {
                 MarkStatic(cotGo);
                 var cotCol = cotGo.AddComponent<BoxCollider>();
                 cotCol.center = new Vector3(0f, 0.42f, 0f);
                 cotCol.size = new Vector3(0.96f, 0.84f, 2.05f);
+                cotGo.AddComponent<WorldInteractable>().Configure("prison_cot", "躺上铁床仰望高窗星光");
+            }
+            else
+            {
+                AddWorldInspectionTrigger(root.transform, "Trigger_PrisonCot", new Vector3(-1.82f, 0.72f, -0.35f), new Vector3(1.1f, 1.0f, 2.1f), "prison_cot", "躺上铁床仰望高窗星光");
             }
 
-            MarkStatic(InstantiateSceneFbx("Prison_StoneDoorAndLantern.fbx", "PrisonStoneDoor", root.transform, new Vector3(2.38f, 0f, 1.08f), new Vector3(0f, -90f, 0f), Vector3.one));
+            // 4. Wooden Stool with Folded Czech Traveler Newspaper at (+1.15, 0.0, +1.65), yaw -28° in moonlight edge!
+            GameObject czechStool = InstantiateSceneFbx("Prison_StoolCzechPaper.fbx", "PrisonStoolCzechPaper", root.transform, new Vector3(1.15f, 0f, 1.65f), new Vector3(0f, -28f, 0f), Vector3.one);
+            if (czechStool != null)
+            {
+                MarkStatic(czechStool);
+                var stCol = czechStool.AddComponent<BoxCollider>();
+                stCol.center = new Vector3(0f, 0.28f, 0f);
+                stCol.size = new Vector3(0.52f, 0.56f, 0.52f);
+                czechStool.AddComponent<WorldInteractable>().Configure("prison_czech_paper", "翻读木凳上的捷克旅客旧报纸残片");
+            }
+            else
+            {
+                AddWorldInspectionTrigger(root.transform, "Trigger_PrisonCzechPaper", new Vector3(1.15f, 0.65f, 1.65f), new Vector3(0.75f, 0.90f, 0.75f), "prison_czech_paper", "翻读木凳上的捷克旅客旧报纸残片");
+            }
 
-            // Chaplain standing cleanly in cell (dynamic)
-            SculptedActorBuilder.CreateActor(ActorArchetype.Chaplain, "Prison_Chaplain", root.transform, new Vector3(0.45f, 0f, 1.35f), -164f, seated: false);
+            // 5. East Wall Arched Peephole Iron Door at (+2.66, 0.0, +0.40), yaw -90° facing into cell + Warm Amber Peephole Glow
+            GameObject peepholeDoor = InstantiateSceneFbx("Prison_ArchedPeepholeDoor.fbx", "PrisonArchedPeepholeDoor", root.transform, new Vector3(2.66f, 0f, 0.40f), new Vector3(0f, -90f, 0f), Vector3.one);
+            if (peepholeDoor != null)
+            {
+                MarkStatic(peepholeDoor);
+                AddInvisibleBoxCollider(peepholeDoor.transform, "PeepholeDoorSolid", new Vector3(0f, 1.22f, 0f), new Vector3(1.45f, 2.45f, 0.34f));
+            }
+            AddWorldInspectionTrigger(root.transform, "Trigger_PrisonDoorFootsteps", new Vector3(2.35f, 1.35f, 0.40f), new Vector3(0.90f, 2.30f, 1.60f), "prison_door_footsteps", "走向拱形铁门回应走廊脚步声");
 
-            // Rebalanced Moonbeam Rim (Mixed shadows) + Soft Corridor Lantern Fill (Baked)
-            AddPointLight(root.transform, "PrisonMoonbeamRim", new Vector3(0f, 2.65f, 3.35f), new Color(0.58f, 0.80f, 1.0f), 6.5f, 12f, LightmapBakeType.Mixed, LightShadows.Soft);
-            AddPointLight(root.transform, "PrisonLanternFill", new Vector3(1.85f, 1.88f, 1.68f), new Color(1.0f, 0.82f, 0.50f), 5.2f, 9.5f, LightmapBakeType.Baked, LightShadows.None);
+            // 6. Chaplain at (+0.55, 0.0, +1.15), yaw -162° (runtime manages solitude visibility & RestoreDefaultStaging safety)
+            SculptedActorBuilder.CreateActor(ActorArchetype.Chaplain, "Prison_Chaplain", root.transform, new Vector3(0.55f, 0f, 1.15f), -162f, seated: false);
 
-            // PHASE 2B FIX: Trim 68 plastic floating stars down to 10 subtle distant celestial glints so StarryNightSky + moonlight shaft shine cleanly!
+            // Rebalanced Cell Lights: Moonbeam Rim (Mixed Soft Shadows) + Warm Amber Peephole & Corridor Lantern Fills
+            AddPointLight(root.transform, "PrisonMoonbeamRim",   new Vector3(0.00f, 2.75f, 3.45f), new Color(0.58f, 0.80f, 1.00f), 6.8f, 13.0f, LightmapBakeType.Mixed, LightShadows.Soft);
+            AddPointLight(root.transform, "PrisonPeepholeLight", new Vector3(2.25f, 1.55f, 0.40f), new Color(1.00f, 0.72f, 0.34f), 4.6f,  7.5f, LightmapBakeType.Baked, LightShadows.None);
+            AddPointLight(root.transform, "PrisonLanternFill",   new Vector3(2.05f, 1.65f, 0.45f), new Color(1.00f, 0.78f, 0.44f), 3.4f,  8.5f, LightmapBakeType.Baked, LightShadows.None);
+
+            // 7. Distant Mediterranean Starry Sky Backdrop (12 subtle celestial glints + Crescent Moon + Night Sea Horizon)
             var skyAnchor = new GameObject("StarSkyAnchor");
             skyAnchor.transform.SetParent(root.transform, false);
             skyAnchor.transform.localPosition = new Vector3(0f, 4.2f, 28f);
@@ -1696,16 +2178,18 @@ namespace Outstander.EditorTools
             Material[] starMats = { starWhiteMat, starGoldMat, starCyanMat };
             Vector3[] subtleStars =
             {
-                new Vector3(-7.5f, 2.4f, 6f),
-                new Vector3(-4.2f, 5.1f, 9f),
+                new Vector3(-7.5f, 2.4f,  6f),
+                new Vector3(-4.2f, 5.1f,  9f),
                 new Vector3(-1.4f, 3.6f, 12f),
-                new Vector3( 1.9f, 6.2f, 8f),
+                new Vector3( 1.9f, 6.2f,  8f),
                 new Vector3( 4.8f, 2.8f, 11f),
-                new Vector3( 7.6f, 5.5f, 7f),
+                new Vector3( 7.6f, 5.5f,  7f),
                 new Vector3(-5.8f, 0.6f, 10f),
                 new Vector3( 0.4f, 1.3f, 14f),
-                new Vector3( 3.2f, 0.8f, 9f),
-                new Vector3(-2.6f, 6.8f, 13f)
+                new Vector3( 3.2f, 0.8f,  9f),
+                new Vector3(-2.6f, 6.8f, 13f),
+                new Vector3( 5.8f, 4.4f, 12f),
+                new Vector3(-0.6f, 5.8f, 10f)
             };
             for (int i = 0; i < subtleStars.Length; i++)
             {
@@ -1722,20 +2206,27 @@ namespace Outstander.EditorTools
 
             Mesh moonMesh = FacetedMeshFactory.CreateTaperedPrism("NightMoonDisc", 10, 1.35f, 1.35f, 1.35f, 1.35f, 0.22f);
             CreateFacetedMesh("CrescentMoon", skyAnchor.transform, new Vector3(-5.2f, 5.4f, 14f), Vector3.one, new Vector3(82f, 14f, 0f), moonMat, moonMesh);
-            MarkStatic(CreateFacetedCube("NightSeaHorizon", root.transform, new Vector3(0f, -2.5f, 52f), new Vector3(120f, 0.3f, 80f), Vector3.zero, nightSeaMat, keepCollider: false));
+            CreateFacetedCube("NightSeaHorizon", root.transform, new Vector3(0f, -2.5f, 52f), new Vector3(120f, 0.3f, 80f), Vector3.zero, nightSeaMat, keepCollider: false);
 
-            // Light Probe Group inside cell covering y = 0.2m ~ 2.4m
-            AddLightProbeGroup(root.transform, "PrisonLightProbes", new Vector3(0f, 1.30f, 0f), new Vector3(4.0f, 2.2f, 4.4f), 4, 3, 4);
+            // Light Probe Group inside vaulted cell
+            AddLightProbeGroup(root.transform, "PrisonLightProbes", new Vector3(0f, 1.45f, 0f), new Vector3(4.4f, 2.5f, 4.6f), 4, 3, 4);
 
-            var spawnGo = CreateAnchor("PrisonSpawn", root.transform, new Vector3(-0.35f, 0.06f, -1.35f), new Vector3(0f, 2f, 0f));
-            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(-0.40f, 1.50f, -1.60f), Vector3.zero);
-            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3(0.35f, 1.35f, 1.80f), Vector3.zero);
+            // Named V3 Ending & Interaction Anchors (EXACT names read by EndingCinematicDirector.cs + Manifest §1.6 & §4.1)
+            CreateAnchor(EndingCinematicDirector.AnchorPrisonStarryWindow,   root.transform, new Vector3( 0.00f, 1.65f,  2.65f), Vector3.zero);
+            CreateAnchor("V3_Prison_PeepholeDoor",                           root.transform, new Vector3( 2.55f, 0.00f,  0.40f), new Vector3(0f, -90f, 0f));
+            CreateAnchor(EndingCinematicDirector.AnchorPrisonChaplainDefault,root.transform, new Vector3( 0.55f, 0.00f,  1.15f), new Vector3(0f, -162f, 0f));
+            CreateAnchor("V3_Prison_CotLiePos",                              root.transform, new Vector3(-1.82f, 0.85f,  0.30f), Vector3.zero);
+
+            // Spawn & Audit Camera Anchors (per Manifest §1.6 & §4.2)
+            var spawnGo = CreateAnchor("PrisonSpawn", root.transform, new Vector3(-0.30f, 0.06f, -1.65f), new Vector3(0f, 6f, 0f));
+            CreateAnchor("AuditCameraAnchor", root.transform, new Vector3(-0.35f, 1.52f, -1.95f), Vector3.zero);
+            CreateAnchor("AuditLookAtAnchor", root.transform, new Vector3( 0.15f, 1.38f,  2.00f), Vector3.zero);
             playerSpawn = spawnGo.transform;
             return root;
         }
 
         // =========================================================================
-        // STATIC GI, LIGHT PROBES, ANCHORS & SHARED HELPERS
+        // STATIC GI, LIGHT PROBES, ANCHORS, TRIPO HERO & SHARED HELPERS
         // =========================================================================
         private static void MarkStatic(GameObject go)
         {
@@ -1778,6 +2269,32 @@ namespace Outstander.EditorTools
             go.transform.localPosition = localPos;
             go.transform.localRotation = Quaternion.Euler(localEuler);
             return go;
+        }
+
+        private static GameObject InstantiateTripoOrFallbackFbx(
+            string tripoFbxFileName,
+            string fallbackSceneFbxFileName,
+            string instanceName,
+            Transform parent,
+            Vector3 localPos,
+            Vector3 localEuler,
+            Vector3 localScale)
+        {
+            string tripoPath = $"{TripoHeroModelsDir}/{tripoFbxFileName}";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(tripoPath);
+            if (prefab != null)
+            {
+                GameObject go = Object.Instantiate(prefab, parent, false);
+                go.name = instanceName;
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = Quaternion.Euler(localEuler);
+                go.transform.localScale = localScale;
+                OutstanderModelImporter.ApplyCanonicalMaterials(go, isFirstPerson: false);
+                return go;
+            }
+
+            Debug.LogWarning($"[OutstanderSceneBuilder] TripoHero FBX missing at {tripoPath}; falling back to {fallbackSceneFbxFileName}");
+            return InstantiateSceneFbx(fallbackSceneFbxFileName, instanceName, parent, localPos, localEuler, localScale);
         }
 
         private static GameObject InstantiateSceneFbx(

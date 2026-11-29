@@ -73,17 +73,38 @@ namespace Outstander.EditorTools
             "Vigil_GeodesicLamp.fbx"
         };
 
+        private static readonly string[] ExpectedTripoHeroModels =
+        {
+            "Algiers_CargoSteamer_Tripo.fbx",
+            "Algiers_BelcourtTram_Tripo.fbx",
+            "Algiers_HarborCrane_Tripo.fbx",
+            "Algiers_ColonialBus_Tripo.fbx",
+            "Vigil_RushChair_Tripo.fbx"
+        };
+
+        private static readonly string[] ForbiddenCourtCrossPaddleTokens =
+        {
+            "CrossPaddle",
+            "CrossBar",
+            "CrossBeam",
+            "RigBeam"
+        };
+
         [MenuItem("Outstander/Run Full 3D Asset Audit & Rebuild")]
         public static void RunFullAuditAndRebuild()
         {
-            Debug.Log("[OutstanderAssetAudit] === STARTING WAVE 2 FULL 3D ASSET AUDIT, REBUILD, GI BAKE & SCHEDULE QA ===");
+            Debug.Log("[OutstanderAssetAudit] === STARTING V3 FULL 3D ASSET AUDIT, REBUILD, GI BAKE & SCHEDULE QA ===");
 
             // 1. Ensure canonical materials & FacetedLowPolyLit mosaic floor exist first
             OutstanderModelImporter.EnsureAllCanonicalMaterialAssets();
 
-            // 2. Force-reimport all character models, scene/prop/FP-hand FBXs, and shared motions with updated OutstanderModelImporter rules
+            // 2. Force-reimport all character models, scene/prop/FP-hand FBXs, TripoHero FBXs, and shared motions with updated OutstanderModelImporter rules
             AssetDatabase.ImportAsset("Assets/_Project/Models/Characters", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
             AssetDatabase.ImportAsset("Assets/_Project/Models/Scenes", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
+            if (AssetDatabase.IsValidFolder("Assets/_Project/Models/TripoHero"))
+            {
+                AssetDatabase.ImportAsset("Assets/_Project/Models/TripoHero", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
+            }
             if (AssetDatabase.IsValidFolder("Assets/_Project/Animations/SharedMotions"))
             {
                 AssetDatabase.ImportAsset("Assets/_Project/Animations/SharedMotions", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
@@ -209,6 +230,102 @@ namespace Outstander.EditorTools
                 Debug.Log($"[AUDIT BELCOURT] {bname} | Tris={tris} | LightmapUV={mi.generateSecondaryUV}");
             }
 
+            // 5C. Audit all 5 V3 TripoHero Sculptural FBXs (exist + V3 faceted importer settings + 0 non-canonical materials)
+            int validTripoHero = 0;
+            int tripoNonCanonicalMats = 0;
+            foreach (string tname in ExpectedTripoHeroModels)
+            {
+                string path = $"{OutstanderModelImporter.TripoHeroRoot}{tname}";
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (go == null || mi == null)
+                {
+                    Debug.LogError($"[AUDIT FAIL] Missing TripoHero FBX: {path}");
+                    continue;
+                }
+
+                int totalTris = 0;
+                var meshFilters = go.GetComponentsInChildren<MeshFilter>(true);
+                for (int m = 0; m < meshFilters.Length; m++)
+                {
+                    if (meshFilters[m] != null && meshFilters[m].sharedMesh != null)
+                    {
+                        totalTris += meshFilters[m].sharedMesh.triangles.Length / 3;
+                    }
+                }
+
+                int totalMatSlots = 0;
+                int badMatCount = 0;
+                var badMatNames = new List<string>();
+                var renderers = go.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    var mats = renderers[r] != null ? renderers[r].sharedMaterials : null;
+                    if (mats == null) continue;
+                    for (int s = 0; s < mats.Length; s++)
+                    {
+                        totalMatSlots++;
+                        Material mat = mats[s];
+                        if (mat == null)
+                        {
+                            badMatCount++;
+                            badMatNames.Add("<null>");
+                            continue;
+                        }
+
+                        string matAssetPath = AssetDatabase.GetAssetPath(mat);
+                        bool isPersistedCanonical =
+                            OutstanderModelImporter.IsCanonicalSlotName(mat.name) &&
+                            !string.IsNullOrEmpty(matAssetPath) &&
+                            matAssetPath.StartsWith(OutstanderModelImporter.CanonicalMaterialsDir, StringComparison.OrdinalIgnoreCase);
+
+                        if (!isPersistedCanonical)
+                        {
+                            badMatCount++;
+                            badMatNames.Add($"{mat.name}({(string.IsNullOrEmpty(matAssetPath) ? "embedded" : matAssetPath)})");
+                        }
+                    }
+                }
+
+                tripoNonCanonicalMats += badMatCount;
+
+                bool importerOk =
+                    mi.generateSecondaryUV &&
+                    mi.importNormals == ModelImporterNormals.Calculate &&
+                    mi.normalSmoothingAngle <= 0.01f &&
+                    mi.isReadable &&
+                    mi.materialImportMode == ModelImporterMaterialImportMode.ImportStandard;
+
+                if (!importerOk)
+                {
+                    Debug.LogError($"[AUDIT FAIL] TripoHero {tname} V3 importer mismatch: LightmapUV={mi.generateSecondaryUV}, Normals={mi.importNormals}, SmoothAngle={mi.normalSmoothingAngle:F1}, Readable={mi.isReadable}, MatMode={mi.materialImportMode}");
+                }
+                if (badMatCount > 0)
+                {
+                    Debug.LogError($"[AUDIT FAIL] TripoHero {tname} has {badMatCount} non-canonical material(s): {string.Join(", ", badMatNames)}");
+                }
+                if (totalTris <= 0 || totalMatSlots <= 0)
+                {
+                    Debug.LogError($"[AUDIT FAIL] TripoHero {tname} invalid geometry/materials: Tris={totalTris}, MatSlots={totalMatSlots}");
+                }
+
+                if (importerOk && badMatCount == 0 && totalTris > 0 && totalMatSlots > 0)
+                {
+                    validTripoHero++;
+                }
+
+                Debug.Log($"[AUDIT TRIPO] {tname} | Tris={totalTris} | LightmapUV={mi.generateSecondaryUV} | Normals={mi.importNormals}({mi.normalSmoothingAngle:F0}deg) | MatSlots={totalMatSlots} | NonCanonicalMats={badMatCount}");
+            }
+
+            if (validTripoHero != ExpectedTripoHeroModels.Length || tripoNonCanonicalMats > 0)
+            {
+                Debug.LogError($"[AUDIT FAIL] TripoHero={validTripoHero}/{ExpectedTripoHeroModels.Length} (NonCanonicalMats={tripoNonCanonicalMats})");
+            }
+            else
+            {
+                Debug.Log($"[AUDIT PASS] TripoHero={validTripoHero}/{ExpectedTripoHeroModels.Length} verified with 0 non-canonical materials.");
+            }
+
             // 6. Audit all 14 Shared Motions for 0 animationImportWarnings & Rebuild Both AnimatorControllers
             int motionClipCount = 0;
             if (AssetDatabase.IsValidFolder("Assets/_Project/Animations/SharedMotions"))
@@ -267,13 +384,13 @@ namespace Outstander.EditorTools
                 Debug.Log("[AUDIT GI] BakePrototypeLighting() verified LightingData.asset + lightmaps cleanly.");
             }
 
-            // 9. Automated Runtime/Scene Verification Pass (6-District Town, 2F Balcony, 8 Inspections, Dynamic Relocation, 8 Endings)
-            bool qaPass = RunAutomatedSceneAndScheduleVerification();
+            // 9. Automated Runtime/Scene Verification Pass (6-District Town, 2F Balcony, 8 Inspections, Dynamic Relocation, 8 Endings, CourtCrossPaddles=0)
+            bool qaPass = RunAutomatedSceneAndScheduleVerification(out int courtCrossPaddles);
 
-            // 10. Capture FULL V2 Screenshot Matrix (5 Acts + 6 Belcourt Town Views + 8 Ending Keyframes)
+            // 10. Capture FULL V3 Screenshot Matrix (5 Acts + 6 Belcourt Views + 16 V3 Landmark Shots + 8 Ending Keyframes)
             CaptureAllQaSnapshots();
 
-            Debug.Log($"[OutstanderAssetAudit] === SUMMARY: Humanoid={validHumanoid}/14 (missing={missingChars}), HeroProps={foundProps}/10, BelcourtLandmarks={foundBelcourt}/10, MotionClips={motionClipCount}, AnimWarnings={totalAnimWarnings}, VolumeComps={nonNullVolumeComps}/6, BakedGI={bakeOk}, AutomatedQA={qaPass} ===");
+            Debug.Log($"[OutstanderAssetAudit] === SUMMARY: Humanoid={validHumanoid}/14 (missing={missingChars}), HeroProps={foundProps}/10, BelcourtLandmarks={foundBelcourt}/10, TripoHero={validTripoHero}/{ExpectedTripoHeroModels.Length}, TripoNonCanonicalMats={tripoNonCanonicalMats}, CourtCrossPaddles={courtCrossPaddles}, MotionClips={motionClipCount}, AnimWarnings={totalAnimWarnings}, VolumeComps={nonNullVolumeComps}/6, BakedGI={bakeOk}, AutomatedQA={qaPass} ===");
             AssetDatabase.SaveAssets();
         }
 
@@ -286,12 +403,13 @@ namespace Outstander.EditorTools
             return (err + " " + warn).Trim();
         }
 
-        private static bool RunAutomatedSceneAndScheduleVerification()
+        private static bool RunAutomatedSceneAndScheduleVerification(out int courtCrossPaddles)
         {
             bool allOk = true;
+            courtCrossPaddles = 0;
 
             // A. Verify Dog Animator Controller non-null on Street_Salamano's Char_SalamanoDog
-            var algiers = GameObject.Find("Zone_AlgiersBalcony");
+            var algiers = FindSceneRootByName("Zone_AlgiersBalcony");
             if (algiers != null)
             {
                 Transform dogT = algiers.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Char_SalamanoDog");
@@ -448,11 +566,29 @@ namespace Outstander.EditorTools
 
                 bool relocOk = ray0.x > 10f && ray1.x < -4f && tramShadowsOn && ray2.y >= 4.2f
                     && rob0.x > 12f && rob1.x < -4f
-                    && mar0.z > 30f && mar1.x > 12f && mar1.z < -3f && marMs.z > 30f;
+                    && mar0.z > 30f && mar1.x > 5f && mar1.z < 20f && marMs.z > 30f;
                 LogQaAssert("Belcourt_DynamicNpcRelocation_AllBeats", relocOk, ref allOk);
             }
 
-            // G. Verify All 8 Endings Cinematic Keyframe Staging via EndingCinematicDirector
+            // G. Verify Act 4 Strings-Only Absolute Lock (CourtCrossPaddles=0 on Zone_MarionetteCourt)
+            var courtZone = FindSceneRootByName("Zone_MarionetteCourt");
+            if (courtZone == null)
+            {
+                Debug.LogError("[QA FAIL] Zone_MarionetteCourt not found in scene for CourtCrossPaddles=0 audit!");
+                allOk = false;
+            }
+            else
+            {
+                var baseOffenders = new List<string>();
+                courtCrossPaddles = CountForbiddenCourtCrossPaddles(courtZone, baseOffenders);
+                if (courtCrossPaddles > 0)
+                {
+                    Debug.LogError($"[QA FAIL] CourtCrossPaddles={courtCrossPaddles} on Zone_MarionetteCourt (MUST BE 0): {string.Join(", ", baseOffenders)}");
+                }
+                LogQaAssert($"CourtCrossPaddles=0(found={courtCrossPaddles})", courtCrossPaddles == 0, ref allOk);
+            }
+
+            // H. Verify All 8 Endings Cinematic Keyframe Staging via EndingCinematicDirector
             var endDir = UnityEngine.Object.FindAnyObjectByType<EndingCinematicDirector>(FindObjectsInactive.Include);
             if (endDir == null)
             {
@@ -475,12 +611,29 @@ namespace Outstander.EditorTools
                         Debug.LogError($"[QA FAIL] EndingCinematicDirector failed staging for {eId}");
                         endingsOk = false;
                     }
+                    else if (eId == EndingId.MarionetteMask_3C)
+                    {
+                        var ending3cOffenders = new List<string>();
+                        int ending3cPaddles = CountForbiddenCourtCrossPaddles(zGo, ending3cOffenders);
+                        if (ending3cPaddles > 0)
+                        {
+                            courtCrossPaddles += ending3cPaddles;
+                            Debug.LogError($"[QA FAIL] Ending 3C MarionetteMask spawned {ending3cPaddles} forbidden cross-paddle(s): {string.Join(", ", ending3cOffenders)}");
+                            endingsOk = false;
+                        }
+                    }
                 }
                 endDir.RestoreDefaultStaging();
                 Transform restoredChaplain = endDir.prisonRoot != null ? endDir.prisonRoot.Find("Prison_Chaplain") : null;
+                Vector3 expectedChaplainLocal = new Vector3(0.45f, 0f, 1.35f);
+                Transform chaplainAnchor = endDir.prisonRoot != null ? endDir.prisonRoot.Find("V3_Prison_ChaplainSpawn") : null;
+                if (chaplainAnchor != null)
+                {
+                    expectedChaplainLocal = endDir.prisonRoot.InverseTransformPoint(chaplainAnchor.position);
+                }
                 bool chaplainRestored = restoredChaplain != null
                     && restoredChaplain.gameObject.activeSelf
-                    && Vector3.Distance(restoredChaplain.localPosition, new Vector3(0.45f, 0f, 1.35f)) < 0.02f;
+                    && Vector3.Distance(restoredChaplain.localPosition, expectedChaplainLocal) < 0.05f;
                 LogQaAssert("EndingCinematicDirector_All8EndingsStaged_AndRestored", endingsOk && chaplainRestored, ref allOk);
             }
 
@@ -514,6 +667,62 @@ namespace Outstander.EditorTools
             sched.RefreshAlgiersWorldForCurrentTime(restoreEng, null, null, isEndingReunion: false);
 
             return allOk;
+        }
+
+        private static GameObject FindSceneRootByName(string rootName)
+        {
+            foreach (GameObject rootGo in SceneManager.GetActiveScene().GetRootGameObjects())
+            {
+                if (string.Equals(rootGo.name, rootName, StringComparison.Ordinal))
+                {
+                    return rootGo;
+                }
+            }
+            return null;
+        }
+
+        private static int CountForbiddenCourtCrossPaddles(GameObject courtZone, List<string> offenders = null)
+        {
+            if (courtZone == null) return 0;
+            int count = 0;
+            var transforms = courtZone.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                string goName = transforms[i].name;
+                for (int t = 0; t < ForbiddenCourtCrossPaddleTokens.Length; t++)
+                {
+                    if (goName.IndexOf(ForbiddenCourtCrossPaddleTokens[t], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        count++;
+                        offenders?.Add(goName);
+                        break;
+                    }
+                }
+            }
+            return count;
+        }
+
+        private static void ApplyZoneLighting(
+            Material sky,
+            Color sunCol,
+            float sunInt,
+            Vector3 sunRot,
+            Color ambSky,
+            Color ambEq,
+            Color ambGnd,
+            Light sunLight)
+        {
+            if (sky != null) RenderSettings.skybox = sky;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = ambSky;
+            RenderSettings.ambientEquatorColor = ambEq;
+            RenderSettings.ambientGroundColor = ambGnd;
+            if (sunLight != null)
+            {
+                sunLight.color = sunCol;
+                sunLight.intensity = sunInt;
+                sunLight.transform.rotation = Quaternion.Euler(sunRot);
+            }
         }
 
         private static void LogQaAssert(string label, bool passed, ref bool allOk)
@@ -554,7 +763,7 @@ namespace Outstander.EditorTools
             var cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 56f;
             cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 420f;
+            cam.farClipPlane = 500f;
             cam.clearFlags = CameraClearFlags.Skybox;
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
@@ -594,33 +803,36 @@ namespace Outstander.EditorTools
             var beachSky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/BeachBlazingSky.mat");
             var nightSky = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Settings/StarryNightSky.mat");
             var sched = UnityEngine.Object.FindAnyObjectByType<AlgiersScheduleDirector>(FindObjectsInactive.Include);
+            var marionetteStage = UnityEngine.Object.FindAnyObjectByType<MarionetteCourtStage>(FindObjectsInactive.Include);
             Palette.ResetGlobalVisualState();
 
-            // 1. Five-Act Overview Captures (driven directly by each zone's child AuditCameraAnchor & AuditLookAtAnchor!)
-            var actShots = new (string file, string zone, Material sky, Color sunCol, float sunInt, Vector3 sunRot, Color ambSky, Color ambEq, Color ambGnd)[]
+            // Canonical lighting presets per Act
+            var vigilLight = (sky: daySky, sunCol: new Color(1f, 0.90f, 0.72f), sunInt: 1.25f, sunRot: new Vector3(40f, -35f, 0f), ambSky: new Color(0.54f, 0.44f, 0.30f), ambEq: Palette.SaffronWall * 0.44f, ambGnd: Palette.UltramarineShadow * 0.56f);
+            var algiersLight = (sky: daySky, sunCol: new Color(1f, 0.94f, 0.80f), sunInt: 1.48f, sunRot: new Vector3(48f, -40f, 0f), ambSky: Palette.CobaltSky * 0.62f, ambEq: Palette.SaffronWall * 0.46f, ambGnd: Palette.UltramarineShadow * 0.52f);
+            var beachLight = (sky: beachSky, sunCol: new Color(1f, 0.84f, 0.42f), sunInt: 1.85f, sunRot: new Vector3(58f, -32f, 0f), ambSky: Palette.BeachSkyTop * 0.68f, ambEq: Palette.BeachSkyHorizon * 0.58f, ambGnd: Palette.CoralTerracotta * 0.48f);
+            var courtLight = (sky: daySky, sunCol: new Color(1f, 0.85f, 0.56f), sunInt: 1.45f, sunRot: new Vector3(46f, -52f, 0f), ambSky: Palette.SaffronWall * 0.48f, ambEq: Palette.CoralTerracotta * 0.38f, ambGnd: Palette.CourtFloorUltramarine * 0.62f);
+            var prisonLight = (sky: nightSky, sunCol: new Color(0.55f, 0.72f, 1f), sunInt: 0.70f, sunRot: new Vector3(32f, 145f, 0f), ambSky: new Color(0.14f, 0.24f, 0.48f), ambEq: new Color(0.18f, 0.26f, 0.46f), ambGnd: Palette.CellNightBlue * 0.88f);
+
+            // 1. Five Primary Act Overview Captures (driven directly by each zone's child AuditCameraAnchor & AuditLookAtAnchor!)
+            var actShots = new (string file, string zone, float fov, Material sky, Color sunCol, float sunInt, Vector3 sunRot, Color ambSky, Color ambEq, Color ambGnd)[]
             {
-                ("act1_vigil.png",  "Zone_MarengoVigil",    daySky,   new Color(1f, 0.90f, 0.72f), 1.25f, new Vector3(40f, -35f, 0f), new Color(0.54f,0.44f,0.30f), Outstander.Visuals.Palette.SaffronWall*0.44f, Outstander.Visuals.Palette.UltramarineShadow*0.56f),
-                ("act2_algiers.png","Zone_AlgiersBalcony",  daySky,   new Color(1f, 0.94f, 0.80f), 1.48f, new Vector3(48f, -40f, 0f), Outstander.Visuals.Palette.CobaltSky*0.62f, Outstander.Visuals.Palette.SaffronWall*0.46f, Outstander.Visuals.Palette.UltramarineShadow*0.52f),
-                ("act3_beach.png",  "Zone_BlindingBeach",   beachSky, new Color(1f, 0.84f, 0.42f), 1.85f, new Vector3(58f, -32f, 0f), Outstander.Visuals.Palette.BeachSkyTop*0.68f, Outstander.Visuals.Palette.BeachSkyHorizon*0.58f, Outstander.Visuals.Palette.CoralTerracotta*0.48f),
-                ("act4_court.png",  "Zone_MarionetteCourt", daySky,   new Color(1f, 0.85f, 0.56f), 1.45f, new Vector3(46f, -52f, 0f), Outstander.Visuals.Palette.SaffronWall*0.48f, Outstander.Visuals.Palette.CoralTerracotta*0.38f, Outstander.Visuals.Palette.CourtFloorUltramarine*0.62f),
-                ("act5_prison.png", "Zone_PrisonCell",      nightSky, new Color(0.55f, 0.72f, 1f), 0.70f, new Vector3(32f, 145f, 0f), new Color(0.14f,0.24f,0.48f), new Color(0.18f,0.26f,0.46f), Outstander.Visuals.Palette.CellNightBlue*0.88f),
+                ("act1_vigil.png",  "Zone_MarengoVigil",    56f, vigilLight.sky,   vigilLight.sunCol,   vigilLight.sunInt,   vigilLight.sunRot,   vigilLight.ambSky,   vigilLight.ambEq,   vigilLight.ambGnd),
+                ("act2_algiers.png","Zone_AlgiersBalcony",  58f, algiersLight.sky, algiersLight.sunCol, algiersLight.sunInt, algiersLight.sunRot, algiersLight.ambSky, algiersLight.ambEq, algiersLight.ambGnd),
+                ("act3_beach.png",  "Zone_BlindingBeach",   58f, beachLight.sky,   beachLight.sunCol,   beachLight.sunInt,   beachLight.sunRot,   beachLight.ambSky,   beachLight.ambEq,   beachLight.ambGnd),
+                ("act4_court.png",  "Zone_MarionetteCourt", 58f, courtLight.sky,   courtLight.sunCol,   courtLight.sunInt,   courtLight.sunRot,   courtLight.ambSky,   courtLight.ambEq,   courtLight.ambGnd),
+                ("act5_prison.png", "Zone_PrisonCell",      58f, prisonLight.sky,  prisonLight.sunCol,  prisonLight.sunInt,  prisonLight.sunRot,  prisonLight.ambSky,  prisonLight.ambEq,  prisonLight.ambGnd),
             };
 
             foreach (var shot in actShots)
             {
                 if (!zoneGos.TryGetValue(shot.zone, out var activeZone)) continue;
                 SetOnlyZoneActive(zoneGos, shot.zone);
+                ApplyZoneLighting(shot.sky, shot.sunCol, shot.sunInt, shot.sunRot, shot.ambSky, shot.ambEq, shot.ambGnd, sunLight);
 
-                if (shot.sky != null) RenderSettings.skybox = shot.sky;
-                RenderSettings.ambientMode = AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = shot.ambSky;
-                RenderSettings.ambientEquatorColor = shot.ambEq;
-                RenderSettings.ambientGroundColor = shot.ambGnd;
-                if (sunLight != null)
+                bool isCourtAct = shot.zone == "Zone_MarionetteCourt";
+                if (isCourtAct)
                 {
-                    sunLight.color = shot.sunCol;
-                    sunLight.intensity = shot.sunInt;
-                    sunLight.transform.rotation = Quaternion.Euler(shot.sunRot);
+                    marionetteStage?.SetTheaterActive(true, 1.0f);
                 }
 
                 Transform camAnchor = activeZone.transform.Find("AuditCameraAnchor");
@@ -628,14 +840,20 @@ namespace Outstander.EditorTools
                 Vector3 cPos = camAnchor != null ? camAnchor.position : activeZone.transform.position + new Vector3(0, 1.7f, -3f);
                 Vector3 lPos = lookAnchor != null ? lookAnchor.position : activeZone.transform.position + new Vector3(0, 1.2f, 3f);
 
-                RenderZoneSnapshot(cam, camGo, rt, tex, activeZone, stateClipMap, cPos, lPos, 56f, shot.file, projOutDir);
+                RenderZoneSnapshot(cam, camGo, rt, tex, activeZone, stateClipMap, cPos, lPos, shot.fov, shot.file, projOutDir);
+
+                if (isCourtAct)
+                {
+                    marionetteStage?.SetTheaterActive(false);
+                }
             }
 
-            // 2. SIX Belcourt Coastal Town Showcase Captures (Sunlit Day 17 cast + Day 11 Lost Dog Night!)
+            // 2. SIX Preserved Belcourt Coastal Town Showcase Captures (Sunlit Day 17 cast + Day 11 Lost Dog Night!)
             if (zoneGos.TryGetValue("Zone_AlgiersBalcony", out var algiersZone))
             {
                 SetOnlyZoneActive(zoneGos, "Zone_AlgiersBalcony");
                 Palette.ResetGlobalVisualState();
+                ApplyZoneLighting(algiersLight.sky, algiersLight.sunCol, algiersLight.sunInt, algiersLight.sunRot, algiersLight.ambSky, algiersLight.ambEq, algiersLight.ambGnd, sunLight);
                 if (sched != null)
                 {
                     var d17 = new HiddenNarrativeEngine();
@@ -698,6 +916,186 @@ namespace Outstander.EditorTools
                     d17r.AdvanceToNextDay(14);
                     sched.RefreshAlgiersWorldForCurrentTime(d17r, null, null);
                 }
+            }
+
+            // 2B. SIXTEEN V3 Architectural Landmark QA Camera Captures (Docs/V3_SCENE_DECOMPOSITION_AND_MANIFEST.md Section 4.2B)
+            // Zone 1 — Act 1: Marengo Courtyard, Veranda & Pure Indoor Director Corridor (#1 - #2)
+            if (zoneGos.TryGetValue("Zone_MarengoVigil", out var v3VigilZone))
+            {
+                SetOnlyZoneActive(zoneGos, "Zone_MarengoVigil");
+                Palette.ResetGlobalVisualState();
+                ApplyZoneLighting(vigilLight.sky, vigilLight.sunCol, vigilLight.sunInt, vigilLight.sunRot, vigilLight.ambSky, vigilLight.ambEq, vigilLight.ambGnd, sunLight);
+                Vector3 z1Orig = v3VigilZone.transform.position;
+
+                // #1 Sunlit cypress courtyard, 3-arch colonial veranda & cobalt French doors
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3VigilZone, stateClipMap,
+                    z1Orig + new Vector3(-20.20f, 2.10f, -4.80f),
+                    z1Orig + new Vector3(-7.20f, 1.90f, 0.60f),
+                    56f, "v3_act1_courtyard_veranda.png", projOutDir);
+
+                // #2 Half-open solid wood back doorway into pure-interior whitewashed Director corridor
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3VigilZone, stateClipMap,
+                    z1Orig + new Vector3(0.60f, 1.70f, 3.20f),
+                    z1Orig + new Vector3(0.60f, 1.55f, 11.40f),
+                    52f, "v3_act1_indoor_corridor.png", projOutDir);
+            }
+
+            // Zone 2 — Act 2: Belcourt 220m x 180m 3-Tier Coastal Port Town (#3 - #9)
+            if (zoneGos.TryGetValue("Zone_AlgiersBalcony", out var v3AlgiersZone))
+            {
+                SetOnlyZoneActive(zoneGos, "Zone_AlgiersBalcony");
+                Palette.ResetGlobalVisualState();
+                ApplyZoneLighting(algiersLight.sky, algiersLight.sunCol, algiersLight.sunInt, algiersLight.sunRot, algiersLight.ambSky, algiersLight.ambEq, algiersLight.ambGnd, sunLight);
+                if (sched != null)
+                {
+                    var d17 = new HiddenNarrativeEngine();
+                    d17.StartJuneSummerCalendar();
+                    d17.AdvanceToNextDay(14); // Day 17 Midday sunlit cast
+                    sched.RefreshAlgiersWorldForCurrentTime(d17, null, null);
+                }
+                Vector3 z2Orig = v3AlgiersZone.transform.position;
+
+                // #3 Full 220m x 180m 3-tier parallel port master aerial
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(-82.00f, 68.00f, -76.00f),
+                    z2Orig + new Vector3(10.00f, 0.00f, 24.00f),
+                    52f, "v3_act2_master_aerial.png", projOutDir);
+
+                // #4 Rock-shielded West Bathing Cove, 6 cabanas, timber jetty, Marie & floating raft
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(-46.00f, 9.50f, 36.00f),
+                    z2Orig + new Vector3(-66.00f, 0.50f, 56.00f),
+                    54f, "v3_act2_west_bathing_cove.png", projOutDir);
+
+                // #5 East Commercial Cargo Port: 2x CargoSteamer_Tripo, HarborCrane_Tripo, lighthouse, warehouses & Shipping Office
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(42.00f, 11.50f, 34.00f),
+                    z2Orig + new Vector3(72.00f, 3.80f, 62.00f),
+                    54f, "v3_act2_east_cargo_port.png", projOutDir);
+
+                // #6 Horizontal E-W Rue de Lyon tram strip, BelcourtTram_Tripo, ColonialBus_Tripo, Cinema, Café & Grocer
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(-26.00f, 3.80f, -3.50f),
+                    z2Orig + new Vector3(16.00f, 2.80f, 10.50f),
+                    56f, "v3_act2_ruelyon_tram_strip.png", projOutDir);
+
+                // #7 View from Meursault's 2F balcony down Central Palm Sea-Alley to sailboats & horizon
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(-0.20f, 5.75f, -9.00f),
+                    z2Orig + new Vector3(-4.00f, 1.80f, 48.00f),
+                    52f, "v3_act2_balcony_sea_alley.png", projOutDir);
+
+                // #9 South hillside stepped residences looking toward NE Classical Courthouse Dome skyline & bay
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(32.00f, 7.20f, -48.00f),
+                    z2Orig + new Vector3(72.00f, 18.00f, -56.00f),
+                    50f, "v3_act2_hillside_courthouse.png", projOutDir);
+
+                // #8 Day 11 Lost Dog Night inside SW Casbah flying arch alley (dog hidden, kerosene lamp lit)
+                if (sched != null)
+                {
+                    var d11 = new HiddenNarrativeEngine();
+                    d11.StartJuneSummerCalendar();
+                    d11.AdvanceToNextDay(8); // Day 11
+                    d11.Day11IncidentResolved = true;
+                    sched.RefreshAlgiersWorldForCurrentTime(d11, null, null);
+                }
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3AlgiersZone, stateClipMap,
+                    z2Orig + new Vector3(-28.50f, 2.15f, -16.50f),
+                    z2Orig + new Vector3(-34.20f, 1.75f, -24.50f),
+                    54f, "v3_act2_casbah_night.png", projOutDir);
+
+                // Restore Day 17 sunlit state cleanly
+                if (sched != null)
+                {
+                    var d17r = new HiddenNarrativeEngine();
+                    d17r.StartJuneSummerCalendar();
+                    d17r.AdvanceToNextDay(14);
+                    sched.RefreshAlgiersWorldForCurrentTime(d17r, null, null);
+                }
+            }
+
+            // Zone 3 — Act 3: Masson Sea-Facing Bungalow & 160m Blinding Beach Spring Headland (#10 - #11)
+            if (zoneGos.TryGetValue("Zone_BlindingBeach", out var v3BeachZone))
+            {
+                SetOnlyZoneActive(zoneGos, "Zone_BlindingBeach");
+                Palette.ResetGlobalVisualState();
+                ApplyZoneLighting(beachLight.sky, beachLight.sunCol, beachLight.sunInt, beachLight.sunRot, beachLight.ambSky, beachLight.ambEq, beachLight.ambGnd, sunLight);
+                Vector3 z3Orig = v3BeachZone.transform.position;
+
+                // #10 Masson's Bungalow anchored into rear sandstone cliff bluff with veranda & stairs facing seaward (+Z)
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3BeachZone, stateClipMap,
+                    z3Orig + new Vector3(14.00f, 4.20f, 10.50f),
+                    z3Orig + new Vector3(-1.00f, 2.40f, -6.50f),
+                    54f, "v3_act3_bungalow_cliff_back.png", projOutDir);
+
+                // #11 Stepped terracotta spring headland overhang, shadow cove, spring basin & Musa blade glint
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3BeachZone, stateClipMap,
+                    z3Orig + new Vector3(148.50f, 1.85f, 3.20f),
+                    z3Orig + new Vector3(160.20f, 1.15f, 0.90f),
+                    52f, "v3_act3_spring_headland.png", projOutDir);
+            }
+
+            // Zone 4 — Act 4: Realistic French Cour d'Assises Strings-Only & Unstrung Gallery Verification (#12 - #13)
+            if (zoneGos.TryGetValue("Zone_MarionetteCourt", out var v3CourtZone))
+            {
+                SetOnlyZoneActive(zoneGos, "Zone_MarionetteCourt");
+                Palette.ResetGlobalVisualState();
+                ApplyZoneLighting(courtLight.sky, courtLight.sunCol, courtLight.sunInt, courtLight.sunRot, courtLight.ambSky, courtLight.ambEq, courtLight.ambGnd, sunLight);
+                marionetteStage?.SetTheaterActive(true, 1.0f);
+                Vector3 z4Orig = v3CourtZone.transform.position;
+
+                // #12 High-angle strings-only close-up on Judge+Assessors, Clerk & 12 Jurors (ZERO wooden cross-paddles)
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3CourtZone, stateClipMap,
+                    z4Orig + new Vector3(-2.40f, 2.90f, 4.20f),
+                    z4Orig + new Vector3(3.20f, 3.60f, 8.80f),
+                    56f, "v3_act4_strings_only_closeup.png", projOutDir);
+
+                // #13 Public Gallery verification confirming friends & spectators have ZERO marionette strings
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3CourtZone, stateClipMap,
+                    z4Orig + new Vector3(1.80f, 2.10f, 3.20f),
+                    z4Orig + new Vector3(-6.20f, 1.45f, 2.60f),
+                    56f, "v3_act4_gallery_unstrung.png", projOutDir);
+
+                marionetteStage?.SetTheaterActive(false);
+            }
+
+            // Zone 5 — Act 5: Condemned Prison Cell Solitude, Cot Starry Window & Chaplain Entry (#14 - #16)
+            if (zoneGos.TryGetValue("Zone_PrisonCell", out var v3PrisonZone))
+            {
+                SetOnlyZoneActive(zoneGos, "Zone_PrisonCell");
+                Palette.ResetGlobalVisualState();
+                ApplyZoneLighting(prisonLight.sky, prisonLight.sunCol, prisonLight.sunInt, prisonLight.sunRot, prisonLight.ambSky, prisonLight.ambEq, prisonLight.ambGnd, sunLight);
+                Vector3 z5Orig = v3PrisonZone.transform.position;
+
+                Transform chaplainT = v3PrisonZone.transform.Find("Prison_Chaplain");
+                if (chaplainT == null)
+                {
+                    chaplainT = v3PrisonZone.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Prison_Chaplain");
+                }
+                bool prevChaplainActive = chaplainT != null && chaplainT.gameObject.activeSelf;
+
+                // #14 Pre-Chaplain solitude: Czech newspaper on stool in moonlight + glowing arched peephole door
+                if (chaplainT != null) chaplainT.gameObject.SetActive(false);
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3PrisonZone, stateClipMap,
+                    z5Orig + new Vector3(-1.35f, 1.45f, -1.65f),
+                    z5Orig + new Vector3(1.15f, 0.85f, 1.55f),
+                    56f, "v3_act5_cell_solitude.png", projOutDir);
+
+                // #15 First-person SmoothLieOnCot vantage gazing up through barred window into starry sky
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3PrisonZone, stateClipMap,
+                    z5Orig + new Vector3(-1.82f, 0.92f, 0.25f),
+                    z5Orig + new Vector3(0.00f, 2.45f, 2.65f),
+                    58f, "v3_act5_cot_starry_window.png", projOutDir);
+
+                // #16 Chaplain entered standing cleanly in moonlight shaft
+                if (chaplainT != null) chaplainT.gameObject.SetActive(true);
+                RenderZoneSnapshot(cam, camGo, rt, tex, v3PrisonZone, stateClipMap,
+                    z5Orig + new Vector3(-0.80f, 1.55f, -1.65f),
+                    z5Orig + new Vector3(0.55f, 1.35f, 1.15f),
+                    54f, "v3_act5_chaplain_entry.png", projOutDir);
+
+                if (chaplainT != null) chaplainT.gameObject.SetActive(prevChaplainActive);
             }
 
             // 3. ALL 8 BESPOKE 3D ENDING KEYFRAME CAPTURES (via EndingCinematicDirector.ConfigureEndingKeyFrame!)

@@ -16,6 +16,7 @@ namespace Outstander.EditorTools
         public const string ModelsRoot = "Assets/_Project/Models/";
         public const string CharactersRoot = "Assets/_Project/Models/Characters/";
         public const string ScenesModelsRoot = "Assets/_Project/Models/Scenes/";
+        public const string TripoHeroRoot = "Assets/_Project/Models/TripoHero/";
         public const string PropsModelsRoot = "Assets/_Project/Models/Props/";
         public const string SharedMotionsRoot = "Assets/_Project/Animations/SharedMotions/";
         public const string CanonicalMaterialsDir = "Assets/_Project/Materials/Canonical";
@@ -50,7 +51,7 @@ namespace Outstander.EditorTools
             "Mat_ActorCoolWhite",
             "Mat_ActorCoolSlate",
 
-            // Vivid HDR Signature Accents (13)
+            // Vivid HDR Signature Accents (15)
             "Accent_BladeWhite",
             "Accent_SunGold",
             "Accent_TramRed",
@@ -145,16 +146,26 @@ namespace Outstander.EditorTools
                 importer.animationType = ModelImporterAnimationType.None;
                 importer.importAnimation = false;
 
+                bool isTripoHero = assetPath.StartsWith(TripoHeroRoot, StringComparison.OrdinalIgnoreCase);
                 bool isStaticSceneOrProp =
                     assetPath.StartsWith(ScenesModelsRoot, StringComparison.OrdinalIgnoreCase) ||
-                    assetPath.StartsWith(PropsModelsRoot, StringComparison.OrdinalIgnoreCase);
-                importer.generateSecondaryUV = isStaticSceneOrProp;
+                    assetPath.StartsWith(PropsModelsRoot, StringComparison.OrdinalIgnoreCase) ||
+                    isTripoHero;
+
                 if (isStaticSceneOrProp)
                 {
+                    // Enforce V3 flat-faceted normals (0-degree smoothing angle) and baked lightmap UV2 generation
+                    importer.importNormals = ModelImporterNormals.Calculate;
+                    importer.normalSmoothingAngle = 0f;
+                    importer.generateSecondaryUV = true;
                     importer.secondaryUVHardAngle = 88f;
                     importer.secondaryUVPackMargin = 4f;
                     importer.secondaryUVAngleDistortion = 8f;
                     importer.secondaryUVAreaDistortion = 15f;
+                }
+                else
+                {
+                    importer.generateSecondaryUV = false;
                 }
             }
         }
@@ -218,6 +229,10 @@ namespace Outstander.EditorTools
             string canonicalName = NormalizeSlotName(material.name);
             if (!CanonicalSlotNames.Contains(canonicalName))
             {
+                if (assetPath.StartsWith(TripoHeroRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    Debug.LogError($"[OutstanderModelImporter] Non-canonical material slot '{material.name}' on TripoHero asset '{assetPath}'.");
+                }
                 return null;
             }
 
@@ -225,6 +240,15 @@ namespace Outstander.EditorTools
             // Pre-generated canonical materials are bound automatically; OutstanderSceneBuilder also calls ApplyCanonicalMaterials.
             string path = $"{CanonicalMaterialsDir}/{canonicalName}.mat";
             return AssetDatabase.LoadAssetAtPath<Material>(path);
+        }
+
+        /// <summary>
+        /// Returns true when the raw or Blender-suffixed material name matches one of the 39 frozen canonical slots.
+        /// </summary>
+        public static bool IsCanonicalSlotName(string rawName)
+        {
+            string normalized = NormalizeSlotName(rawName);
+            return !string.IsNullOrEmpty(normalized) && CanonicalSlotNames.Contains(normalized);
         }
 
         /// <summary>

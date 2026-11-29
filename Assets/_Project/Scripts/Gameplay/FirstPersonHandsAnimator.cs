@@ -32,6 +32,16 @@ namespace Outstander.Gameplay
         [SerializeField] private GameObject coffeeMugObj;
 
         public HeldItemMode CurrentMode => _currentMode;
+        public bool IsLeisureActionPlaying => _embodiedAction != EmbodiedActionType.None;
+
+        private enum EmbodiedActionType
+        {
+            None,
+            DrinkCoffee,
+            SmokeCigarette,
+            GripDockTransition,
+            ReadNewspaper
+        }
 
         private struct HandBoneRig
         {
@@ -94,6 +104,12 @@ namespace Outstander.Gameplay
         private float _twoHandSurgeElapsed;
         private float _twoHandSurgeDuration = 0.55f;
 
+        // V3 Slow Embodied Leisure & Trigger Actions (Coffee, Cigarette, GripDock, Newspaper)
+        private EmbodiedActionType _embodiedAction = EmbodiedActionType.None;
+        private float _embodiedActionElapsed;
+        private float _embodiedActionDuration = 2.0f;
+        private GameObject _newspaperPropObj;
+
         // Ending 3C forced marionette string seizure pose + mechanical yank spring
         private bool _forcedMarionettePose;
         private float _marionetteBlend;
@@ -147,6 +163,11 @@ namespace Outstander.Gameplay
 
         public void SetHeldItem(HeldItemMode mode)
         {
+            if (_embodiedAction != EmbodiedActionType.None &&
+                !(_embodiedAction == EmbodiedActionType.GripDockTransition && mode == HeldItemMode.GripDock))
+            {
+                _embodiedAction = EmbodiedActionType.None;
+            }
             _currentMode = mode;
             ApplyItemVisibility();
         }
@@ -201,6 +222,56 @@ namespace Outstander.Gameplay
             _twoHandSurgeDuration = Mathf.Max(0.20f, duration);
             _twoHandSurgeElapsed = 0f;
             _twoHandSurgeActive = true;
+        }
+
+        /// <summary>
+        /// V3 Slow Embodied Leisure Action: Meursault unhurriedly raises his enamel coffee cup to his lips,
+        /// takes a quiet warm sip, and lowers it calmly over duration (default 2.2s).
+        /// </summary>
+        public void PlayLeisureDrinkCoffee(float duration = 2.2f)
+        {
+            _embodiedAction = EmbodiedActionType.DrinkCoffee;
+            _embodiedActionDuration = Mathf.Max(0.6f, duration);
+            _embodiedActionElapsed = 0f;
+            ApplyItemVisibility();
+        }
+
+        /// <summary>
+        /// V3 Slow Embodied Leisure Action: Meursault deliberately lifts his cigarette to his lips,
+        /// draws a long quiet breath, and lowers his hand to exhale over duration (default 2.6s).
+        /// </summary>
+        public void PlayLeisureSmokeCigarette(float duration = 2.6f)
+        {
+            _embodiedAction = EmbodiedActionType.SmokeCigarette;
+            _embodiedActionDuration = Mathf.Max(0.8f, duration);
+            _embodiedActionElapsed = 0f;
+            ApplyItemVisibility();
+        }
+
+        /// <summary>
+        /// V3 Embodied Trigger Action: Both hands deliberately lift, reach forward, and settle firmly onto
+        /// the mahogany Courtroom Defendant Dock railing over duration (default 1.2s), ending in HeldItemMode.GripDock.
+        /// </summary>
+        public void PlayGripDockTransition(float duration = 1.2f)
+        {
+            _currentMode = HeldItemMode.GripDock;
+            _embodiedAction = EmbodiedActionType.GripDockTransition;
+            _embodiedActionDuration = Mathf.Max(0.35f, duration);
+            _embodiedActionElapsed = 0f;
+            ApplyItemVisibility();
+        }
+
+        /// <summary>
+        /// V3 Slow Embodied Leisure Action: Both hands raise a folded French newsprint clipping (bath-salts ad
+        /// or Czechoslovakian traveler fragment) to reading height, scan calmly, and lower over duration (default 2.0s).
+        /// </summary>
+        public void PlayReadNewspaper(float duration = 2.0f)
+        {
+            EnsureNewspaperProp();
+            _embodiedAction = EmbodiedActionType.ReadNewspaper;
+            _embodiedActionDuration = Mathf.Max(0.6f, duration);
+            _embodiedActionElapsed = 0f;
+            ApplyItemVisibility();
         }
 
         /// <summary>
@@ -325,18 +396,94 @@ namespace Outstander.Gameplay
 
         private void ApplyItemVisibility()
         {
+            bool showCig = _embodiedAction == EmbodiedActionType.SmokeCigarette
+                || (_embodiedAction == EmbodiedActionType.None && _currentMode == HeldItemMode.Cigarette);
+            bool showRev = _embodiedAction == EmbodiedActionType.None && _currentMode == HeldItemMode.Revolver;
+            bool showMug = _embodiedAction == EmbodiedActionType.DrinkCoffee
+                || (_embodiedAction == EmbodiedActionType.None && _currentMode == HeldItemMode.CoffeeMug);
+            bool showPaper = _embodiedAction == EmbodiedActionType.ReadNewspaper;
+
             if (cigaretteObj != null)
             {
-                cigaretteObj.SetActive(_currentMode == HeldItemMode.Cigarette);
+                cigaretteObj.SetActive(showCig);
             }
             if (revolverObj != null)
             {
-                revolverObj.SetActive(_currentMode == HeldItemMode.Revolver);
+                revolverObj.SetActive(showRev);
             }
             if (coffeeMugObj != null)
             {
-                coffeeMugObj.SetActive(_currentMode == HeldItemMode.CoffeeMug);
+                coffeeMugObj.SetActive(showMug);
             }
+            if (_newspaperPropObj != null)
+            {
+                _newspaperPropObj.SetActive(showPaper);
+            }
+        }
+
+        private void EnsureNewspaperProp()
+        {
+            if (_newspaperPropObj != null) return;
+            Transform parentTf = leftHandRoot != null ? leftHandRoot : transform;
+            if (parentTf == null) return;
+
+            _newspaperPropObj = new GameObject("FP_NewspaperClippingProp");
+            _newspaperPropObj.transform.SetParent(parentTf, false);
+            _newspaperPropObj.transform.localPosition = new Vector3(0.115f, 0.055f, 0.090f);
+            _newspaperPropObj.transform.localRotation = Quaternion.Euler(14f, -18f, 6f);
+
+            var paperMat = Palette.GetFacetedWorldMaterial(
+                "FP_NewsprintPaper",
+                new Color(0.93f, 0.89f, 0.78f),
+                new Color(0.76f, 0.71f, 0.60f),
+                skewFactor: 0.15f,
+                outlineWidth: 0f);
+            var inkMat = Palette.GetFacetedWorldMaterial(
+                "FP_NewsprintInk",
+                new Color(0.15f, 0.18f, 0.25f),
+                new Color(0.10f, 0.12f, 0.18f),
+                skewFactor: 0.1f,
+                outlineWidth: 0f);
+
+            var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sheet.name = "NewsprintSheet";
+            sheet.transform.SetParent(_newspaperPropObj.transform, false);
+            sheet.transform.localPosition = Vector3.zero;
+            sheet.transform.localScale = new Vector3(0.22f, 0.145f, 0.0025f);
+            var sheetMr = sheet.GetComponent<MeshRenderer>();
+            sheetMr.sharedMaterial = paperMat;
+            sheetMr.shadowCastingMode = ShadowCastingMode.Off;
+            sheetMr.receiveShadows = false;
+            var sheetCol = sheet.GetComponent<Collider>();
+            if (sheetCol != null)
+            {
+                if (Application.isPlaying) Destroy(sheetCol);
+                else DestroyImmediate(sheetCol);
+            }
+
+            // Subtle masthead + column print bands on the reader-facing side
+            float[] lineYs = { 0.044f, 0.018f, -0.005f, -0.028f, -0.048f };
+            float[] lineWs = { 0.165f, 0.150f, 0.155f, 0.140f, 0.115f };
+            for (int i = 0; i < lineYs.Length; i++)
+            {
+                var band = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                band.name = $"PrintLine_{i}";
+                band.transform.SetParent(_newspaperPropObj.transform, false);
+                band.transform.localPosition = new Vector3(0f, lineYs[i], -0.0018f);
+                band.transform.localScale = new Vector3(lineWs[i], i == 0 ? 0.014f : 0.0065f, 0.0008f);
+                var bMr = band.GetComponent<MeshRenderer>();
+                bMr.sharedMaterial = inkMat;
+                bMr.shadowCastingMode = ShadowCastingMode.Off;
+                bMr.receiveShadows = false;
+                var bCol = band.GetComponent<Collider>();
+                if (bCol != null)
+                {
+                    if (Application.isPlaying) Destroy(bCol);
+                    else DestroyImmediate(bCol);
+                }
+            }
+
+            _newspaperPropObj.SetActive(false);
         }
 
         private void EnsureMuzzleFlashRig()
@@ -633,6 +780,28 @@ namespace Outstander.Gameplay
                 out FingerPose targetLeftFingers,
                 out FingerPose targetRightFingers);
 
+            // Layer V3 slow embodied leisure & trigger choreography (DrinkCoffee, SmokeCigarette, GripDockTransition, ReadNewspaper)
+            if (_embodiedAction != EmbodiedActionType.None)
+            {
+                _embodiedActionElapsed += dt;
+                float u = Mathf.Clamp01(_embodiedActionElapsed / Mathf.Max(0.05f, _embodiedActionDuration));
+                ApplyEmbodiedActionLayer(
+                    _embodiedAction,
+                    u,
+                    ref targetOffsetL,
+                    ref targetEulerL,
+                    ref targetOffsetR,
+                    ref targetEulerR,
+                    ref targetLeftFingers,
+                    ref targetRightFingers);
+
+                if (u >= 1f)
+                {
+                    _embodiedAction = EmbodiedActionType.None;
+                    ApplyItemVisibility();
+                }
+            }
+
             // Layer two-hand collar-grab surge cleanly on top of current stance
             if (_twoHandSurgeActive)
             {
@@ -860,6 +1029,198 @@ namespace Outstander.Gameplay
                     targetEulerL = Vector3.zero;
                     targetOffsetR = Vector3.zero;
                     targetEulerR = Vector3.zero;
+                    break;
+                }
+            }
+        }
+
+        private static void ApplyEmbodiedActionLayer(
+            EmbodiedActionType action,
+            float u,
+            ref Vector3 targetOffsetL,
+            ref Vector3 targetEulerL,
+            ref Vector3 targetOffsetR,
+            ref Vector3 targetEulerR,
+            ref FingerPose targetLeftFingers,
+            ref FingerPose targetRightFingers)
+        {
+            switch (action)
+            {
+                case EmbodiedActionType.DrinkCoffee:
+                {
+                    // Smooth three-beat sip arc: raise (0..0.34) -> unhurried warm sip (0.34..0.66) -> calm lower (0.66..1.0)
+                    float raiseW;
+                    float sipTiltW = 0f;
+                    if (u < 0.34f)
+                    {
+                        raiseW = Mathf.SmoothStep(0f, 1f, u / 0.34f);
+                    }
+                    else if (u < 0.66f)
+                    {
+                        raiseW = 1f;
+                        float s = (u - 0.34f) / 0.32f;
+                        sipTiltW = Mathf.Sin(s * Mathf.PI);
+                    }
+                    else
+                    {
+                        raiseW = 1f - Mathf.SmoothStep(0f, 1f, (u - 0.66f) / 0.34f);
+                    }
+
+                    Vector3 coffeeL = new Vector3(-0.015f, -0.042f, -0.015f);
+                    Vector3 coffeeEulerL = new Vector3(12f, 8f, -6f);
+                    Vector3 coffeeR = Vector3.Lerp(
+                        new Vector3(-0.068f, 0.050f, 0.040f),
+                        new Vector3(-0.105f, 0.148f, -0.032f),
+                        raiseW) + new Vector3(-0.014f, 0.016f, -0.022f) * sipTiltW;
+                    Vector3 coffeeEulerR = Vector3.Lerp(
+                        new Vector3(-8f, -12f, 6f),
+                        new Vector3(6f, -20f, 14f),
+                        raiseW) + new Vector3(14f, -8f, 18f) * sipTiltW;
+
+                    float blend = Mathf.SmoothStep(0f, 1f, Mathf.Min(u / 0.16f, (1f - u) / 0.18f));
+                    targetOffsetL = Vector3.Lerp(targetOffsetL, coffeeL, blend);
+                    targetEulerL = Vector3.Lerp(targetEulerL, coffeeEulerL, blend);
+                    targetOffsetR = Vector3.Lerp(targetOffsetR, coffeeR, blend);
+                    targetEulerR = Vector3.Lerp(targetEulerR, coffeeEulerR, blend);
+
+                    FingerPose mugGrip = new FingerPose
+                    {
+                        thumb1 = 36f, thumb2 = 30f,
+                        index1 = 70f, index2 = 74f,
+                        middle1 = 74f, middle2 = 78f,
+                        ring1 = 74f, ring2 = 78f,
+                        pinky1 = 70f, pinky2 = 72f,
+                        wristPitch = 4f + sipTiltW * 12f,
+                        wristRoll = sipTiltW * 10f
+                    };
+                    targetRightFingers = LerpFingers(targetRightFingers, mugGrip, blend);
+                    break;
+                }
+                case EmbodiedActionType.SmokeCigarette:
+                {
+                    // Four-beat lazy Mediterranean smoke: lift (0..0.30) -> long inhale (0.30..0.56) -> exhale lower (0.56..0.78) -> settle (0.78..1.0)
+                    Vector3 cigL;
+                    Vector3 cigEulerL;
+                    if (u < 0.30f)
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, u / 0.30f);
+                        cigL = Vector3.Lerp(new Vector3(0.045f, 0.032f, 0.015f), new Vector3(0.092f, 0.132f, -0.068f), k);
+                        cigEulerL = Vector3.Lerp(new Vector3(-14f, 18f, -10f), new Vector3(-28f, 28f, -18f), k);
+                    }
+                    else if (u < 0.56f)
+                    {
+                        float s = (u - 0.30f) / 0.26f;
+                        float drawBreath = Mathf.Sin(s * Mathf.PI) * 0.009f;
+                        cigL = new Vector3(0.092f, 0.132f + drawBreath, -0.068f - drawBreath * 0.6f);
+                        cigEulerL = new Vector3(-28f - drawBreath * 220f, 28f, -18f);
+                    }
+                    else if (u < 0.78f)
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, (u - 0.56f) / 0.22f);
+                        cigL = Vector3.Lerp(new Vector3(0.092f, 0.132f, -0.068f), new Vector3(0.028f, 0.018f, 0.030f), k);
+                        cigEulerL = Vector3.Lerp(new Vector3(-28f, 28f, -18f), new Vector3(-8f, 12f, -24f), k);
+                    }
+                    else
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, (u - 0.78f) / 0.22f);
+                        cigL = Vector3.Lerp(new Vector3(0.028f, 0.018f, 0.030f), new Vector3(0.045f, 0.032f, 0.015f), k);
+                        cigEulerL = Vector3.Lerp(new Vector3(-8f, 12f, -24f), new Vector3(-16f, 18f, -10f), k);
+                    }
+
+                    float blend = Mathf.SmoothStep(0f, 1f, Mathf.Min(u / 0.15f, (1f - u) / 0.18f));
+                    targetOffsetL = Vector3.Lerp(targetOffsetL, cigL, blend);
+                    targetEulerL = Vector3.Lerp(targetEulerL, cigEulerL, blend);
+                    targetOffsetR = Vector3.Lerp(targetOffsetR, new Vector3(0.012f, -0.030f, -0.010f), blend);
+                    targetEulerR = Vector3.Lerp(targetEulerR, new Vector3(8f, -6f, 4f), blend);
+
+                    FingerPose cigHold = new FingerPose
+                    {
+                        thumb1 = 26f, thumb2 = 22f,
+                        index1 = 12f, index2 = 10f,
+                        middle1 = 14f, middle2 = 12f,
+                        ring1 = 62f, ring2 = 66f,
+                        pinky1 = 66f, pinky2 = 70f,
+                        wristPitch = -8f
+                    };
+                    targetLeftFingers = LerpFingers(targetLeftFingers, cigHold, blend);
+                    break;
+                }
+                case EmbodiedActionType.GripDockTransition:
+                {
+                    // Deliberate placement onto mahogany Defendant Dock rail: lift-reach (0..0.58) -> tactile press settle (0.58..1.0)
+                    float liftArc = u < 0.62f
+                        ? Mathf.Sin((u / 0.62f) * Mathf.PI)
+                        : 0f;
+                    float approachInv = 1f - Mathf.SmoothStep(0f, 1f, u / 0.72f);
+                    float pressDip = (u >= 0.58f && u < 0.92f)
+                        ? Mathf.Sin(((u - 0.58f) / 0.34f) * Mathf.PI) * 0.014f
+                        : 0f;
+
+                    Vector3 deltaPos = new Vector3(0f, 0.068f * liftArc - pressDip, -0.095f * approachInv);
+                    Vector3 deltaEuler = new Vector3(-18f * liftArc + 4f * (pressDip / 0.014f), 0f, 0f);
+                    targetOffsetL += deltaPos + new Vector3(-0.025f * approachInv, 0f, 0f);
+                    targetOffsetR += deltaPos + new Vector3(0.025f * approachInv, 0f, 0f);
+                    targetEulerL += deltaEuler;
+                    targetEulerR += deltaEuler;
+
+                    // Fingers open slightly while reaching over the timber edge, then close solidly around the rail
+                    float openW = Mathf.Clamp01(liftArc * 0.85f + approachInv * 0.45f);
+                    FingerPose reachOpen = new FingerPose
+                    {
+                        thumb1 = 16f, thumb2 = 12f,
+                        index1 = 20f, index2 = 22f,
+                        middle1 = 22f, middle2 = 24f,
+                        ring1 = 24f, ring2 = 26f,
+                        pinky1 = 26f, pinky2 = 28f,
+                        wristPitch = -6f
+                    };
+                    targetLeftFingers = LerpFingers(targetLeftFingers, reachOpen, openW);
+                    targetRightFingers = LerpFingers(targetRightFingers, reachOpen, openW);
+                    break;
+                }
+                case EmbodiedActionType.ReadNewspaper:
+                {
+                    // Calm two-handed newsprint reading: raise (0..0.28) -> serene scan hold (0.28..0.76) -> unhurried lower (0.76..1.0)
+                    float holdW;
+                    float scanPhase = 0f;
+                    if (u < 0.28f)
+                    {
+                        holdW = Mathf.SmoothStep(0f, 1f, u / 0.28f);
+                    }
+                    else if (u < 0.76f)
+                    {
+                        holdW = 1f;
+                        scanPhase = (u - 0.28f) / 0.48f;
+                    }
+                    else
+                    {
+                        holdW = 1f - Mathf.SmoothStep(0f, 1f, (u - 0.76f) / 0.24f);
+                    }
+
+                    float scanTilt = Mathf.Sin(scanPhase * Mathf.PI * 2f) * 2.4f * holdW;
+                    float scanFloatY = Mathf.Sin(scanPhase * Mathf.PI) * 0.008f * holdW;
+
+                    Vector3 readL = new Vector3(0.052f, 0.095f + scanFloatY, 0.082f);
+                    Vector3 readEulerL = new Vector3(-24f, 20f + scanTilt, -14f + scanTilt * 0.5f);
+                    Vector3 readR = new Vector3(-0.052f, 0.095f + scanFloatY, 0.082f);
+                    Vector3 readEulerR = new Vector3(-24f, -20f + scanTilt, 14f + scanTilt * 0.5f);
+
+                    targetOffsetL = Vector3.Lerp(targetOffsetL, readL, holdW);
+                    targetEulerL = Vector3.Lerp(targetEulerL, readEulerL, holdW);
+                    targetOffsetR = Vector3.Lerp(targetOffsetR, readR, holdW);
+                    targetEulerR = Vector3.Lerp(targetEulerR, readEulerR, holdW);
+
+                    FingerPose paperPinch = new FingerPose
+                    {
+                        thumb1 = 28f, thumb2 = 22f,
+                        index1 = 36f, index2 = 42f,
+                        middle1 = 46f, middle2 = 50f,
+                        ring1 = 56f, ring2 = 60f,
+                        pinky1 = 62f, pinky2 = 66f,
+                        wristPitch = -8f
+                    };
+                    targetLeftFingers = LerpFingers(targetLeftFingers, paperPinch, holdW);
+                    targetRightFingers = LerpFingers(targetRightFingers, paperPinch, holdW);
                     break;
                 }
             }

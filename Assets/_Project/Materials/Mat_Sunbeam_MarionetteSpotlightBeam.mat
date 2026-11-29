@@ -45,6 +45,6 @@ Material:
     - _Intensity: 1
     - _TopFade: 0.22
     m_Colors:
-    - _Color: {r: 1, g: 0.84, b: 0.36, a: 0.115}
+    - _Color: {r: 1, g: 0.86, b: 0.42, a: 0.105}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

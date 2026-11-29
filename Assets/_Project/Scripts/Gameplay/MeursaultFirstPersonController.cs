@@ -17,6 +17,19 @@ namespace Outstander.Gameplay
         public event Action OnFootstep;
         public bool IsMouseLookToggled { get; private set; }
         public bool IsCinematicCameraActive => _cinematicPoseActive;
+        public bool IsSeated { get; private set; }
+        public bool IsLyingOnCot => _spatialPoseState == SpatialPoseState.LyingOnCot;
+        public bool IsAnchoredPose => _spatialPoseState == SpatialPoseState.HoldingAnchor;
+        public bool IsSpatialTransitionActive => _spatialPoseState == SpatialPoseState.Transitioning;
+
+        private enum SpatialPoseState
+        {
+            Standing,
+            Transitioning,
+            Seated,
+            HoldingAnchor,
+            LyingOnCot
+        }
 
         private CharacterController _cc;
         private FirstPersonHandsAnimator _handsAnimator;
@@ -65,6 +78,21 @@ namespace Outstander.Gameplay
         private float _savedFov = 60f;
         private bool _savedCcWasEnabled = true;
 
+        // V3 Embodied Spatial Transition state (Sit / Stand / ApproachAndHold / LieOnCot)
+        private SpatialPoseState _spatialPoseState = SpatialPoseState.Standing;
+        private SpatialPoseState _spatialDestState = SpatialPoseState.Standing;
+        private Vector3 _spatialStartRootPos;
+        private Vector3 _spatialTargetRootPos;
+        private float _spatialStartYaw;
+        private float _spatialTargetYaw;
+        private float _spatialStartPitch;
+        private float _spatialTargetPitch;
+        private float _spatialDuration = 1.2f;
+        private float _spatialElapsed;
+        private float _spatialArcY;
+        private float _spatialArcRoll;
+        private Action _spatialOnComplete;
+
         public void Initialize(CinemachineCamera vcam, Transform pivot, Transform handsRoot, OrdealController ordeal)
         {
             playerVcam = vcam;
@@ -99,6 +127,8 @@ namespace Outstander.Gameplay
             {
                 ReleaseCinematicCamera();
             }
+
+            CancelSpatialTransitionInternal(resetToStanding: true);
 
             ConfigureCharacterController();
             if (_cc != null) _cc.enabled = false;
@@ -200,6 +230,209 @@ namespace Outstander.Gameplay
         }
 
         /// <summary>
+        /// V3 Embodied Spatial Transition: smoothly arcs Meursault's eyes onto a seat (chair/bench/cafe)
+        /// over duration (default 1.4s), rotating gently toward lookTarget and setting IsSeated = true.
+        /// </summary>
+        public void SmoothSitOnSeat(Vector3 seatEyePos, Vector3 lookTarget, float duration = 1.4f, Action onSeated = null)
+        {
+            BeginEmbodiedEyeTransition(
+                seatEyePos,
+                lookTarget,
+                duration,
+                SpatialPoseState.Seated,
+                arcY: -0.035f,
+                arcRoll: 1.4f,
+                onComplete: onSeated);
+        }
+
+        /// <summary>
+        /// V3 Embodied Spatial Transition: smoothly rises from a seated, docked, or lying pose
+        /// to standWorldPos over duration (default 1.2s), restoring CharacterController locomotion and clearing IsSeated.
+        /// </summary>
+        public void SmoothStandUp(Vector3 standWorldPos, float duration = 1.2f, Action onStood = null)
+        {
+            if (_cinematicPoseActive)
+            {
+                ReleaseCinematicCamera();
+            }
+
+            ConfigureCharacterController();
+            if (_cc != null) _cc.enabled = false;
+
+            _autoLookActive = false;
+            _cinematicSkyTiltActive = false;
+            _currentHorizontalVel = Vector3.zero;
+            _verticalVelocity = 0f;
+
+            _spatialStartRootPos = transform.position;
+            _spatialTargetRootPos = standWorldPos;
+            _spatialStartYaw = _smoothedYaw;
+            _spatialTargetYaw = _smoothedYaw;
+            _spatialStartPitch = _smoothedPitch;
+            _spatialTargetPitch = Mathf.Clamp(_smoothedPitch, -12f, 12f);
+            _spatialDuration = Mathf.Max(0f, duration);
+            _spatialElapsed = 0f;
+            _spatialArcY = 0.042f;
+            _spatialArcRoll = -1.2f;
+            _spatialDestState = SpatialPoseState.Standing;
+            _spatialOnComplete = onStood;
+            _spatialPoseState = SpatialPoseState.Transitioning;
+            IsSeated = false;
+
+            if (_spatialDuration <= 0.01f)
+            {
+                FinishSpatialTransitionNow();
+            }
+        }
+
+        /// <summary>
+        /// V3 Embodied Spatial Transition: smoothly steps forward and settles into a held spatial anchor
+        /// (e.g., gripping the Act 4 Defendant Dock mahogany rail or leaning on the Act 2 2F Balcony railing).
+        /// </summary>
+        public void SmoothApproachAndHold(Vector3 eyePos, Vector3 lookTarget, float duration = 1.2f, Action onArrived = null)
+        {
+            BeginEmbodiedEyeTransition(
+                eyePos,
+                lookTarget,
+                duration,
+                SpatialPoseState.HoldingAnchor,
+                arcY: 0.018f,
+                arcRoll: 0.6f,
+                onComplete: onArrived);
+        }
+
+        /// <summary>
+        /// V3 Embodied Spatial Transition: smoothly reclines onto the Act 5 Prison iron cot,
+        /// angling gaze upward toward the stone ceiling & starry high window over duration (default 1.5s).
+        /// </summary>
+        public void SmoothLieOnCot(Vector3 eyePos, Vector3 ceilingLookTarget, float duration = 1.5f, Action onLaid = null)
+        {
+            BeginEmbodiedEyeTransition(
+                eyePos,
+                ceilingLookTarget,
+                duration,
+                SpatialPoseState.LyingOnCot,
+                arcY: -0.048f,
+                arcRoll: 2.6f,
+                onComplete: onLaid);
+        }
+
+        /// <summary>
+        /// Immediately releases an active seated/held/lying pose and re-enables standard CharacterController walking.
+        /// </summary>
+        public void ReleaseEmbodiedPose()
+        {
+            CancelSpatialTransitionInternal(resetToStanding: true);
+            ConfigureCharacterController();
+            Physics.SyncTransforms();
+            if (_cc != null) _cc.enabled = true;
+            Physics.SyncTransforms();
+        }
+
+        private void BeginEmbodiedEyeTransition(
+            Vector3 targetEyePos,
+            Vector3 lookTarget,
+            float duration,
+            SpatialPoseState destinationState,
+            float arcY,
+            float arcRoll,
+            Action onComplete)
+        {
+            if (_cinematicPoseActive)
+            {
+                ReleaseCinematicCamera();
+            }
+
+            ConfigureCharacterController();
+            if (_cc != null) _cc.enabled = false;
+
+            _autoLookActive = false;
+            _cinematicSkyTiltActive = false;
+            _currentHorizontalVel = Vector3.zero;
+            _verticalVelocity = 0f;
+
+            float targetYaw = _smoothedYaw;
+            float targetPitch = _smoothedPitch;
+            Vector3 lookDelta = lookTarget - targetEyePos;
+            if (lookDelta.sqrMagnitude > 0.0001f)
+            {
+                Quaternion lookRot = Quaternion.LookRotation(lookDelta.normalized, Vector3.up);
+                Vector3 euler = lookRot.eulerAngles;
+                targetYaw = euler.y;
+                float rawPitch = euler.x > 180f ? euler.x - 360f : euler.x;
+                float minPitch = destinationState == SpatialPoseState.LyingOnCot ? -85f : -58f;
+                float maxPitch = destinationState == SpatialPoseState.LyingOnCot ? 25f : 58f;
+                targetPitch = Mathf.Clamp(rawPitch, minPitch, maxPitch);
+            }
+
+            Vector3 pivotWorldOffset = Quaternion.Euler(0f, targetYaw, 0f) * _basePivotLocalPos;
+            Vector3 targetRootPos = targetEyePos - pivotWorldOffset;
+
+            _spatialStartRootPos = transform.position;
+            _spatialTargetRootPos = targetRootPos;
+            _spatialStartYaw = _smoothedYaw;
+            _spatialTargetYaw = targetYaw;
+            _spatialStartPitch = _smoothedPitch;
+            _spatialTargetPitch = targetPitch;
+            _spatialDuration = Mathf.Max(0f, duration);
+            _spatialElapsed = 0f;
+            _spatialArcY = arcY;
+            _spatialArcRoll = arcRoll;
+            _spatialDestState = destinationState;
+            _spatialOnComplete = onComplete;
+            _spatialPoseState = SpatialPoseState.Transitioning;
+            IsSeated = false;
+
+            if (_spatialDuration <= 0.01f)
+            {
+                FinishSpatialTransitionNow();
+            }
+        }
+
+        private void FinishSpatialTransitionNow()
+        {
+            transform.position = _spatialTargetRootPos;
+            _yaw = _smoothedYaw = _spatialTargetYaw;
+            _pitch = _smoothedPitch = _spatialTargetPitch;
+            transform.rotation = Quaternion.Euler(0f, _smoothedYaw, 0f);
+            if (cameraPivot != null)
+            {
+                cameraPivot.localPosition = _basePivotLocalPos;
+                cameraPivot.localRotation = Quaternion.Euler(_smoothedPitch, 0f, 0f);
+            }
+
+            _spatialPoseState = _spatialDestState;
+            IsSeated = _spatialPoseState == SpatialPoseState.Seated;
+
+            Physics.SyncTransforms();
+            if (_spatialPoseState == SpatialPoseState.Standing && _cc != null)
+            {
+                _cc.enabled = true;
+                Physics.SyncTransforms();
+            }
+
+            Action cb = _spatialOnComplete;
+            _spatialOnComplete = null;
+            cb?.Invoke();
+        }
+
+        private void CancelSpatialTransitionInternal(bool resetToStanding)
+        {
+            _spatialOnComplete = null;
+            if (resetToStanding)
+            {
+                _spatialPoseState = SpatialPoseState.Standing;
+                _spatialDestState = SpatialPoseState.Standing;
+                IsSeated = false;
+            }
+            else if (_spatialPoseState == SpatialPoseState.Transitioning)
+            {
+                _spatialPoseState = SpatialPoseState.Standing;
+                IsSeated = false;
+            }
+        }
+
+        /// <summary>
         /// Takes over camera placement for 3D ending cinematography: temporarily disables CharacterController,
         /// places cameraPivot, Cinemachine vcam, and MainCamera cleanly at worldPos/worldRot (with optional FOV)
         /// without snapping back.
@@ -208,6 +441,7 @@ namespace Outstander.Gameplay
         {
             if (!_cinematicPoseActive)
             {
+                CancelSpatialTransitionInternal(resetToStanding: false);
                 _cinematicPoseActive = true;
                 _cinematicSkyTiltActive = false;
                 _autoLookActive = false;
@@ -361,6 +595,41 @@ namespace Outstander.Gameplay
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
+            if (_spatialPoseState == SpatialPoseState.Transitioning)
+            {
+                _spatialElapsed += dt;
+                float rawT = Mathf.Clamp01(_spatialElapsed / Mathf.Max(0.01f, _spatialDuration));
+                float smoothT = rawT * rawT * (3f - 2f * rawT);
+                float arcWave = Mathf.Sin(rawT * Mathf.PI);
+
+                transform.position = Vector3.Lerp(_spatialStartRootPos, _spatialTargetRootPos, smoothT)
+                    + Vector3.up * (_spatialArcY * arcWave);
+                _yaw = _smoothedYaw = Mathf.LerpAngle(_spatialStartYaw, _spatialTargetYaw, smoothT);
+                _pitch = _smoothedPitch = Mathf.Lerp(_spatialStartPitch, _spatialTargetPitch, smoothT);
+                transform.rotation = Quaternion.Euler(0f, _smoothedYaw, 0f);
+
+                _currentHorizontalVel = Vector3.zero;
+                _strideBobOffsetY = Mathf.Lerp(_strideBobOffsetY, 0f, 1f - Mathf.Exp(-10f * dt));
+                _currentGaitRoll = Mathf.Lerp(_currentGaitRoll, 0f, 1f - Mathf.Exp(-10f * dt));
+                _handsAnimator?.SetMovementMotion(0f, _stepTimer);
+
+                StepCameraPunchAndShake(clampedDt, out Vector3 transPunchPos, out Vector3 transPunchRot);
+                if (cameraPivot != null)
+                {
+                    cameraPivot.localPosition = _basePivotLocalPos + transPunchPos;
+                    cameraPivot.localRotation = Quaternion.Euler(
+                        _smoothedPitch + transPunchRot.x,
+                        transPunchRot.y,
+                        (_spatialArcRoll * arcWave) + transPunchRot.z);
+                }
+
+                if (rawT >= 1f)
+                {
+                    FinishSpatialTransitionNow();
+                }
+                return;
+            }
+
             if (_cinematicSkyTiltActive)
             {
                 _autoLookRemaining = Mathf.Max(0f, _autoLookRemaining - dt);
@@ -427,7 +696,9 @@ namespace Outstander.Gameplay
                 else
                 {
                     _yaw += lookDelta.x;
-                    _pitch = Mathf.Clamp(_pitch - lookDelta.y, -58f, 58f);
+                    float minPitch = _spatialPoseState == SpatialPoseState.LyingOnCot ? -85f : -58f;
+                    float maxPitch = _spatialPoseState == SpatialPoseState.LyingOnCot ? 25f : 58f;
+                    _pitch = Mathf.Clamp(_pitch - lookDelta.y, minPitch, maxPitch);
                 }
 
                 float viscosity = ordealController != null ? ordealController.LookViscosity : 0f;
@@ -450,7 +721,7 @@ namespace Outstander.Gameplay
             float mult = ordealController != null ? ordealController.MoveSpeedMultiplier : 1f;
             float speed01 = 0f;
 
-            if (_movementEnabled && _cc != null && _cc.enabled && kb != null)
+            if (_movementEnabled && _spatialPoseState == SpatialPoseState.Standing && _cc != null && _cc.enabled && kb != null)
             {
                 Vector2 move = Vector2.zero;
                 if (kb.wKey.isPressed) move.y += 1f;

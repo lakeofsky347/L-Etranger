@@ -140,6 +140,24 @@ namespace Outstander.Core
 
             switch (interactId)
             {
+                case "vigil_courtyard_plaque":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 马朗戈养老院铜牌】\n「马朗戈公立养老院 · 距阿尔及尔八十公里」。黄铜铭牌被午后日光晒得发烫，旁边一排柏树的影子笔直地落在赭石砂砾地上。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "vigil_courtyard_bench":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【柏树荫 · 石凳小坐】\n你在微凉的石灰岩长凳上坐下来，点燃一支烟。柏树梢在干热的风里轻轻晃动，远处的蝉鸣和院落里的安静隔着一层阳光。",
+                        triggersCigaretteDraw = true
+                    };
+                    return true;
+
                 case "vigil_coffin":
                     data = new WorldInspectionData
                     {
@@ -196,11 +214,44 @@ namespace Outstander.Core
                     };
                     return true;
 
+                case "leisure_balcony_smoke":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = $"【二楼阳台 · 抽烟看电车 · {tempC}°C】\n你把木椅反过来坐定，手肘搭着椅背点起一支烟。楼下里昂街的红黄电车叮当驶过珊瑚色拱廊，穿过棕榈海巷能看见港湾里起伏的帆船。",
+                        triggersCigaretteDraw = true
+                    };
+                    return true;
+
+                case "leisure_balcony_coffee":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【二楼阳台 · 温热咖啡】\n你端起桌上还留着余温的搪瓷杯抿了一口，牛奶与苦咖啡的味道慢慢散开，海风吹过晒热的栏杆。"
+                    };
+                    return true;
+
+                case "leisure_balcony_clipping":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【二楼阳台 · 旧报浴盐广告】\n你展开夹在笔记本里的发黄剪报：一则印着「克吕申浴盐」的旧广告。纸边卷着毛茬，日光下油墨味几乎已经散尽。"
+                    };
+                    return true;
+
+                case "leisure_raft_swim":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = $"【西港浴场 · 浮木筏与碎浪 · {tempC}°C】\n你攀上晒得发烫的浮木筏，松石绿海水顺着木缝轻轻托起身体。天空蓝得发白，海盐的味道混着阳光，什么也不用去想。"
+                    };
+                    return true;
+
                 case "algiers_railing":
                     data = new WorldInspectionData
                     {
                         interactId = interactId,
-                        sensoryLine = $"【物理观察 · 铁艺栏杆 · {tempC}°C】\n栏杆被晒得发烫。楼下红黄电车正叮当驶过珊瑚色立面，穿条纹裙的玛丽、餐馆门前的礼帽女人都在烈日里走动。"
+                        sensoryLine = $"【物理观察 · 铁艺栏杆 · {tempC}°C】\n栏杆被晒得发烫。楼下里昂街的红黄电车正东西向叮当驶过珊瑚色拱廊，顺着笔直的棕榈海巷望出去，西港浴场、白帆与东港货运吊机都在阳光里晃动。"
                     };
                     return true;
 
@@ -294,6 +345,38 @@ namespace Outstander.Core
                     };
                     return true;
 
+                case "beach_veranda_wine":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【马松木屋露台 · 冷葡萄酒】\n蓝白条纹帆布篷下总算有一片阴凉。你端起杯子喝了一口冰镇白葡萄酒，海风穿过木栏杆，远处是一整条被烈日晒成金白色的弧形海滩。"
+                    };
+                    return true;
+
+                case "beach_veranda_marie":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【面海露台 · 玛丽】\n玛丽赤着脚坐在阴凉的木阶上，笑着把被风吹乱的头发挽到耳后：『真舒服啊，默尔索。等会儿再去游一趟吧，外面太阳太毒了，你别走太远。』"
+                    };
+                    return true;
+
+                case "beach_veranda_raymond":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【面海露台 · 雷蒙】\n雷蒙靠着木柱眯眼望向东头刺眼的红礁石，把兜里那把沉甸甸的左轮换了只手攥着：『天热得像着了火。要是我那会儿冲动了，你先替我拿着这玩意儿也行。』"
+                    };
+                    return true;
+
+                case "beach_surf_wade":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【马松海滩 · 清凉碎浪】\n松石绿的浅浪漫过脚踝，带来片刻尖锐的清凉；可一抬头，四十二度的白光立刻从海面反照回来，晃得眼睛发痛。"
+                    };
+                    return true;
+
                 case "beach_spring":
                     data = new WorldInspectionData
                     {
@@ -305,16 +388,52 @@ namespace Outstander.Core
                     };
                     return true;
 
-                case "court_dock":
+                case "court_observe_hands":
                     data = new WorldInspectionData
                     {
                         interactId = interactId,
+                        sensoryLine = "【物理观察 · 空无一物的双手】\n你低头端详自己自然垂落的手掌。指节晒黑了，掌心有微薄的汗意——手腕与肩头空空荡荡，没有一丝一毫垂向穹顶的银线。",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "court_observe_gallery":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【物理观察 · 无线的旁听席】\n你回身望向木栏之后的旁听席：玛丽、塞莱斯特、护士、老萨拉马诺静静坐在那里。他们身上没有一根银白提线，与高台上那些悬于阴影中的司法人物截然不同。",
+                        tetherDelta = 1
+                    };
+                    return true;
+
+                case "court_dock":
+                case "court_dock_grip":
+                    data = new WorldInspectionData
+                    {
+                        interactId = "court_dock",
                         sensoryLine = "【物理观察 · 木质被告栏】\n红木栏杆被掌心焐得潮热。抬头望去，法官、检察官与陪审团的肩颈都绷着银白提线，唯独你垂在栏杆上的双手空无一物。",
                         evidenceId = "INSP_COURT_DOCK",
                         evidenceDay = "第二部 庭审",
                         objectiveAction = "握着被告栏木沿，抬头观察法庭众人与自己空无一物的双手",
                         prosecutorSpin = "站在被告席上东张西望，对司法威严毫无敬畏！",
                         witnessName = "法庭书记官",
+                        lucidityDelta = 1
+                    };
+                    return true;
+
+                case "prison_cot":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【死囚牢房 · 铁床仰望星光】\n你和衣躺上生硬的铁床，枕着发凉的粗布枕头望向穹顶与高窗。铁栏外是深蓝的星海，夜风把海港远远的汽笛声送进石室。"
+                    };
+                    return true;
+
+                case "prison_czech_paper":
+                    data = new WorldInspectionData
+                    {
+                        interactId = interactId,
+                        sensoryLine = "【旧报纸残片 · 捷克旅客的故事】\n你展开木凳上发黄起皱的旧报残片，一遍又一遍地读起那则离奇的报道：一名离乡二十五年的捷克旅人发了财，想开个玩笑，隐姓埋名住进母亲和妹妹开的旅馆；夜里她们为了抢钱用锤子打死了他，天亮后才认出他的身份，双双自尽。你觉得这故事一方面不可思议，另一方面又显得无比自然——归根结底，那位旅客算是自作自受，人永远不该演戏。",
                         lucidityDelta = 1
                     };
                     return true;
@@ -384,10 +503,18 @@ namespace Outstander.Core
         {
             switch (id)
             {
+                case "vigil_courtyard_plaque": return "马朗戈养老院黄铜铭牌";
+                case "vigil_courtyard_bench": return "柏树荫石灰岩石凳";
                 case "vigil_coffin": return "守灵室棺木与螺丝";
                 case "vigil_coffee": return "看门人的亮黄咖啡杯";
                 case "vigil_shutter": return "钴蓝百叶窗";
                 case "vigil_nurse": return "正红绷带守灵护士";
+                case "vigil_empty_chair": return "棺木旁的空木椅";
+                case "vigil_exit_french_doors": return "钴蓝落地大门";
+                case "leisure_balcony_smoke": return "二楼阳台抽烟木椅";
+                case "leisure_balcony_coffee": return "二楼阳台温热咖啡";
+                case "leisure_balcony_clipping": return "旧报浴盐广告剪报";
+                case "leisure_raft_swim": return "西湾浮木筏";
                 case "algiers_railing": return "二楼阳台铁艺栏杆";
                 case "algiers_table": return "阳台香烟与旧报";
                 case "algiers_calendar": return "阿尔及尔六月日程图";
@@ -399,9 +526,20 @@ namespace Outstander.Core
                 case "belcourt_crane": return "东港货运吊机码头";
                 case "belcourt_kerosene": return "老城拱桥与煤油壁灯";
                 case "belcourt_busstop": return "里昂街电车与巴士站";
+                case "belcourt_bus_depart": return "城郊海滩巴士";
+                case "beach_veranda_wine": return "马松木屋冷葡萄酒";
+                case "beach_veranda_marie": return "面海露台的玛丽";
+                case "beach_veranda_raymond": return "面海露台的雷蒙";
+                case "beach_surf_wade": return "马松海滩清凉碎浪";
                 case "beach_spring": return "42°C海滩礁石泉眼";
-                case "court_dock": return "红木被告栏";
+                case "court_observe_hands": return "被告席上空无一物的双手";
+                case "court_observe_gallery": return "无提线的旁听席亲友";
+                case "court_dock":
+                case "court_dock_grip": return "红木被告栏";
+                case "prison_cot": return "死囚牢房铁床";
+                case "prison_czech_paper": return "捷克旅客旧报纸残片";
                 case "prison_window": return "死囚牢房星空铁窗";
+                case "prison_door_footsteps": return "拱形窥视孔铁门";
                 default: return id;
             }
         }

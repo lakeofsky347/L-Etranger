@@ -41,15 +41,20 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _AmbientStrength: 0.2
-    - _CelSoftness: 0.025
+    - _AmbientStrength: 0.22
+    - _CelSoftness: 0.12
     - _CelThreshold: 0.04
     - _DesatResistance: 0.78
-    - _FacetContrast: 0.22
+    - _FacetContrast: 0.1
+    - _FlatFacetWeight: 0
+    - _Metallic: 0
+    - _MicroSpec: 0.06
+    - _OcclusionStrength: 1
     - _OutlineWidth: 0
     - _RimPower: 3.6
     - _RimStrength: 0.22
     - _SkewFactor: 0.2
+    - _Smoothness: 0.22
     - _UseBaseMap: 0
     - _VertigoPopBoost: 0
     m_Colors:

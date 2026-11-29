@@ -1,6 +1,12 @@
-"""Normalize the 5 QA-approved Tripo Studio GLB hero assets into Unity-ready flat-faceted FBXs
-with exact manifest dimensions, bottom-center pivot (Y=0), +Z forward, zero inverted normals,
-and 100% frozen canonical Outstander material slots."""
+"""Normalize the sculptural Tripo Studio GLB rush chair (Vigil_RushChair_Tripo.fbx)
+into a smooth-shaded Unity-ready FBX with exact manifest dimensions (0.48m x 0.48m x 0.94m,
+seat top Y=0.450m), bottom-center pivot (Y=0), clean Smart UV projection, zero inverted
+normals, and 100% frozen canonical Outstander material slots (clean geometric seat-cushion
+vs unified mahogany timber-frame separation — zero jagged stair-step color seams!).
+
+NOTE: The 4 hard-surface hero vehicles (Steamer, Belcourt Tram, Harbor Crane, Colonial Bus)
+are generated directly by Tools/Blender/hero_vehicles_v4.py and are NOT touched here.
+"""
 
 import math
 import os
@@ -39,10 +45,9 @@ def import_and_merge_glb(glb_path):
     return obj
 
 
-def orient_long_axis_to_unity_z(obj, want_long_axis_z=True, extra_rot_z_deg=0.0):
-    """Align raw Tripo mesh so its principal length lies along Blender Y (= Unity Z)."""
+def orient_long_axis_to_unity_z(obj, want_long_axis_z=False, extra_rot_z_deg=0.0):
+    """Align raw Tripo mesh so its principal length lies along Blender Y (= Unity Z) if requested."""
     dims = obj.dimensions
-    # Blender axes: X -> Unity -X, Y -> Unity -Z, Z -> Unity +Y (up)
     if want_long_axis_z and dims.x > dims.y * 1.15:
         obj.rotation_euler = Euler((0.0, 0.0, math.radians(90.0)), "XYZ")
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
@@ -63,7 +68,6 @@ def normalize_bounds_and_pivot(obj, target_w, target_d, target_h, preserve_aspec
     if preserve_aspect_xy:
         sxy = min(sx, sy)
         sx = sy = sxy
-    # Center X/Y and shift bottom to Z=0 before scaling
     cx = 0.5 * (min_v.x + max_v.x)
     cy = 0.5 * (min_v.y + max_v.y)
     cz = min_v.z
@@ -75,7 +79,8 @@ def normalize_bounds_and_pivot(obj, target_w, target_d, target_h, preserve_aspec
     obj.data.update()
 
 
-def decimate_and_flat_facet(obj, target_tris):
+def clean_smooth_organic_mesh(obj, target_tris, target_dims):
+    """Decimate cleanly if needed, apply gentle surface smoothing, enforce outward normals & smooth shading."""
     cur_tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
     if cur_tris > target_tris:
         mod = obj.modifiers.new(name="TripoDecimate", type="DECIMATE")
@@ -84,6 +89,16 @@ def decimate_and_flat_facet(obj, target_tris):
         mod.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    # Gentle organic smoothing (removes micro-crinkle without shrinking turned legs or seat top)
+    sm = obj.modifiers.new(name="GentleSmooth", type="SMOOTH")
+    sm.factor = 0.25
+    sm.iterations = 2
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=sm.name)
+
+    # Re-normalize exact bounds after smoothing
+    normalize_bounds_and_pivot(obj, *target_dims)
 
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -94,14 +109,42 @@ def decimate_and_flat_facet(obj, target_tris):
     bad = [f for f in bm.faces if f.calc_area() < 1e-7]
     if bad:
         bmesh.ops.delete(bm, geom=bad, context="FACES")
+
+    # Verify outward orientation by signed volume
+    vol = 0.0
     for f in bm.faces:
-        f.smooth = False
+        if len(f.verts) >= 3:
+            v0 = f.verts[0].co
+            for i in range(1, len(f.verts) - 1):
+                vol += v0.dot(f.verts[i].co.cross(f.verts[i + 1].co)) / 6.0
+    if vol < 0.0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+
+    for f in bm.faces:
+        f.smooth = True
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
 
 
-def assign_canonical_slots_by_region(obj, material_names, classifier_fn):
+def generate_smart_uvs(obj):
+    """Run Smart UV Project so painterly wood/rush micro-textures wrap cleanly with zero distortion."""
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.02)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    obj.data.update()
+
+
+def assign_rush_chair_materials(obj):
+    """Clean geometric separation:
+    - Mat_WarmOchre strictly on the flat woven top cushion inner square (0.44 < w < 0.50 & abs(n.z) > 0.45)
+    - Unified Mat_MahoganyWood across the entire turned frame, legs, rails, and backrest.
+    """
+    material_names = ["Mat_MahoganyWood", "Mat_WarmOchre"]
     obj.data.materials.clear()
     slot_index = {}
     for mname in material_names:
@@ -114,15 +157,60 @@ def assign_canonical_slots_by_region(obj, material_names, classifier_fn):
     max_v = Vector((max(v.x for v in bbox), max(v.y for v in bbox), max(v.z for v in bbox)))
     span = Vector((max(max_v.x - min_v.x, 1e-5), max(max_v.y - min_v.y, 1e-5), max(max_v.z - min_v.z, 1e-5)))
 
-    for poly in obj.data.polygons:
-        c = poly.center
+    # Build initial cushion mask on inner woven rush top square + 2-pass morphological smoothing
+    # so the cushion perimeter is clean and free of jagged isolated spike triangles!
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+
+    flags = {}
+    for f in bm.faces:
+        c = f.calc_center_median()
         u = (c.x - min_v.x) / span.x
         v = (c.y - min_v.y) / span.y
-        w = (c.z - min_v.z) / span.z  # normalized height 0..1
-        n = poly.normal
-        mat_name = classifier_fn(u, v, w, n, c)
+        w = (c.z - min_v.z) / span.z
+        n = f.normal
+        # Clean inner square of woven rush cushion (backrest occupies u < 0.24)
+        flags[f.index] = (
+            0.44 < w < 0.50
+            and abs(n.z) > 0.45
+            and 0.28 < u < 0.87
+            and 0.15 < v < 0.85
+        )
+
+    # 2 passes of majority-vote edge-neighbor smoothing strictly inside the seat height band
+    for _ in range(2):
+        new_flags = dict(flags)
+        for f in bm.faces:
+            c = f.calc_center_median()
+            w = (c.z - min_v.z) / span.z
+            if not (0.435 < w < 0.505 and abs(f.normal.z) > 0.40):
+                new_flags[f.index] = False
+                continue
+            nbrs = [nf for e in f.edges for nf in e.link_faces if nf != f]
+            if nbrs:
+                on_cnt = sum(1 for nf in nbrs if flags[nf.index])
+                if on_cnt > len(nbrs) / 2.0:
+                    new_flags[f.index] = True
+                elif on_cnt < len(nbrs) / 2.0:
+                    new_flags[f.index] = False
+        flags = new_flags
+
+    bm.free()
+
+    cushion_zs = []
+    for poly in obj.data.polygons:
+        is_rush_cushion = flags.get(poly.index, False)
+        mat_name = "Mat_WarmOchre" if is_rush_cushion else "Mat_MahoganyWood"
         poly.material_index = slot_index[mat_name]
-        poly.use_smooth = False
+        poly.use_smooth = True
+        if is_rush_cushion and poly.normal.z > 0.45:
+            cushion_zs.append(poly.center.z)
+
+    if cushion_zs:
+        cushion_zs.sort()
+        seat_y = cushion_zs[len(cushion_zs) // 2]
+        print(f"  [Chair Seat Check] rush_top_polys={len(cushion_zs)} | median seat top Y = {seat_y:.4f}m (target 0.450m)")
 
 
 def export_hero_fbx(obj, out_name):
@@ -147,98 +235,30 @@ def export_hero_fbx(obj, out_name):
     return out_path
 
 
-def build_all():
-    specs = [
-        {
-            "raw": "steamer30k_meshopt.glb",
-            "out": "Algiers_CargoSteamer_Tripo.fbx",
-            "dims": (6.20, 24.00, 8.80),
-            "tris": 7800,
-            "long_z": True,
-            "mats": ["Mat_TerracottaDark", "Mat_WroughtIron", "Mat_WarmPlaster", "Mat_WarmOchre", "Mat_MahoganyWood", "Mat_BrassGold"],
-            "classify": lambda u, v, w, n, c: (
-                "Mat_TerracottaDark" if w < 0.17 else
-                "Mat_WroughtIron" if w < 0.36 else
-                "Mat_MahoganyWood" if (w < 0.44 and abs(n.z) > 0.6) else
-                "Mat_WarmOchre" if (w > 0.62 and 0.36 < v < 0.64 and abs(u - 0.5) < 0.24) else
-                "Mat_WroughtIron" if (w > 0.65 and (v <= 0.36 or v >= 0.64)) else
-                "Mat_WarmPlaster"
-            ),
-        },
-        {
-            "raw": "tram30k_meshopt.glb",
-            "out": "Algiers_BelcourtTram_Tripo.fbx",
-            "dims": (2.25, 6.80, 3.850),
-            "tris": 7500,
-            "long_z": True,
-            "mats": ["Accent_TramRed", "Accent_TramGold", "Mat_CreamStone", "Mat_WroughtIron", "Mat_BrassGold", "Accent_WindowGlow"],
-            "classify": lambda u, v, w, n, c: (
-                "Mat_WroughtIron" if (w < 0.19 or w > 0.78) else
-                "Accent_TramGold" if (0.43 < w < 0.48) else
-                "Accent_TramRed" if w < 0.44 else
-                "Accent_WindowGlow" if (0.50 < w < 0.68 and abs(u - 0.5) < 0.40 and (v < 0.05 or v > 0.95)) else
-                "Mat_CreamStone" if w < 0.74 else
-                "Mat_BrassGold"
-            ),
-        },
-        {
-            "raw": "crane_meshopt.glb",
-            "out": "Algiers_HarborCrane_Tripo.fbx",
-            "dims": (4.40, 7.20, 10.60),
-            "tris": 6800,
-            "long_z": True,
-            "mats": ["Mat_WroughtIron", "Mat_TerracottaDark", "Mat_BrassGold", "Mat_CreamStone"],
-            "classify": lambda u, v, w, n, c: (
-                "Mat_CreamStone" if w < 0.05 else
-                "Mat_TerracottaDark" if (0.36 < w < 0.56) else
-                "Mat_BrassGold" if (w > 0.62 and (v < 0.25 or v > 0.75)) else
-                "Mat_WroughtIron"
-            ),
-        },
-        {
-            "raw": "bus_meshopt.glb",
-            "out": "Algiers_ColonialBus_Tripo.fbx",
-            "dims": (2.45, 8.20, 3.15),
-            "tris": 7500,
-            "long_z": True,
-            "mats": ["Mat_WarmOchre", "Mat_CreamStone", "Mat_WroughtIron", "Mat_BrassGold", "Mat_DeepOcean", "Accent_WindowGlow"],
-            "classify": lambda u, v, w, n, c: (
-                "Mat_WroughtIron" if (w < 0.24 or w > 0.87) else
-                "Accent_WindowGlow" if (0.28 < w < 0.46 and (v < 0.05 or v > 0.95) and abs(u - 0.5) > 0.22) else
-                "Mat_BrassGold" if (0.22 < w < 0.50 and (v < 0.06 or v > 0.94) and abs(u - 0.5) <= 0.22) else
-                "Mat_WarmOchre" if w < 0.53 else
-                "Mat_DeepOcean" if (0.55 < w < 0.76 and abs(u - 0.5) > 0.43 and abs(n.x) > 0.75) else
-                "Mat_CreamStone"
-            ),
-        },
-        {
-            "raw": "chair_meshopt.glb",
-            "out": "Vigil_RushChair_Tripo.fbx",
-            "dims": (0.48, 0.48, 0.94),
-            "tris": 4200,
-            "long_z": False,
-            "mats": ["Mat_MahoganyWood", "Mat_WarmOchre", "Mat_AmberCoffin"],
-            "classify": lambda u, v, w, n, c: (
-                "Mat_WarmOchre" if (0.42 < w < 0.53 and 0.14 < u < 0.86 and 0.14 < v < 0.86) else
-                "Mat_AmberCoffin" if (w > 0.62 and abs(n.y) > 0.55) else
-                "Mat_MahoganyWood"
-            ),
-        },
-    ]
+def build_rush_chair():
+    raw_path = os.path.join(TRIPO_RAW_DIR, "chair_meshopt.glb")
+    out_name = "Vigil_RushChair_Tripo.fbx"
+    dims = (0.48, 0.48, 0.94)
 
-    for sp in specs:
-        raw_path = os.path.join(TRIPO_RAW_DIR, sp["raw"])
-        obj = import_and_merge_glb(raw_path)
-        orient_long_axis_to_unity_z(obj, want_long_axis_z=sp["long_z"])
-        normalize_bounds_and_pivot(obj, *sp["dims"])
-        decimate_and_flat_facet(obj, sp["tris"])
-        assign_canonical_slots_by_region(obj, sp["mats"], sp["classify"])
-        out_path = export_hero_fbx(obj, sp["out"])
-        tris = len(obj.data.polygons)
-        dims = tuple(round(x, 3) for x in obj.dimensions)
-        fsize = os.path.getsize(out_path)
-        print(f"[OK] {sp['out']:32s} | size={fsize:7d}B | tris={tris:5d} | dims_bl(X,Y,Z)={dims} | mats={[m.name for m in obj.data.materials]}")
+    obj = import_and_merge_glb(raw_path)
+    orient_long_axis_to_unity_z(obj, want_long_axis_z=False)
+    normalize_bounds_and_pivot(obj, *dims)
+    clean_smooth_organic_mesh(obj, target_tris=4600, target_dims=dims)
+    generate_smart_uvs(obj)
+    assign_rush_chair_materials(obj)
+    out_path = export_hero_fbx(obj, out_name)
+
+    tris = len(obj.data.polygons)
+    out_dims = tuple(round(x, 3) for x in obj.dimensions)
+    fsize = os.path.getsize(out_path)
+    uvs = len(obj.data.uv_layers)
+    smooth_cnt = sum(1 for p in obj.data.polygons if p.use_smooth)
+    print(
+        f"[OK] {out_name:32s} | size={fsize:7d}B | tris={tris:5d} | "
+        f"dims_bl(X,Y,Z)={out_dims} | uvs={uvs} | smooth={smooth_cnt}/{tris} | "
+        f"mats={[m.name for m in obj.data.materials]}"
+    )
 
 
 if __name__ == "__main__":
-    build_all()
+    build_rush_chair()

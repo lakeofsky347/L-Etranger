@@ -20,8 +20,34 @@ namespace Outstander.EditorTools
         public const string PropsModelsRoot = "Assets/_Project/Models/Props/";
         public const string SharedMotionsRoot = "Assets/_Project/Animations/SharedMotions/";
         public const string CanonicalMaterialsDir = "Assets/_Project/Materials/Canonical";
+        public const string PainterlyTexturesDir = "Assets/_Project/Textures/Painterly";
         public const string VigilMosaicTexPath = "Assets/_Project/Materials/VigilMosaicFloor.png";
         public const string VigilMosaicMatPath = "Assets/_Project/Materials/Mat_VigilMosaicFloor.mat";
+
+        private static readonly string[] PainterlyTextureKinds =
+        {
+            "plaster",
+            "terracotta",
+            "wood",
+            "stone",
+            "sand"
+        };
+
+        private static readonly Dictionary<string, (string kind, Vector2 tiling)> PainterlyMaterialMap =
+            new Dictionary<string, (string kind, Vector2 tiling)>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "Mat_WarmPlaster", ("plaster", new Vector2(2.5f, 2.5f)) },
+                { "Mat_SaffronWall", ("plaster", new Vector2(2.5f, 2.5f)) },
+                { "Mat_CoralTerracotta", ("terracotta", new Vector2(3.0f, 3.0f)) },
+                { "Mat_TerracottaDark", ("terracotta", new Vector2(3.0f, 3.0f)) },
+                { "Mat_MahoganyWood", ("wood", new Vector2(2.5f, 2.5f)) },
+                { "Mat_AmberCoffin", ("wood", new Vector2(2.0f, 2.0f)) },
+                { "Mat_CreamStone", ("stone", new Vector2(3.0f, 3.0f)) },
+                { "Mat_WarmOchre", ("stone", new Vector2(3.0f, 3.0f)) },
+                { "Mat_SunGoldSand", ("sand", new Vector2(4.0f, 4.0f)) },
+                { "Mat_PrisonStone", ("stone", new Vector2(2.5f, 2.5f)) },
+                { "Mat_PrisonFloor", ("stone", new Vector2(3.0f, 3.0f)) }
+            };
 
         private static readonly HashSet<string> CanonicalSlotNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -113,6 +139,9 @@ namespace Outstander.EditorTools
 
             if (assetPath.StartsWith(CharactersRoot, StringComparison.OrdinalIgnoreCase))
             {
+                // V4 silky-smooth sculptural white-plaster actors (60deg smoothing angle eliminates triangle speckles)
+                importer.importNormals = ModelImporterNormals.Calculate;
+                importer.normalSmoothingAngle = 60f;
                 importer.generateSecondaryUV = false;
                 if (string.Equals(fileName, "Char_SalamanoDog.fbx", StringComparison.OrdinalIgnoreCase))
                 {
@@ -135,7 +164,9 @@ namespace Outstander.EditorTools
             }
             else if (isRiggedFpHand)
             {
-                // Preserve the 12-bone Generic skeleton on FP_LeftHand / FP_RightHand for procedural finger articulation
+                // Preserve the 12-bone Generic skeleton on FP_LeftHand / FP_RightHand with smooth plaster normals
+                importer.importNormals = ModelImporterNormals.Calculate;
+                importer.normalSmoothingAngle = 60f;
                 importer.animationType = ModelImporterAnimationType.Generic;
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                 importer.importAnimation = false;
@@ -147,6 +178,7 @@ namespace Outstander.EditorTools
                 importer.importAnimation = false;
 
                 bool isTripoHero = assetPath.StartsWith(TripoHeroRoot, StringComparison.OrdinalIgnoreCase);
+                bool isRushChair = string.Equals(fileName, "Vigil_RushChair_Tripo.fbx", StringComparison.OrdinalIgnoreCase);
                 bool isStaticSceneOrProp =
                     assetPath.StartsWith(ScenesModelsRoot, StringComparison.OrdinalIgnoreCase) ||
                     assetPath.StartsWith(PropsModelsRoot, StringComparison.OrdinalIgnoreCase) ||
@@ -154,9 +186,9 @@ namespace Outstander.EditorTools
 
                 if (isStaticSceneOrProp)
                 {
-                    // Enforce V3 flat-faceted normals (0-degree smoothing angle) and baked lightmap UV2 generation
+                    // V4 angle-adaptive normals: 60deg smooth organic turned wood/rush chair; 32deg crisp 90deg corners + smooth curved arches/hulls
                     importer.importNormals = ModelImporterNormals.Calculate;
-                    importer.normalSmoothingAngle = 0f;
+                    importer.normalSmoothingAngle = isRushChair ? 60f : 32f;
                     importer.generateSecondaryUV = true;
                     importer.secondaryUVHardAngle = 88f;
                     importer.secondaryUVPackMargin = 4f;
@@ -291,6 +323,7 @@ namespace Outstander.EditorTools
         public static void EnsureAllCanonicalMaterialAssets()
         {
             EnsureCanonicalFolders();
+            EnsureAllPainterlyTextures(forceRegenerate: true);
             foreach (string slot in CanonicalSlotNames)
             {
                 GetOrCreatePersistedCanonicalMaterial(slot, forceRefresh: true);
@@ -302,6 +335,11 @@ namespace Outstander.EditorTools
             }
             EnsureVigilMosaicFloorMaterial();
             AssetDatabase.SaveAssets();
+        }
+
+        public static void EnsurePersistedMaterials()
+        {
+            EnsureAllCanonicalMaterialAssets();
         }
 
         /// <summary>
@@ -364,6 +402,7 @@ namespace Outstander.EditorTools
             if (built == null) return existing;
 
             built.name = normalized;
+            ApplyV4MaterialCalibration(built, normalized);
             if (existing != null)
             {
                 EditorUtility.CopySerialized(built, existing);
@@ -389,6 +428,7 @@ namespace Outstander.EditorTools
             if (built == null) return existing;
 
             built.name = fpName;
+            ApplyV4MaterialCalibration(built, normalized);
             // Clean monolithic sculptural first-person hands & revolver (zero black outline clutter)
             if (built.HasProperty("_OutlineWidth"))
             {
@@ -409,6 +449,130 @@ namespace Outstander.EditorTools
 
             AssetDatabase.CreateAsset(built, path);
             return built;
+        }
+
+        private static void ApplyV4MaterialCalibration(Material mat, string slotName)
+        {
+            if (mat == null) return;
+
+            bool isActor =
+                string.Equals(slotName, "Mat_ActorCoolWhite", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(slotName, "Mat_ActorCoolSlate", StringComparison.OrdinalIgnoreCase);
+
+            Palette.GetCalibratedPbrProperties(slotName, out float metallic, out float smoothness);
+            if (mat.HasProperty("_Metallic"))
+            {
+                mat.SetFloat("_Metallic", metallic);
+            }
+            if (mat.HasProperty("_Smoothness"))
+            {
+                mat.SetFloat("_Smoothness", smoothness);
+            }
+            if (mat.HasProperty("_OcclusionStrength"))
+            {
+                mat.SetFloat("_OcclusionStrength", 1.0f);
+            }
+            if (mat.HasProperty("_FlatFacetWeight"))
+            {
+                mat.SetFloat("_FlatFacetWeight", 0.0f);
+            }
+            if (mat.HasProperty("_OutlineWidth"))
+            {
+                mat.SetFloat("_OutlineWidth", 0.0f);
+            }
+            if (mat.HasProperty("_CelSoftness"))
+            {
+                mat.SetFloat("_CelSoftness", isActor ? 0.12f : 0.085f);
+            }
+            if (mat.HasProperty("_MicroSpec"))
+            {
+                mat.SetFloat("_MicroSpec", GetCalibratedMicroSpec(slotName, isActor));
+            }
+
+            if (PainterlyMaterialMap.TryGetValue(slotName, out var texSpec) && mat.HasProperty("_BaseMap"))
+            {
+                Texture2D painterlyTex = EnsurePainterlyTextureAsset(texSpec.kind, forceRegenerate: false);
+                if (painterlyTex != null)
+                {
+                    mat.SetTexture("_BaseMap", painterlyTex);
+                    mat.SetTextureScale("_BaseMap", texSpec.tiling);
+                    if (mat.HasProperty("_UseBaseMap"))
+                    {
+                        mat.SetFloat("_UseBaseMap", 1f);
+                    }
+                    mat.EnableKeyword("_USE_BASEMAP");
+                }
+            }
+        }
+
+        private static float GetCalibratedMicroSpec(string slotName, bool isActor)
+        {
+            if (isActor) return 0.06f;
+            if (string.Equals(slotName, "Mat_BrassGold", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(slotName, "Mat_Gunmetal", StringComparison.OrdinalIgnoreCase))
+            {
+                return 0.45f;
+            }
+            if (string.Equals(slotName, "Mat_TurquoiseTile", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(slotName, "Mat_TurquoiseSea", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(slotName, "Mat_DeepOcean", StringComparison.OrdinalIgnoreCase))
+            {
+                return 0.28f;
+            }
+            return 0.10f;
+        }
+
+        public static void EnsureAllPainterlyTextures(bool forceRegenerate = false)
+        {
+            EnsurePainterlyTextureFolders();
+            for (int i = 0; i < PainterlyTextureKinds.Length; i++)
+            {
+                EnsurePainterlyTextureAsset(PainterlyTextureKinds[i], forceRegenerate);
+            }
+        }
+
+        public static Texture2D EnsurePainterlyTextureAsset(string kind, bool forceRegenerate = false)
+        {
+            EnsurePainterlyTextureFolders();
+            string cleanKind = string.IsNullOrEmpty(kind) ? "plaster" : kind.Trim().ToLowerInvariant();
+            string assetPath = $"{PainterlyTexturesDir}/Painterly_{cleanKind}.png";
+
+            if (!forceRegenerate)
+            {
+                Texture2D loaded = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+                if (loaded != null)
+                {
+                    return loaded;
+                }
+            }
+
+            Texture2D generated = Palette.CreatePainterlyTexture(cleanKind, 256);
+            byte[] pngBytes = generated.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(generated);
+
+            string diskPath = Path.Combine(Directory.GetCurrentDirectory(), assetPath);
+            string dir = Path.GetDirectoryName(diskPath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllBytes(diskPath, pngBytes);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter ti)
+            {
+                ti.textureType = TextureImporterType.Default;
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.filterMode = FilterMode.Bilinear;
+                ti.anisoLevel = 4;
+                ti.sRGBTexture = true;
+                ti.mipmapEnabled = true;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
         }
 
         /// <summary>
@@ -485,11 +649,35 @@ namespace Outstander.EditorTools
             if (tex != null && mat.HasProperty("_BaseMap"))
             {
                 mat.SetTexture("_BaseMap", tex);
-                mat.SetTextureScale("_BaseMap", new Vector2(5.5f, 5.0f));
+                mat.SetTextureScale("_BaseMap", new Vector2(4.5f, 4.5f));
+            }
+            if (mat.HasProperty("_Metallic"))
+            {
+                mat.SetFloat("_Metallic", 0.0f);
+            }
+            if (mat.HasProperty("_Smoothness"))
+            {
+                mat.SetFloat("_Smoothness", 0.52f);
+            }
+            if (mat.HasProperty("_OcclusionStrength"))
+            {
+                mat.SetFloat("_OcclusionStrength", 1.0f);
             }
             if (mat.HasProperty("_ShadowTint"))
             {
                 mat.SetColor("_ShadowTint", Palette.UltramarineShadow);
+            }
+            if (mat.HasProperty("_FlatFacetWeight"))
+            {
+                mat.SetFloat("_FlatFacetWeight", 0.0f);
+            }
+            if (mat.HasProperty("_CelSoftness"))
+            {
+                mat.SetFloat("_CelSoftness", 0.085f);
+            }
+            if (mat.HasProperty("_MicroSpec"))
+            {
+                mat.SetFloat("_MicroSpec", 0.28f);
             }
             if (mat.HasProperty("_OutlineWidth"))
             {
@@ -505,7 +693,7 @@ namespace Outstander.EditorTools
             }
             if (mat.HasProperty("_FacetContrast"))
             {
-                mat.SetFloat("_FacetContrast", 0.14f);
+                mat.SetFloat("_FacetContrast", 0.12f);
             }
         }
 
@@ -518,6 +706,18 @@ namespace Outstander.EditorTools
             if (!AssetDatabase.IsValidFolder(CanonicalMaterialsDir))
             {
                 AssetDatabase.CreateFolder("Assets/_Project/Materials", "Canonical");
+            }
+        }
+
+        private static void EnsurePainterlyTextureFolders()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Textures"))
+            {
+                AssetDatabase.CreateFolder("Assets/_Project", "Textures");
+            }
+            if (!AssetDatabase.IsValidFolder(PainterlyTexturesDir))
+            {
+                AssetDatabase.CreateFolder("Assets/_Project/Textures", "Painterly");
             }
         }
     }

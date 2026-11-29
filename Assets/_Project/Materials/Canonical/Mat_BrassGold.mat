@@ -42,14 +42,19 @@ Material:
     m_Ints: []
     m_Floats:
     - _AmbientStrength: 0.3
-    - _CelSoftness: 0.025
+    - _CelSoftness: 0.085
     - _CelThreshold: 0.04
     - _DesatResistance: 0.82
-    - _FacetContrast: 0.18
+    - _FacetContrast: 0.16
+    - _FlatFacetWeight: 0
+    - _Metallic: 0.88
+    - _MicroSpec: 0.45
+    - _OcclusionStrength: 1
     - _OutlineWidth: 0
     - _RimPower: 3.6
     - _RimStrength: 0.22
     - _SkewFactor: 0.85
+    - _Smoothness: 0.72
     - _UseBaseMap: 0
     - _VertigoPopBoost: 0.85
     m_Colors:

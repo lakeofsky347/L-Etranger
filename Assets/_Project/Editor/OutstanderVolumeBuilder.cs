@@ -52,27 +52,27 @@ namespace Outstander.EditorTools
                 profile.components.Clear();
             }
 
-            // 1. Tonemapping (Neutral preserves Fauvist Mediterranean chroma without ACES orange-crush)
+            // 1. Tonemapping (ACES Filmic delivers rich cinematic sunlight-to-shadow rolloff for URP PBR lighting)
             var tonemapping = AddPersistedComponent<Tonemapping>(profile);
-            tonemapping.mode.Override(TonemappingMode.Neutral);
+            tonemapping.mode.Override(TonemappingMode.ACES);
 
-            // 2. Bloom (restraint at rest; SignatureAccentHDR & vertigo climaxes glow cleanly)
+            // 2. Bloom (crisp restraint at rest; SignatureAccentHDR & PBR specular highlights glow cleanly)
             var bloom = AddPersistedComponent<Bloom>(profile);
             bloom.threshold.Override(1.15f);
-            bloom.intensity.Override(0.28f);
-            bloom.scatter.Override(0.62f);
+            bloom.intensity.Override(0.18f);
+            bloom.scatter.Override(0.52f);
 
-            // 3. ColorAdjustments (subtle sculptural pop at rest; driven cool/desaturated by VertigoDistortionDirector)
+            // 3. ColorAdjustments (balanced cinematic PBR clarity at rest; driven cool/desaturated by VertigoDistortionDirector)
             var colorAdjustments = AddPersistedComponent<ColorAdjustments>(profile);
             colorAdjustments.contrast.Override(8f);
             colorAdjustments.saturation.Override(6f);
-            colorAdjustments.postExposure.Override(0f);
+            colorAdjustments.postExposure.Override(0.05f);
             colorAdjustments.colorFilter.Override(Color.white);
 
-            // 4. Vignette (deep ultramarine-midnight framing #0D1633)
+            // 4. Vignette (subtle deep ultramarine-midnight framing #0D1633)
             var vignette = AddPersistedComponent<Vignette>(profile);
-            vignette.intensity.Override(0.16f);
-            vignette.smoothness.Override(0.42f);
+            vignette.intensity.Override(0.12f);
+            vignette.smoothness.Override(0.45f);
             ColorUtility.TryParseHtmlString("#0D1633", out Color vignetteColor);
             vignette.color.Override(vignetteColor);
 

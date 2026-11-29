@@ -98,23 +98,24 @@ namespace Outstander.EditorTools
                 nightSky = PersistAsset(nightSky, "Assets/_Project/Settings/StarryNightSky.mat");
             }
 
-            // Luminous Palette-Derived Trilight Ambient Lighting + Subtle Mediterranean Fog
+            // Luminous High-Key Mediterranean Trilight Ambient Lighting + Subtle Atmospheric Fog
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.CobaltSky * 0.62f;
-            RenderSettings.ambientEquatorColor = Palette.SaffronWall * 0.45f;
-            RenderSettings.ambientGroundColor = Palette.UltramarineShadow * 0.52f;
+            RenderSettings.ambientSkyColor = Palette.CobaltSky * 0.68f;
+            RenderSettings.ambientEquatorColor = Palette.SaffronWall * 0.50f;
+            RenderSettings.ambientGroundColor = Palette.UltramarineShadow * 0.44f;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.64f, 0.82f, 0.96f);
             RenderSettings.fogDensity = 0.0045f;
 
-            // Main Directional Key Light (Mixed so static architecture bakes GI bounce & shadowmask while actors get crisp shadows)
+            // Main Directional Key Light (Crisp Physical Mediterranean Daylight; Mixed for Baked GI bounce + dynamic soft shadows)
             var lightGo = new GameObject("Sun Key Light");
             var dirLight = lightGo.AddComponent<Light>();
             dirLight.type = LightType.Directional;
             dirLight.lightmapBakeType = LightmapBakeType.Mixed;
-            dirLight.color = new Color(1f, 0.93f, 0.78f);
-            dirLight.intensity = 1.42f;
+            dirLight.color = HexColor(0xFFF3DC);
+            dirLight.intensity = 2.4f;
             dirLight.shadows = LightShadows.Soft;
             lightGo.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
             RenderSettings.sun = dirLight;
@@ -125,12 +126,12 @@ namespace Outstander.EditorTools
             volume.isGlobal = true;
             volume.sharedProfile = volumeProfile;
 
-            // Main Camera + CinemachineBrain (renderPostProcessing = true, farClipPlane = 500f for 220m Belcourt panorama)
+            // Main Camera + CinemachineBrain (renderPostProcessing = true, farClipPlane = 1000f for 2000m seamless Mediterranean panorama)
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.nearClipPlane = 0.06f;
-            cam.farClipPlane = 500f;
+            cam.farClipPlane = 1000f;
             var camData = camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             camGo.AddComponent<AudioListener>();
@@ -270,6 +271,8 @@ namespace Outstander.EditorTools
             }
 
             EnsureAndAssignLightingSettings();
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            DynamicGI.UpdateEnvironment();
 
             string[] zoneNames =
             {
@@ -291,9 +294,23 @@ namespace Outstander.EditorTools
                 }
             }
 
+            // Guarantee every placed ReflectionProbe bakes cleanly with Box Projection at 256px during Lightmapping.Bake()
+            var probes = Object.FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Include);
+            for (int i = 0; i < probes.Length; i++)
+            {
+                ReflectionProbe probe = probes[i];
+                if (probe == null) continue;
+                probe.mode = ReflectionProbeMode.Baked;
+                probe.boxProjection = true;
+                probe.resolution = 256;
+                probe.intensity = 0.9f;
+                probe.clearFlags = ReflectionProbeClearFlags.Skybox;
+                EditorUtility.SetDirty(probe);
+            }
+
             EditorSceneManager.SaveScene(activeScene, ScenePath);
 
-            Debug.Log("[OutstanderSceneBuilder] Starting Lightmapping.Bake() across all 5 spatially isolated V3 zones...");
+            Debug.Log($"[OutstanderSceneBuilder] Starting ProgressiveGPU + OpenImage Lightmapping.Bake() across all 5 spatially isolated zones ({probes.Length} baked box-projected ReflectionProbes)...");
             Lightmapping.Clear();
             bool bakeOk = Lightmapping.Bake();
 
@@ -333,19 +350,23 @@ namespace Outstander.EditorTools
 
             settings.bakedGI = true;
             settings.realtimeGI = false;
-            settings.lightmapper = LightingSettings.Lightmapper.ProgressiveCPU;
+            settings.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
+            settings.denoiserTypeDirect = LightingSettings.DenoiserType.OpenImage;
+            settings.denoiserTypeIndirect = LightingSettings.DenoiserType.OpenImage;
+            settings.denoiserTypeAO = LightingSettings.DenoiserType.OpenImage;
             settings.mixedBakeMode = MixedLightingMode.Shadowmask;
-            settings.lightmapResolution = 6f;
-            settings.lightmapMaxSize = 1024;
+            settings.directionalityMode = LightmapsMode.CombinedDirectional;
+            settings.lightmapResolution = 10f;
+            settings.lightmapMaxSize = 2048;
             settings.lightmapPadding = 4;
-            settings.directSampleCount = 32;
-            settings.indirectSampleCount = 128;
-            settings.environmentSampleCount = 64;
-            settings.maxBounces = 2;
+            settings.directSampleCount = 64;
+            settings.indirectSampleCount = 512;
+            settings.environmentSampleCount = 256;
+            settings.maxBounces = 3;
             settings.ao = true;
-            settings.aoMaxDistance = 1.2f;
-            settings.aoExponentDirect = 0.55f;
-            settings.aoExponentIndirect = 1.0f;
+            settings.aoMaxDistance = 1.4f;
+            settings.aoExponentDirect = 0.45f;
+            settings.aoExponentIndirect = 1.15f;
 
             EditorUtility.SetDirty(settings);
             Lightmapping.lightingSettings = settings;
@@ -608,15 +629,34 @@ namespace Outstander.EditorTools
             var sandMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SunGoldSand");
             var ochreMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
             var creamMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
+            var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
+            var ironMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WroughtIron");
+            var coralMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CoralTerracotta");
+            var emeraldMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PalmEmerald");
+            var trunkMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PalmTrunk");
             var mosaicFloorMat = OutstanderModelImporter.EnsureVigilMosaicFloorMaterial();
-            var vigilBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilShutterBeam", new Color(1.0f, 0.87f, 0.48f, 0.068f), intensity: 0.95f, edgePower: 2.0f);
-            var vigilSkylightBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilSkylightBeam", new Color(1.0f, 0.92f, 0.62f, 0.075f), intensity: 1.00f, edgePower: 1.95f);
+            if (mosaicFloorMat != null)
+            {
+                // V4 Fine-Scale 1940s Mediterranean encaustic mosaic tile scale (4.5 x 4.5)
+                if (mosaicFloorMat.HasProperty("_BaseMap"))
+                {
+                    mosaicFloorMat.SetTextureScale("_BaseMap", new Vector2(4.5f, 4.5f));
+                }
+                mosaicFloorMat.mainTextureScale = new Vector2(4.5f, 4.5f);
+                EditorUtility.SetDirty(mosaicFloorMat);
+            }
+            var vigilBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilShutterBeam", new Color(1.0f, 0.92f, 0.62f, 0.068f), intensity: 0.95f, edgePower: 2.0f);
+            var vigilSkylightBeamMat = Palette.CreateVolumetricSunbeamMaterial("VigilSkylightBeam", new Color(1.0f, 0.95f, 0.72f, 0.092f), intensity: 1.08f, edgePower: 1.85f);
 
             // -----------------------------------------------------------------
             // 1A. SUNLIT CYPRESS COURTYARD (X ∈ [-23.2, -9.1], Z ∈ [-9.7, +9.7], Y = 0.000m)
             // -----------------------------------------------------------------
-            MarkStatic(CreateFacetedCube("CourtyardGravelGround", root.transform, new Vector3(-16.2f, -0.10f, 0f), new Vector3(15.6f, 0.20f, 20.6f), Vector3.zero, sandMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtyardOuterApproachApron", root.transform, new Vector3(-28.5f, -0.12f, 0f), new Vector3(11.0f, 0.20f, 28.0f), Vector3.zero, ochreMat, keepCollider: false));
+            GameObject courtyardGravel = CreateFacetedCube("CourtyardGravelGround", root.transform, new Vector3(-16.2f, -0.10f, 0f), new Vector3(15.6f, 0.20f, 20.6f), Vector3.zero, sandMat, keepCollider: true);
+            MarkStatic(courtyardGravel);
+            SetLightmapScale(courtyardGravel, 0.20f);
+            GameObject courtyardApron = CreateFacetedCube("CourtyardOuterApproachApron", root.transform, new Vector3(-28.5f, -0.12f, 0f), new Vector3(11.0f, 0.20f, 28.0f), Vector3.zero, ochreMat, keepCollider: false);
+            MarkStatic(courtyardApron);
+            SetLightmapScale(courtyardApron, 0.20f);
             MarkStatic(CreateFacetedCube("CourtyardStonePathway", root.transform, new Vector3(-16.3f, 0.004f, 0f), new Vector3(13.4f, 0.012f, 3.2f), Vector3.zero, creamMat, keepCollider: false));
 
             // Courtyard Perimeter Walls, West Wrought-Iron Gate, Brass Plaque & 2 Limestone Benches
@@ -653,6 +693,10 @@ namespace Outstander.EditorTools
             // Courtyard Interactables: Brass Asylum Plaque + Sunlit Shaded Limestone Bench
             AddWorldInspectionTrigger(root.transform, "Trigger_CourtyardPlaque", new Vector3(-22.40f, 1.45f, 0.00f), new Vector3(1.20f, 1.60f, 1.60f), "vigil_courtyard_plaque", "阅读马朗戈养老院铜牌");
             AddWorldInspectionTrigger(root.transform, "Trigger_CourtyardBench", new Vector3(-16.00f, 0.55f, -7.20f), new Vector3(2.60f, 1.10f, 1.20f), "vigil_courtyard_bench", "在柏树荫石凳小坐抽烟");
+
+            // V4 Courtyard & Veranda Dressing: 2x Mediterranean Bench + Terracotta Olive Planters flanking the Veranda entry steps
+            InstantiateBenchPlanterOrFallback("VigilVerandaBenchPlanter_S", root.transform, new Vector3(-10.35f, 0f, -4.75f), -90f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
+            InstantiateBenchPlanterOrFallback("VigilVerandaBenchPlanter_N", root.transform, new Vector3(-10.35f, 0f,  4.75f), -90f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
 
             // -----------------------------------------------------------------
             // 1B & 1C. VERANDA ENTRY STEPS + SHADED 3-ARCH STONE VERANDA (Y = +0.240m)
@@ -727,19 +771,27 @@ namespace Outstander.EditorTools
             // White Conical Enamel Pendant Lamp hanging from skylight boss (+0.60, 4.60, 0.00) down to Y = 3.44m
             MarkStatic(InstantiateSceneFbx("Vigil_EnamelPendantLamp.fbx", "VigilEnamelPendantLamp", root.transform, new Vector3(0.60f, 4.60f, 0.00f), Vector3.zero, Vector3.one));
 
-            // Soft Diagonal Volumetric Sunlight Beams from Skylight & Open West French Door onto Empty Rush Chair & Coffin
-            BuildVolumetricBeamQuad(root.transform, "VigilSkylightShaft_A", new Vector3(-0.35f, 2.35f, -0.70f), new Vector3(3.4f, 4.2f, 1f), new Vector3(12f, 18f, -24f), vigilSkylightBeamMat);
-            BuildVolumetricBeamQuad(root.transform, "VigilSkylightShaft_B", new Vector3(-0.35f, 2.35f, -0.70f), new Vector3(3.0f, 4.0f, 1f), new Vector3(12f, -38f, -24f), vigilSkylightBeamMat);
+            // Crisp Diagonal Volumetric Sunlight Beams from Skylight cleanly onto Empty Rush Chair (-1.45, 0.24, -1.65) & Coffin
+            BuildVolumetricBeamQuad(root.transform, "VigilSkylightShaft_A", new Vector3(-0.50f, 2.38f, -0.88f), new Vector3(3.1f, 4.4f, 1f), new Vector3(18f, 22f, -26f), vigilSkylightBeamMat);
+            BuildVolumetricBeamQuad(root.transform, "VigilSkylightShaft_B", new Vector3(-0.50f, 2.38f, -0.88f), new Vector3(2.8f, 4.2f, 1f), new Vector3(18f, -34f, -26f), vigilSkylightBeamMat);
             BuildVolumetricBeamQuad(root.transform, "VigilVerandaDoorShaft_N", new Vector3(-3.30f, 1.72f, 2.55f), new Vector3(2.8f, 1.9f, 1f), new Vector3(0f, 14f, -30f), vigilBeamMat);
             BuildVolumetricBeamQuad(root.transform, "VigilEastShutterShaft_S", new Vector3(4.60f, 2.15f, -2.20f), new Vector3(2.6f, 1.5f, 1f), new Vector3(0f, -14f, 34f), vigilBeamMat);
             BuildVolumetricBeamQuad(root.transform, "VigilEastShutterShaft_N", new Vector3(4.60f, 2.15f,  2.20f), new Vector3(2.6f, 1.5f, 1f), new Vector3(0f, -14f, 34f), vigilBeamMat);
 
-            // Rebalanced Marengo Compound Lights (Mixed shadow-casting pendant + Baked fills across courtyard/veranda/hall/corridor)
-            AddPointLight(root.transform, "VigilMainPendantLight", new Vector3(0.60f, 3.22f, 0.00f), new Color(1.0f, 0.92f, 0.68f), 9.6f, 15.0f, LightmapBakeType.Mixed, LightShadows.Soft);
-            AddPointLight(root.transform, "VigilFrontWarmFill", new Vector3(-1.10f, 2.95f, -1.60f), new Color(1.0f, 0.93f, 0.74f), 5.2f, 12.5f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "VigilEastWindowFill", new Vector3(4.60f, 2.65f, 0.00f), new Color(0.76f, 0.88f, 1.0f), 4.2f, 11.0f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "VigilVerandaShadeFill", new Vector3(-7.15f, 3.30f, 0.00f), new Color(0.92f, 0.90f, 0.80f), 4.5f, 13.0f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "VigilCorridorCoolFill", new Vector3(0.60f, 3.05f, 9.20f), new Color(0.72f, 0.84f, 0.98f), 4.6f, 11.5f, LightmapBakeType.Baked, LightShadows.None);
+            // V4 Plan A Physical PBR Lighting: 5 Baked Rectangular Portal Area Lights (Skylight + 2 West French Doors + 2 East Shutter Windows)
+            // Flat unshadowed fill point lights removed so Progressive GPU 3-bounce GI + OIDN sculpt real architectural depth!
+            AddBakedAreaLight(root.transform, "VigilSkylightAreaLight",    new Vector3( 0.60f, 4.52f,  0.00f), new Vector3(90f,   0f, 0f), new Vector2(4.0f, 3.2f), HexColor(0xE6F2FF), 4.2f, range: 16.0f);
+            AddBakedAreaLight(root.transform, "VigilWestDoorAreaLight_N",  new Vector3(-4.85f, 1.55f,  2.60f), new Vector3( 0f,  90f, 0f), new Vector2(1.7f, 2.7f), HexColor(0xFFEBD0), 3.6f, range: 14.0f);
+            AddBakedAreaLight(root.transform, "VigilWestDoorAreaLight_S",  new Vector3(-4.85f, 1.55f, -2.60f), new Vector3( 0f,  90f, 0f), new Vector2(1.7f, 2.7f), HexColor(0xFFEBD0), 3.6f, range: 14.0f);
+            AddBakedAreaLight(root.transform, "VigilEastWindowAreaLight_N",new Vector3( 5.95f, 2.55f,  2.40f), new Vector3( 0f, -90f, 0f), new Vector2(1.4f, 1.9f), HexColor(0xFFF2DC), 2.4f, range: 14.0f);
+            AddBakedAreaLight(root.transform, "VigilEastWindowAreaLight_S",new Vector3( 5.95f, 2.55f, -2.40f), new Vector3( 0f, -90f, 0f), new Vector2(1.4f, 1.9f), HexColor(0xFFF2DC), 2.4f, range: 14.0f);
+            AddPointLight(root.transform, "VigilMainPendantLight", new Vector3(0.60f, 3.22f, 0.00f), HexColor(0xFFDFAA), 1.8f, 7.5f, LightmapBakeType.Mixed, LightShadows.Soft);
+            AddSpotLight(root.transform, "VigilSkylightChairSpot", new Vector3(0.45f, 4.35f, -0.15f), new Vector3(-1.35f, 0.45f, -1.55f), HexColor(0xFFF2DC), 6.5f, 12.0f, 44f, 20f, LightmapBakeType.Mixed, LightShadows.Soft);
+            AddPointLight(root.transform, "VigilCorridorCoolFill", new Vector3(0.60f, 3.05f, 9.20f), new Color(0.92f, 0.96f, 1.00f), 0.9f, 11.0f, LightmapBakeType.Baked, LightShadows.None);
+
+            // 2 Baked Box-Projected Reflection Probes (Hall Interior + Sunlit Cypress Courtyard)
+            AddBakedReflectionProbe(root.transform, "VigilHallReflectionProbe",      new Vector3(  0.6f, 2.2f, 0.0f), new Vector3(12.2f,  4.8f, 13.5f));
+            AddBakedReflectionProbe(root.transform, "VigilCourtyardReflectionProbe", new Vector3(-16.0f, 3.0f, 0.0f), new Vector3(24.0f, 10.0f, 24.0f));
 
             // -----------------------------------------------------------------
             // CENTER COFFIN, SUNLIT EMPTY RUSH CHAIR & GROUNDED ACTORS (Y = +0.240m)
@@ -855,7 +907,8 @@ namespace Outstander.EditorTools
             var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
             var ironMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WroughtIron");
             var seaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseSea");
-            var deepSeaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_DeepOcean");
+            var emeraldMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PalmEmerald");
+            var trunkMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_PalmTrunk");
             var emberMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Accent_NurseRed");
             var brassMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_BrassGold");
             var slateMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_ActorCoolSlate");
@@ -864,12 +917,23 @@ namespace Outstander.EditorTools
             // 0. TOWN BASE GROUND, CONTINUOUS OCHRE HILLSIDE TERRAIN, RUE DE LYON & CORNICHE
             // ---------------------------------------------------------------------
             // Continuous ochre Mediterranean terrain base slab across South/SW Hillside & Casbah (X ∈ [-120, +120], Z ∈ [-105, +35], top Y = -0.15m)
-            MarkStatic(CreateFacetedCube("BelcourtHillsideTerrainBase", root.transform, new Vector3(0f, -0.35f, -35.0f), new Vector3(240f, 0.40f, 140.0f), Vector3.zero, ochreMat, keepCollider: false));
+            GameObject hillsideTerrainBase = CreateFacetedCube("BelcourtHillsideTerrainBase", root.transform, new Vector3(0f, -0.35f, -35.0f), new Vector3(240f, 0.40f, 140.0f), Vector3.zero, ochreMat, keepCollider: false);
+            MarkStatic(hillsideTerrainBase);
+            SetLightmapScale(hillsideTerrainBase, 0.20f);
             MarkStatic(CreateFacetedCube("BelcourtGroundCollider", root.transform, new Vector3(0f, -0.10f, 4.0f), new Vector3(212f, 0.20f, 64.0f), Vector3.zero, warmPlasterMat, keepCollider: true));
             // Horizontal East-West Rue de Lyon roadway Z ∈ [-5.0, +9.0]
             MarkStatic(CreateFacetedCube("RueDeLyonRoadwayEW", root.transform, new Vector3(0f, 0.005f, 2.0f), new Vector3(200f, 0.014f, 14.0f), Vector3.zero, ochreMat, keepCollider: false));
             MarkStatic(CreateFacetedCube("RueDeLyonSidewalk_S", root.transform, new Vector3(0f, 0.015f, -7.5f), new Vector3(200f, 0.030f, 5.2f), Vector3.zero, creamMat, keepCollider: false));
             MarkStatic(CreateFacetedCube("RueDeLyonSidewalk_N", root.transform, new Vector3(0f, 0.015f, 11.5f), new Vector3(200f, 0.030f, 5.2f), Vector3.zero, creamMat, keepCollider: false));
+
+            // V4 Raised Cream-Stone Sidewalk Curbs (H = 0.14m) framing Rue de Lyon North (Z=+9.1, open at 3 Sea-Alleys) & South (Z=-5.1, open at Bus bay)
+            MarkStatic(CreateFacetedCube("RueDeLyonCurb_N_W1", root.transform, new Vector3(-78.9f, 0.07f,  9.10f), new Vector3(38.2f, 0.14f, 0.26f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonCurb_N_W2", root.transform, new Vector3(-30.0f, 0.07f,  9.10f), new Vector3(44.4f, 0.14f, 0.26f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonCurb_N_C",  root.transform, new Vector3( 24.3f, 0.07f,  9.10f), new Vector3(49.0f, 0.14f, 0.26f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonCurb_N_E",  root.transform, new Vector3( 78.6f, 0.07f,  9.10f), new Vector3(38.8f, 0.14f, 0.26f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonCurb_S_W",  root.transform, new Vector3(-68.4f, 0.07f, -5.10f), new Vector3(59.2f, 0.14f, 0.26f), Vector3.zero, creamMat, keepCollider: false));
+            MarkStatic(CreateFacetedCube("RueDeLyonCurb_S_E",  root.transform, new Vector3( 34.4f, 0.07f, -5.10f), new Vector3(127.2f, 0.14f, 0.26f), Vector3.zero, creamMat, keepCollider: false));
+
             // 3 Perpendicular Palm Sea-Alleys connecting Rue de Lyon to Corniche (X = -56, -4, +54)
             MarkStatic(CreateFacetedCube("SeaAlleyPaving_West",   root.transform, new Vector3(-56.0f, 0.015f, 20.0f), new Vector3(7.6f, 0.030f, 13.0f), Vector3.zero, creamMat, keepCollider: false));
             MarkStatic(CreateFacetedCube("SeaAlleyPaving_Center", root.transform, new Vector3( -4.0f, 0.015f, 20.0f), new Vector3(7.6f, 0.030f, 13.0f), Vector3.zero, creamMat, keepCollider: false));
@@ -881,9 +945,34 @@ namespace Outstander.EditorTools
             // ---------------------------------------------------------------------
             // TIER 1: NORTH 3-BASIN MEDITERRANEAN WATERFRONT (Z ∈ [+26, +95])
             // ---------------------------------------------------------------------
-            // Widened Turquoise Harbor Sea (X ∈ [-260, +260], Z ∈ [+32, +190]) & Deep Cobalt Horizon (X ∈ [-360, +360], Z ∈ [+130, +340])
-            MarkStatic(CreateFacetedCube("AlgiersTurquoiseHarborSea", root.transform, new Vector3(0f, -0.52f, 111.0f), new Vector3(520f, 0.16f, 158.0f), Vector3.zero, seaMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("AlgiersDeepSeaHorizon", root.transform, new Vector3(0f, -0.78f, 235.0f), new Vector3(720f, 0.24f, 210.0f), Vector3.zero, deepSeaMat, keepCollider: false));
+            // V4 Seamless Infinite-Horizon Mediterranean Sea (2000m x 1400m centered at (0, -0.50, +680), Coast world Z = 456.0, non-ContributeGI)
+            // _HorizonColor matched to exact lower sky blue (0.34, 0.71, 0.89) so even Y=68m aerials are 100% seamless infinite ocean!
+            Material medSeaMat = EnsureMediterraneanSeaMaterial(
+                "Mat_AlgiersMediterraneanSea",
+                coastZ: 456.0f,
+                coastBlendWidth: 52.0f,
+                horizonStart: 200.0f,
+                horizonEnd: 620.0f,
+                horizonColor: new Color(0.16f, 0.58f, 0.86f, 1f),
+                fallbackMat: seaMat);
+            if (medSeaMat != null && medSeaMat.HasProperty("_ShallowColor"))
+            {
+                medSeaMat.SetColor("_ShallowColor", new Color(0.018f, 0.560f, 0.640f, 1f));
+                medSeaMat.SetColor("_MidColor", new Color(0.028f, 0.340f, 0.680f, 1f));
+                medSeaMat.SetColor("_DeepColor", new Color(0.022f, 0.180f, 0.500f, 1f));
+                EditorUtility.SetDirty(medSeaMat);
+            }
+            var unifiedSea = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            unifiedSea.name = "AlgiersMediterraneanSea";
+            unifiedSea.transform.SetParent(root.transform, false);
+            unifiedSea.transform.localPosition = new Vector3(0f, -0.50f, 680.0f);
+            unifiedSea.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            unifiedSea.transform.localScale = new Vector3(2000f, 1400f, 1f);
+            var seaRenderer = unifiedSea.GetComponent<MeshRenderer>();
+            seaRenderer.sharedMaterial = medSeaMat;
+            seaRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            seaRenderer.receiveShadows = true;
+            SafeDestroy(unifiedSea.GetComponent<Collider>());
 
             // Modular Corniche Balustrades along Z = +35.8 (open at West Cove steps X∈[-66,-58] and East Cargo Quay X>=+34)
             float[] balustradeXs = { -92f, -84f, -76f, -69.5f, -52f, -44f, -36f, -28f, -20f, -12f, -4f, 4f, 12f, 20f, 28f };
@@ -1088,6 +1177,12 @@ namespace Outstander.EditorTools
                 }
             }
 
+            // V4 East Cargo Port Wooden Shipping Crate Stacks neatly aligned along warehouse apron (X∈[+83,+86], Z∈[+46,+65])
+            BuildCargoCrateStack(root.transform, "EastPortCrateStack_0", new Vector3(84.4f, 0.06f, 46.8f),   6f, woodMat, ochreMat, ironMat, creamMat);
+            BuildCargoCrateStack(root.transform, "EastPortCrateStack_1", new Vector3(83.6f, 0.06f, 52.5f), -11f, woodMat, ochreMat, ironMat, creamMat);
+            BuildCargoCrateStack(root.transform, "EastPortCrateStack_2", new Vector3(84.8f, 0.06f, 59.5f),  14f, woodMat, ochreMat, ironMat, creamMat);
+            BuildCargoCrateStack(root.transform, "EastPortCrateStack_3", new Vector3(83.8f, 0.06f, 65.2f),  -5f, woodMat, ochreMat, ironMat, creamMat);
+
             // Colonial Shipping Office at (+78.0, 0.06, +29.5) facing North (+Z) onto East Cargo Apron
             GameObject shippingOffice = InstantiateSceneFbx("Algiers_ShippingOffice.fbx", "AlgiersShippingOffice", root.transform, new Vector3(78.0f, 0.06f, 29.5f), Vector3.zero, Vector3.one);
             if (shippingOffice != null)
@@ -1232,6 +1327,12 @@ namespace Outstander.EditorTools
             MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_2", root.transform, new Vector3(16.80f, 0.03f, 10.60f), new Vector3(0f, 165f, 0f), Vector3.one));
             MarkStatic(InstantiateSceneFbx("Algiers_BistroSet.fbx", "CelesteBistroSet_3", root.transform, new Vector3(18.60f, 0.03f, 10.60f), new Vector3(0f, 195f, 0f), Vector3.one));
 
+            // V4 3x Striped Cobalt & Cream Café Parasols over Café Céleste's outdoor bistro terrace (X∈[+15,+21], Z≈+11.2)
+            Mesh parasolGoreMesh = CreateParasolGoreMesh("CafeParasolGore", 1.15f, 0.34f, 0.16f);
+            BuildStripedCafeParasol(root.transform, "CafeCelesteParasol_1", new Vector3(15.20f, 0.03f, 11.10f), parasolGoreMesh, cobaltShutterMat, creamMat, woodMat, ironMat, brassMat);
+            BuildStripedCafeParasol(root.transform, "CafeCelesteParasol_2", new Vector3(17.80f, 0.03f, 10.90f), parasolGoreMesh, cobaltShutterMat, creamMat, woodMat, ironMat, brassMat);
+            BuildStripedCafeParasol(root.transform, "CafeCelesteParasol_3", new Vector3(20.60f, 0.03f, 11.40f), parasolGoreMesh, cobaltShutterMat, creamMat, woodMat, ironMat, brassMat);
+
             // 3) Raymond's Billiard Bar (+26.6, 0, +16.4)
             MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", "NorthArcade_BilliardBar", root.transform, new Vector3(26.60f, 0f, 16.40f), new Vector3(0f, 180f, 0f), Vector3.one));
             MarkStatic(CreateFacetedCube("RaymondBarAwning", root.transform, new Vector3(26.60f, 3.20f, 13.70f), new Vector3(5.2f, 0.14f, 2.2f), new Vector3(-16f, 0f, 0f), terracottaDarkMat, keepCollider: false));
@@ -1290,6 +1391,36 @@ namespace Outstander.EditorTools
                 MarkStatic(InstantiateSceneFbx("Algiers_FacadeArcadeUnit.fbx", $"SouthArcade_East_{i}", root.transform, new Vector3(southEastXs[i], 0f, -14.20f), Vector3.zero, Vector3.one));
             }
             AddInvisibleBoxCollider(root.transform, "SouthWallCollider_East", new Vector3(61.6f, 4.6f, -14.2f), new Vector3(64.5f, 9.2f, 3.2f));
+
+            // V4 ELIMINATE BLANK SOUTH BACK-WALLS: Dress rear faces (Z=-16.25, yaw=180° facing South -Z) with modular Algiers_RearTownhouseFacade.fbx
+            // Leaves BOTH the SW Casbah alley mouth (X∈[-33.4,-23.0]) and the Hillside Stairs passage (X∈[+23.0,+29.4]) 100% open!
+            float[] rearWestXs = { -91.36f, -78.48f, -65.60f, -52.72f, -39.84f };
+            for (int i = 0; i < rearWestXs.Length; i++)
+            {
+                InstantiateRearTownhouseOrFallback($"SouthRearFacade_West_{i}", root.transform, new Vector3(rearWestXs[i], 0f, -16.25f), 180f, new Vector3(0.92f, 1f, 1f), warmPlasterMat, saffronMat, creamMat, coralMat, cobaltShutterMat, turqShutterMat, woodMat);
+            }
+            float[] rearCenterXs = { -15.33f, 0.00f, 15.33f };
+            for (int i = 0; i < rearCenterXs.Length; i++)
+            {
+                InstantiateRearTownhouseOrFallback($"SouthRearFacade_Center_{i}", root.transform, new Vector3(rearCenterXs[i], 0f, -16.25f), 180f, new Vector3(1.095f, 1f, 1f), warmPlasterMat, saffronMat, creamMat, coralMat, cobaltShutterMat, turqShutterMat, woodMat);
+            }
+            float[] rearEastXs = { 35.84f, 48.72f, 61.60f, 74.48f, 87.36f };
+            for (int i = 0; i < rearEastXs.Length; i++)
+            {
+                InstantiateRearTownhouseOrFallback($"SouthRearFacade_East_{i}", root.transform, new Vector3(rearEastXs[i], 0f, -16.25f), 180f, new Vector3(0.92f, 1f, 1f), warmPlasterMat, saffronMat, creamMat, coralMat, cobaltShutterMat, turqShutterMat, woodMat);
+            }
+            AddInvisibleBoxCollider(root.transform, "SouthRearFacadeCol_West",   new Vector3(-65.6f, 4.6f, -16.35f), new Vector3(64.4f, 9.2f, 1.25f));
+            AddInvisibleBoxCollider(root.transform, "SouthRearFacadeCol_Center", new Vector3(  0.0f, 4.6f, -16.35f), new Vector3(46.0f, 9.2f, 1.25f));
+            AddInvisibleBoxCollider(root.transform, "SouthRearFacadeCol_East",   new Vector3( 61.6f, 4.6f, -16.35f), new Vector3(64.4f, 9.2f, 1.25f));
+
+            // V4 6x Algiers_StreetBenchPlanter.fbx along Palm Corniche Promenade (Z=+33.8) & Rue de Lyon Sidewalks (Z=-8.4 / +12.0)
+            // Zero blockage of doors, bus stop, stairs, sea-alleys, or NPC anchors!
+            InstantiateBenchPlanterOrFallback("CornicheBenchPlanter_W", root.transform, new Vector3(-26.0f, 0.04f,  33.8f),   0f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
+            InstantiateBenchPlanterOrFallback("CornicheBenchPlanter_E", root.transform, new Vector3( 26.0f, 0.04f,  33.8f),   0f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
+            InstantiateBenchPlanterOrFallback("RueLyonBenchPlanter_SW", root.transform, new Vector3( -7.0f, 0.03f,  -8.4f),   0f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
+            InstantiateBenchPlanterOrFallback("RueLyonBenchPlanter_SE", root.transform, new Vector3(  7.5f, 0.03f,  -8.4f),   0f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
+            InstantiateBenchPlanterOrFallback("RueLyonBenchPlanter_NW", root.transform, new Vector3(-14.0f, 0.03f,  12.0f), 180f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
+            InstantiateBenchPlanterOrFallback("RueLyonBenchPlanter_NE", root.transform, new Vector3( 42.5f, 0.03f,  12.0f), 180f, woodMat, ironMat, coralMat, emeraldMat, trunkMat);
 
             // Exterior Cream-Stone Staircase on East Flank rising Y=0.000 -> exact Y=4.350m parallel to South sidewalk!
             // yaw = -90°: bottom step at (+19.0, 0, -11.5), climbs West (-X) to landing X∈[+9.44,+11.64] at exact Y=4.350m!
@@ -1549,6 +1680,11 @@ namespace Outstander.EditorTools
             AddLightProbeGroup(root.transform, "AlgiersProbes_EastCargoPort",    new Vector3( 72.0f, 1.80f,  52.0f), new Vector3(48f, 3.0f, 48f), 5, 2, 5);
             AddLightProbeGroup(root.transform, "AlgiersProbes_SWCasbahAlley",    new Vector3(-40.0f, 2.40f, -30.0f), new Vector3(34f, 4.2f, 34f), 4, 3, 4);
 
+            // 3 Baked Box-Projected Reflection Probes across Rue de Lyon, West Bathing Cove, and East Cargo Port
+            AddBakedReflectionProbe(root.transform, "BelcourtStreetProbe",   new Vector3(  0.0f, 3.5f,  2.0f), new Vector3(90f, 24f, 38f));
+            AddBakedReflectionProbe(root.transform, "BelcourtWestCoveProbe", new Vector3(-62.0f, 4.5f, 52.0f), new Vector3(70f, 24f, 65f));
+            AddBakedReflectionProbe(root.transform, "BelcourtEastPortProbe", new Vector3( 72.0f, 5.5f, 56.0f), new Vector3(75f, 28f, 75f));
+
             // Named V3 Ending Anchors (EXACT names read by EndingCinematicDirector.cs + Manifest §4.1)
             CreateAnchor(EndingCinematicDirector.AnchorBalcony1A,             root.transform, new Vector3(  0.00f, 4.35f,  -9.20f), Vector3.zero);
             CreateAnchor(EndingCinematicDirector.AnchorEastCargoSteamer1B,    root.transform, new Vector3( 66.00f, 0.06f,  54.00f), new Vector3(0f, 180f, 0f));
@@ -1652,7 +1788,10 @@ namespace Outstander.EditorTools
 
             var sandMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SunGoldSand");
             var seaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TurquoiseSea");
-            var deepSeaMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_DeepOcean");
+            var woodMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_MahoganyWood");
+            var ironMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WroughtIron");
+            var creamMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CreamStone");
+            var coralMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_CoralTerracotta");
             var sunDiscMat = Palette.GetSignatureAccentMaterial("BlazingBeachSun", Palette.SunShaftGold, 2.2f);
 
             // 1. ~160m Curved Golden Mediterranean Beach Terrain (MeshCollider, X ∈ [-10, +175], Z ∈ [-26, +26])
@@ -1660,6 +1799,7 @@ namespace Outstander.EditorTools
             if (sandTerrain != null)
             {
                 MarkStatic(sandTerrain);
+                SetLightmapScale(sandTerrain, 0.20f);
                 var filters = sandTerrain.GetComponentsInChildren<MeshFilter>(true);
                 for (int i = 0; i < filters.Length; i++)
                 {
@@ -1676,9 +1816,12 @@ namespace Outstander.EditorTools
                 var fb = CreateFacetedMesh("SandDunes", root.transform, new Vector3(82f, 0f, 0f), Vector3.one, Vector3.zero, sandMat, fallbackDune);
                 fb.AddComponent<MeshCollider>().sharedMesh = fallbackDune;
                 MarkStatic(fb);
+                SetLightmapScale(fb, 0.20f);
             }
             // West beach extension skirt so West camera views never see a void past X=-10
-            MarkStatic(CreateFacetedCube("WestBeachSandExtension", root.transform, new Vector3(-28f, -0.05f, 2f), new Vector3(38f, 0.20f, 54f), Vector3.zero, sandMat, keepCollider: false));
+            GameObject westSandExt = CreateFacetedCube("WestBeachSandExtension", root.transform, new Vector3(-28f, -0.05f, 2f), new Vector3(38f, 0.20f, 54f), Vector3.zero, sandMat, keepCollider: false);
+            MarkStatic(westSandExt);
+            SetLightmapScale(westSandExt, 0.20f);
 
             // 2. Rear Sandstone Cliff Bluff Backing Masson's Bungalow & entire 160m Beach (Z ∈ [-19, -12])
             var rearCliffs = new (Vector3 pos, float yaw, Vector3 scale)[]
@@ -1728,7 +1871,7 @@ namespace Outstander.EditorTools
 
             AddWorldInspectionTrigger(root.transform, "Trigger_BeachVerandaWine", new Vector3(-2.10f, 1.95f, -2.40f), new Vector3(1.10f, 1.10f, 1.10f), "beach_veranda_wine", "在面海露台喝一口冷葡萄酒");
 
-            // 4. 4× Tiled Sculpted Ocean Waves along Crescent Waterline + Cobalt Deep Sea + Blazing Sun
+            // 4. 4× Tiled Sculpted Ocean Waves along Crescent Waterline + Massive 2000m x 1400m Seamless Mediterranean Sea + Blazing Sun
             var waveTiles = new (Vector3 pos, float yaw)[]
             {
                 (new Vector3( 10.0f, -0.18f, 26.2f), 84f),
@@ -1740,8 +1883,66 @@ namespace Outstander.EditorTools
             {
                 MarkStatic(InstantiateSceneFbx("Beach_OceanWaves.fbx", $"BeachOceanWaves_{w}", root.transform, waveTiles[w].pos, new Vector3(0f, waveTiles[w].yaw, 0f), new Vector3(1.10f, 1.05f, 1.32f)));
             }
-            MarkStatic(CreateFacetedCube("BeachShallowTurquoiseSea", root.transform, new Vector3(82f, -0.34f, 29f), new Vector3(280f, 0.16f, 26f), Vector3.zero, seaMat, keepCollider: false));
-            MarkStatic(CreateFacetedCube("BeachCobaltDeepSea", root.transform, new Vector3(82f, -0.28f, 82f), new Vector3(320f, 0.24f, 92f), Vector3.zero, deepSeaMat, keepCollider: false));
+
+            // V4 Phase 2 Seamless Infinite Beach Sea (2000m x 1400m, non-ContributeGI, hazy 42°C sun-haze horizon)
+            Material beachSeaMat = EnsureMediterraneanSeaMaterial(
+                "Mat_BeachMediterraneanSea",
+                coastZ: 915.0f,
+                coastBlendWidth: 36.0f,
+                horizonStart: 140.0f,
+                horizonEnd: 440.0f,
+                horizonColor: new Color(0.89f, 0.82f, 0.56f, 1f),
+                fallbackMat: seaMat);
+            var beachSea = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            beachSea.name = "BeachMediterraneanSea";
+            beachSea.transform.SetParent(root.transform, false);
+            beachSea.transform.localPosition = new Vector3(80.0f, -0.26f, 708.0f);
+            beachSea.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            beachSea.transform.localScale = new Vector3(2000f, 1400f, 1f);
+            var beachSeaRenderer = beachSea.GetComponent<MeshRenderer>();
+            beachSeaRenderer.sharedMaterial = beachSeaMat;
+            beachSeaRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            beachSeaRenderer.receiveShadows = true;
+            SafeDestroy(beachSea.GetComponent<Collider>());
+
+            // V4 Phase 2 Mid-Beach Landmarks (keeping walk corridor Z∈[-6,+10] 100% clear!)
+            // 5 Sculptural Coastal Rock Outcrops along rear dune toe (X = 32, 60, 88, 114, 138; Z ∈ [-9.5, -12.5])
+            var duneRocks = new (Vector3 pos, float yaw, Vector3 scale)[]
+            {
+                (new Vector3( 32.0f, -0.15f, -10.4f),  18f, new Vector3(0.34f, 0.40f, 0.32f)),
+                (new Vector3( 60.0f, -0.15f, -11.6f), -26f, new Vector3(0.38f, 0.46f, 0.35f)),
+                (new Vector3( 88.0f, -0.15f, -10.8f),  42f, new Vector3(0.35f, 0.42f, 0.33f)),
+                (new Vector3(114.0f, -0.15f, -12.0f), -14f, new Vector3(0.40f, 0.48f, 0.36f)),
+                (new Vector3(138.0f, -0.15f, -10.2f),  31f, new Vector3(0.34f, 0.44f, 0.32f))
+            };
+            for (int r = 0; r < duneRocks.Length; r++)
+            {
+                GameObject rockGo = InstantiateSceneFbx("Algiers_CoveBreakwaterRock.fbx", $"BeachDuneRockOutcrop_{r}", root.transform, duneRocks[r].pos, new Vector3(0f, duneRocks[r].yaw, 0f), duneRocks[r].scale);
+                if (rockGo == null)
+                {
+                    rockGo = CreateFacetedCube($"BeachDuneRockOutcrop_{r}", root.transform, duneRocks[r].pos + Vector3.up * 0.9f, new Vector3(3.4f, 1.8f, 2.2f), new Vector3(0f, duneRocks[r].yaw, 0f), coralMat, keepCollider: false);
+                }
+                MarkStatic(rockGo);
+            }
+
+            // 4 Weathered Timber Mooring Posts (Mat_MahoganyWood) near the crescent surf line (X = 28, 72, 110, 136; Z ∈ [+12.5, +14.5])
+            var mooringPosts = new (Vector3 pos, float yaw)[]
+            {
+                (new Vector3( 28.0f, -0.05f, 12.8f),  12f),
+                (new Vector3( 72.0f, -0.05f, 14.2f), -18f),
+                (new Vector3(110.0f, -0.05f, 14.0f),  24f),
+                (new Vector3(136.0f, -0.05f, 12.6f),  -9f)
+            };
+            for (int mp = 0; mp < mooringPosts.Length; mp++)
+            {
+                BuildBeachMooringPost(root.transform, $"BeachMooringPost_{mp}", mooringPosts[mp].pos, mooringPosts[mp].yaw, woodMat, ironMat, creamMat);
+            }
+
+            // V4 Phase 2 Veranda & Spring Golden Sand-Bounce Area Lights + 2 Baked Box-Projected Reflection Probes
+            AddBakedAreaLight(root.transform, "BeachVerandaBounceAreaLight", new Vector3(0.0f, 1.85f, -2.5f), new Vector3(75f, 0f, 0f), new Vector2(8.5f, 2.8f), HexColor(0xFFE4B5), 2.8f, range: 14.0f);
+            AddBakedAreaLight(root.transform, "BeachSpringSandBounceLight", new Vector3(156.2f, 2.15f, 1.1f), new Vector3(20f, 94f, 0f), new Vector2(4.2f, 2.6f), HexColor(0xFFD99E), 3.0f, range: 16.0f);
+            AddBakedReflectionProbe(root.transform, "BeachVerandaReflectionProbe", new Vector3(  0.0f, 2.2f, -2.5f), new Vector3(14f,  7f, 10f));
+            AddBakedReflectionProbe(root.transform, "BeachSpringReflectionProbe",  new Vector3(160.0f, 2.5f,  1.0f), new Vector3(22f, 12f, 22f));
 
             // Surf-edge invisible safety rails following the crescent bay curve
             AddInvisibleBoxCollider(root.transform, "SurfRail_0", new Vector3( 18f, 1.5f, 15.2f), new Vector3(48f, 3.0f, 0.6f));
@@ -1809,7 +2010,7 @@ namespace Outstander.EditorTools
             root.transform.position = CourtZoneOrigin;
 
             var saffronWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_SaffronWall");
-            var coralWallMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_TerracottaDark");
+            var warmPlasterMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmPlaster");
             var floorMat = Palette.GetFacetedWorldMaterial("CourtCobaltFloor", Palette.CourtFloorUltramarine, Palette.CellNightBlue, outlineWidth: 0f);
             var darkCeilingVoidMat = Palette.GetFacetedWorldMaterial("CourtUpperShadowVoid", new Color(0.04f, 0.06f, 0.14f), Palette.CellNightBlue, skewFactor: 0.15f, desatResistance: 0f, outlineWidth: 0f);
             var runnerMat = OutstanderModelImporter.GetOrCreatePersistedCanonicalMaterial("Mat_WarmOchre");
@@ -1822,11 +2023,12 @@ namespace Outstander.EditorTools
             MarkStatic(CreateFacetedCube("CourtFloor", root.transform, new Vector3(0f, -0.10f, 4.20f), new Vector3(18.8f, 0.20f, 22.0f), Vector3.zero, floorMat, keepCollider: true));
             MarkStatic(CreateFacetedCube("CourtAisleRunner", root.transform, new Vector3(0f, 0.01f, 3.60f), new Vector3(2.8f, 0.02f, 13.8f), Vector3.zero, runnerMat, keepCollider: false));
 
-            // Lower warm colonial walls (Y = 0 -> 6.80m) + Dark Upper Shadow Void Walls & Ceiling (Y = 6.80 -> 9.65m)
-            MarkStatic(CreateFacetedCube("CourtNorthWall_Low", root.transform, new Vector3(0f, 3.40f, 15.10f), new Vector3(18.8f, 6.80f, 0.36f), Vector3.zero, coralWallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtSouthWall_Low", root.transform, new Vector3(0f, 3.40f, -6.70f), new Vector3(18.8f, 6.80f, 0.36f), Vector3.zero, saffronWallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtWestWall_Low",  root.transform, new Vector3(-9.30f, 3.40f, 4.20f), new Vector3(0.36f, 6.80f, 22.0f), Vector3.zero, coralWallMat, keepCollider: true));
-            MarkStatic(CreateFacetedCube("CourtEastWall_Low",  root.transform, new Vector3( 9.30f, 3.40f, 4.20f), new Vector3(0.36f, 6.80f, 22.0f), Vector3.zero, coralWallMat, keepCollider: true));
+            // V4 Phase 2 Luminous Warm Colonial Limestone Plaster Walls (Y = 0 -> 6.80m) above rich mahogany panelling
+            MarkStatic(CreateFacetedCube("CourtNorthWall_Low", root.transform, new Vector3(0f, 3.40f, 15.10f), new Vector3(18.8f, 6.80f, 0.36f), Vector3.zero, warmPlasterMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtSouthWall_Low", root.transform, new Vector3(0f, 3.40f, -6.70f), new Vector3(18.8f, 6.80f, 0.36f), Vector3.zero, warmPlasterMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtWestWall_Low",  root.transform, new Vector3(-9.30f, 3.40f, 4.20f), new Vector3(0.36f, 6.80f, 22.0f), Vector3.zero, warmPlasterMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtEastWall_Low",  root.transform, new Vector3( 9.30f, 3.40f, 4.20f), new Vector3(0.36f, 6.80f, 22.0f), Vector3.zero, warmPlasterMat, keepCollider: true));
+            MarkStatic(CreateFacetedCube("CourtWainscotSouth", root.transform, new Vector3(0f, 0.72f, -6.46f), new Vector3(18.4f, 1.44f, 0.14f), Vector3.zero, woodMat, keepCollider: false));
 
             // Dark Upper Shadow Ceiling Vault (Y = 6.80 -> 9.65m) so vertical silver strings vanish naturally into darkness above
             MarkStatic(CreateFacetedCube("CourtUpperVoid_N", root.transform, new Vector3(0f, 8.20f, 15.10f), new Vector3(18.8f, 2.90f, 0.36f), Vector3.zero, darkCeilingVoidMat, keepCollider: false));
@@ -1864,16 +2066,22 @@ namespace Outstander.EditorTools
             BuildApartmentDoor(root.transform, "JudicialChamberDoor_L", new Vector3(-6.20f, 0.0f, 14.84f), woodMat, creamMat, brassMat);
             BuildApartmentDoor(root.transform, "JudicialChamberDoor_R", new Vector3( 6.20f, 0.0f, 14.84f), woodMat, creamMat, brassMat);
 
-            // Pilaster Wall Bays along East & North flanks
-            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtNorthPilaster_L", root.transform, new Vector3(-6.20f, 0f, 14.80f), new Vector3(0f, 180f, 0f), new Vector3(1.10f, 1.15f, 1.0f)));
-            MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtNorthPilaster_R", root.transform, new Vector3( 6.20f, 0f, 14.80f), new Vector3(0f, 180f, 0f), new Vector3(1.10f, 1.15f, 1.0f)));
+            // Pilaster Wall Bays along East & North flanks (upgrade heavy dark red upper wall slot to luminous Mat_WarmPlaster above mahogany panelling)
+            GameObject northPilasterL = InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtNorthPilaster_L", root.transform, new Vector3(-6.20f, 0f, 14.80f), new Vector3(0f, 180f, 0f), new Vector3(1.10f, 1.15f, 1.0f));
+            ReplaceMaterialSlot(northPilasterL, "Mat_TerracottaDark", warmPlasterMat);
+            MarkStatic(northPilasterL);
+            GameObject northPilasterR = InstantiateSceneFbx("Court_PilasterWallBay.fbx", "CourtNorthPilaster_R", root.transform, new Vector3( 6.20f, 0f, 14.80f), new Vector3(0f, 180f, 0f), new Vector3(1.10f, 1.15f, 1.0f));
+            ReplaceMaterialSlot(northPilasterR, "Mat_TerracottaDark", warmPlasterMat);
+            MarkStatic(northPilasterR);
             float[] eastBayZs = { -3.5f, 0.7f, 4.9f, 9.1f, 13.0f };
             for (int eb = 0; eb < eastBayZs.Length; eb++)
             {
-                MarkStatic(InstantiateSceneFbx("Court_PilasterWallBay.fbx", $"CourtEastPilaster_{eb}", root.transform, new Vector3(9.00f, 0f, eastBayZs[eb]), new Vector3(0f, -90f, 0f), new Vector3(1.0f, 1.15f, 1.0f)));
+                GameObject eastPilaster = InstantiateSceneFbx("Court_PilasterWallBay.fbx", $"CourtEastPilaster_{eb}", root.transform, new Vector3(9.00f, 0f, eastBayZs[eb]), new Vector3(0f, -90f, 0f), new Vector3(1.0f, 1.15f, 1.0f));
+                ReplaceMaterialSlot(eastPilaster, "Mat_TerracottaDark", warmPlasterMat);
+                MarkStatic(eastPilaster);
             }
 
-            // 4 Tall Arched Colonial Windows on West Wall (X = -9.05, Z = -1.5, +2.5, +6.5, +10.5) + Volumetric Sunbeams
+            // 4 Tall Arched Colonial Windows on West Wall (X = -9.05, Z = -1.5, +2.5, +6.5, +10.5) + Volumetric Sunbeams + 4 Physical Baked Area Lights
             var courtDaySunbeamsRoot = new GameObject("CourtNormalDaySunbeams");
             courtDaySunbeamsRoot.transform.SetParent(root.transform, false);
             float[] westWinZs = { -1.5f, 2.5f, 6.5f, 10.5f };
@@ -1883,14 +2091,14 @@ namespace Outstander.EditorTools
                 MarkStatic(InstantiateSceneFbx("Court_TallWindowUnit.fbx", $"CourtTallWindow_{w}", root.transform, new Vector3(-9.02f, 1.45f, wz), new Vector3(0f, 90f, 0f), Vector3.one));
                 BuildVolumetricBeamQuad(courtDaySunbeamsRoot.transform, $"CourtGoldenSunbeamA_{w}", new Vector3(-5.2f, 2.75f, wz + 0.55f), new Vector3(7.4f, 2.35f, 1f), new Vector3(8f, 10f, -34f), courtSunbeamMat);
                 BuildVolumetricBeamQuad(courtDaySunbeamsRoot.transform, $"CourtGoldenSunbeamB_{w}", new Vector3(-5.2f, 2.75f, wz + 0.55f), new Vector3(7.4f, 2.10f, 1f), new Vector3(-18f, 10f, -34f), courtSunbeamMat);
+                AddBakedAreaLight(root.transform, $"CourtWestWindowAreaLight_{w}", new Vector3(-8.35f, 3.30f, wz), new Vector3(18f, 90f, 0f), new Vector2(1.8f, 3.4f), HexColor(0xFFE8C4), 9.5f, range: 28.0f);
             }
+            AddBakedAreaLight(root.transform, "CourtOverheadDayFill_Bench", new Vector3(0.0f, 6.10f, 8.20f), new Vector3(90f, 0f, 0f), new Vector2(10.5f, 5.2f), HexColor(0xFFF1DC), 3.0f, range: 18.0f);
+            AddBakedAreaLight(root.transform, "CourtOverheadDayFill_Gallery", new Vector3(-2.60f, 5.40f, 1.50f), new Vector3(82f, 14f, 0f), new Vector2(8.5f, 5.2f), HexColor(0xF2E8D8), 2.6f, range: 16.0f);
             MarkStatic(CreateFacetedCube("CourtWainscotWest", root.transform, new Vector3(-9.06f, 0.72f, 4.20f), new Vector3(0.14f, 1.44f, 21.4f), Vector3.zero, woodMat, keepCollider: false));
 
-            // Baked Warm Judicial Interior PointLights
-            AddPointLight(root.transform, "CourtCenterStageLight", new Vector3(0.0f, 5.40f, 5.20f), new Color(1.0f, 0.88f, 0.56f), 8.5f, 19f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "CourtJudgeDaisLight",   new Vector3(0.0f, 5.50f, 11.4f), new Color(1.0f, 0.87f, 0.54f), 8.2f, 17f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "CourtGalleryFillLight", new Vector3(-5.8f, 4.60f, 2.60f), new Color(1.0f, 0.90f, 0.64f), 6.5f, 16f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "CourtJuryBoxFillLight", new Vector3( 5.8f, 4.60f, 6.70f), new Color(1.0f, 0.88f, 0.62f), 6.5f, 16f, LightmapBakeType.Baked, LightShadows.None);
+            // Baked Box-Projected Courtroom Reflection Probe
+            AddBakedReflectionProbe(root.transform, "CourtroomReflectionProbe", new Vector3(0.0f, 3.2f, 5.0f), new Vector3(19.0f, 8.8f, 22.0f));
 
             // ---------------------------------------------------------------------
             // 2. AUTHENTIC FRENCH COUR D'ASSISES FURNISHINGS (5 NEW V3 BLENDER FBXs)
@@ -2163,10 +2371,13 @@ namespace Outstander.EditorTools
             // 6. Chaplain at (+0.55, 0.0, +1.15), yaw -162° (runtime manages solitude visibility & RestoreDefaultStaging safety)
             SculptedActorBuilder.CreateActor(ActorArchetype.Chaplain, "Prison_Chaplain", root.transform, new Vector3(0.55f, 0f, 1.15f), -162f, seated: false);
 
-            // Rebalanced Cell Lights: Moonbeam Rim (Mixed Soft Shadows) + Warm Amber Peephole & Corridor Lantern Fills
-            AddPointLight(root.transform, "PrisonMoonbeamRim",   new Vector3(0.00f, 2.75f, 3.45f), new Color(0.58f, 0.80f, 1.00f), 6.8f, 13.0f, LightmapBakeType.Mixed, LightShadows.Soft);
-            AddPointLight(root.transform, "PrisonPeepholeLight", new Vector3(2.25f, 1.55f, 0.40f), new Color(1.00f, 0.72f, 0.34f), 4.6f,  7.5f, LightmapBakeType.Baked, LightShadows.None);
-            AddPointLight(root.transform, "PrisonLanternFill",   new Vector3(2.05f, 1.65f, 0.45f), new Color(1.00f, 0.78f, 0.44f), 3.4f,  8.5f, LightmapBakeType.Baked, LightShadows.None);
+            // V4 Phase 2 Chiaroscuro Cell Lighting: Physical Silver-Blue Moonlight Area Light + Crisp Warm Amber Peephole + Box-Projected Reflection Probe
+            AddBakedAreaLight(root.transform, "PrisonMoonlightAreaLight", new Vector3(0.00f, 2.35f, 2.42f), new Vector3(28f, 180f, 0f), new Vector2(2.1f, 1.35f), HexColor(0x8BB8FF), 4.5f, range: 10.0f);
+            AddPointLight(root.transform, "PrisonMoonbeamRim",   new Vector3(0.00f, 2.75f, 3.45f), HexColor(0x8BB8FF), 2.4f,  9.5f, LightmapBakeType.Mixed, LightShadows.Soft);
+            AddPointLight(root.transform, "PrisonPeepholeLight", new Vector3(2.25f, 1.55f, 0.40f), HexColor(0xFFAA48), 3.0f,  5.5f, LightmapBakeType.Mixed, LightShadows.Soft);
+            // Kept Realtime for EndingCinematicDirector.SetPrisonLanternEnabled() runtime control without flattening static baked chiaroscuro
+            AddPointLight(root.transform, "PrisonLanternFill",   new Vector3(2.05f, 1.65f, 0.45f), HexColor(0xFFAA48), 1.6f,  6.5f, LightmapBakeType.Realtime, LightShadows.None);
+            AddBakedReflectionProbe(root.transform, "PrisonCellReflectionProbe", new Vector3(0.0f, 1.8f, 0.0f), new Vector3(6.2f, 4.4f, 6.4f));
 
             // 7. Distant Mediterranean Starry Sky Backdrop (12 subtle celestial glints + Crescent Moon + Night Sea Horizon)
             var skyAnchor = new GameObject("StarSkyAnchor");
@@ -2236,6 +2447,60 @@ namespace Outstander.EditorTools
             {
                 GameObjectUtility.SetStaticEditorFlags(all[i].gameObject, StaticArchFlags);
             }
+        }
+
+        private static void SetLightmapScale(GameObject go, float scale)
+        {
+            if (go == null) return;
+            var renderers = go.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer mr = renderers[i];
+                if (mr == null) continue;
+                var so = new SerializedObject(mr);
+                var prop = so.FindProperty("m_ScaleInLightmap");
+                if (prop != null)
+                {
+                    prop.floatValue = scale;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+        }
+
+        private static void ReplaceMaterialSlot(GameObject go, string fromSlotName, Material replacementMat)
+        {
+            if (go == null || replacementMat == null || string.IsNullOrEmpty(fromSlotName)) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer rend = renderers[r];
+                if (rend == null) continue;
+                Material[] mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    string slot = OutstanderModelImporter.NormalizeSlotName(mats[i].name);
+                    if (string.Equals(slot, fromSlotName, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        mats[i] = replacementMat;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    rend.sharedMaterials = mats;
+                }
+            }
+        }
+
+        private static Color HexColor(int rgb)
+        {
+            return new Color(
+                ((rgb >> 16) & 0xFF) / 255f,
+                ((rgb >> 8) & 0xFF) / 255f,
+                (rgb & 0xFF) / 255f,
+                1f);
         }
 
         private static void AddLightProbeGroup(Transform parent, string name, Vector3 center, Vector3 size, int nx, int ny, int nz)
@@ -2374,6 +2639,359 @@ namespace Outstander.EditorTools
             light.range = range;
             light.shadows = shadows;
             return light;
+        }
+
+        private static Light AddSpotLight(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Vector3 localTarget,
+            Color color,
+            float intensity,
+            float range,
+            float spotAngle,
+            float innerSpotAngle,
+            LightmapBakeType bakeType = LightmapBakeType.Mixed,
+            LightShadows shadows = LightShadows.Soft)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            Vector3 dir = localTarget - localPos;
+            if (dir.sqrMagnitude > 0.0001f)
+            {
+                go.transform.localRotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            }
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.lightmapBakeType = bakeType;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.spotAngle = spotAngle;
+            light.innerSpotAngle = innerSpotAngle;
+            light.shadows = shadows;
+            return light;
+        }
+
+        private static Light AddBakedAreaLight(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Vector3 localEuler,
+            Vector2 areaSize,
+            Color color,
+            float intensity,
+            float range = 14f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(localEuler);
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Rectangle;
+            light.lightmapBakeType = LightmapBakeType.Baked;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.shadows = LightShadows.Soft;
+#if UNITY_EDITOR
+            light.areaSize = areaSize;
+#endif
+            return light;
+        }
+
+        private static ReflectionProbe AddBakedReflectionProbe(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Vector3 size,
+            float intensity = 0.9f,
+            int resolution = 256,
+            float blendDistance = 1.0f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Baked;
+            probe.boxProjection = true;
+            probe.size = size;
+            probe.resolution = resolution;
+            probe.intensity = intensity;
+            probe.blendDistance = blendDistance;
+            probe.clearFlags = ReflectionProbeClearFlags.Skybox;
+            probe.hdr = true;
+            return probe;
+        }
+
+        private static void BuildBeachMooringPost(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            float yaw,
+            Material woodMat,
+            Material ironMat,
+            Material ropeMat)
+        {
+            var post = new GameObject(name);
+            post.transform.SetParent(parent, false);
+            post.transform.localPosition = localPos;
+            post.transform.localRotation = Quaternion.Euler(4.5f, yaw, -3.0f);
+
+            Mesh shaftMesh = FacetedMeshFactory.CreateTaperedPrism("BeachMooringShaft", 8, 0.135f, 0.135f, 0.115f, 0.115f, 1.48f);
+            Mesh collarMesh = FacetedMeshFactory.CreateTaperedPrism("BeachMooringCollar", 8, 0.145f, 0.145f, 0.142f, 0.142f, 0.10f);
+            Mesh ropeMesh = FacetedMeshFactory.CreateTaperedPrism("BeachMooringRopeCoil", 8, 0.175f, 0.175f, 0.165f, 0.165f, 0.16f);
+
+            CreateFacetedMesh("PostShaft", post.transform, new Vector3(0f, 0.68f, 0f), Vector3.one, Vector3.zero, woodMat, shaftMesh);
+            CreateFacetedMesh("PostIronBand", post.transform, new Vector3(0f, 1.24f, 0f), Vector3.one, Vector3.zero, ironMat, collarMesh);
+            CreateFacetedMesh("PostRopeWrap", post.transform, new Vector3(0f, 0.96f, 0f), Vector3.one, Vector3.zero, ropeMat, ropeMesh);
+            CreateFacetedCube("PostCrossPin", post.transform, new Vector3(0f, 1.18f, 0f), new Vector3(0.42f, 0.065f, 0.065f), Vector3.zero, woodMat, keepCollider: false);
+
+            MarkStatic(post);
+        }
+
+        private static Material EnsureMediterraneanSeaMaterial(
+            string assetName,
+            float coastZ,
+            float coastBlendWidth,
+            float horizonStart,
+            float horizonEnd,
+            Color horizonColor,
+            Material fallbackMat)
+        {
+            Shader seaShader = Shader.Find("Outstander/MediterraneanSea");
+            if (seaShader == null)
+            {
+                Debug.LogWarning($"[OutstanderSceneBuilder] Shader 'Outstander/MediterraneanSea' not found; falling back to {(fallbackMat != null ? fallbackMat.name : "Mat_TurquoiseSea")}.");
+                return fallbackMat;
+            }
+
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Materials"))
+            {
+                AssetDatabase.CreateFolder("Assets/_Project", "Materials");
+            }
+
+            string path = $"Assets/_Project/Materials/{assetName}.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(seaShader) { name = assetName };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != seaShader)
+            {
+                mat.shader = seaShader;
+            }
+
+            if (mat.HasProperty("_CoastZ")) mat.SetFloat("_CoastZ", coastZ);
+            if (mat.HasProperty("_CoastBlendWidth")) mat.SetFloat("_CoastBlendWidth", coastBlendWidth);
+            if (mat.HasProperty("_HorizonStart")) mat.SetFloat("_HorizonStart", horizonStart);
+            if (mat.HasProperty("_HorizonEnd")) mat.SetFloat("_HorizonEnd", horizonEnd);
+            if (mat.HasProperty("_HorizonColor")) mat.SetColor("_HorizonColor", horizonColor);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static GameObject InstantiateBenchPlanterOrFallback(
+            string instanceName,
+            Transform parent,
+            Vector3 localPos,
+            float yaw,
+            Material woodMat,
+            Material ironMat,
+            Material coralMat,
+            Material emeraldMat,
+            Material trunkMat)
+        {
+            GameObject go = InstantiateSceneFbx("Algiers_StreetBenchPlanter.fbx", instanceName, parent, localPos, new Vector3(0f, yaw, 0f), Vector3.one);
+            if (go == null)
+            {
+                // Clean Mediterranean bench + terracotta olive planter fallback matching exact 2.60m x 0.85m x 1.15m footprint
+                go = new GameObject(instanceName);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+                // Slatted timber & wrought-iron park bench (left portion X∈[-1.25, +0.45])
+                CreateFacetedCube("BenchSeat", go.transform, new Vector3(-0.40f, 0.44f, 0.04f), new Vector3(1.66f, 0.06f, 0.48f), Vector3.zero, woodMat, keepCollider: false);
+                CreateFacetedCube("BenchBack", go.transform, new Vector3(-0.40f, 0.74f, -0.18f), new Vector3(1.66f, 0.36f, 0.05f), new Vector3(-12f, 0f, 0f), woodMat, keepCollider: false);
+                CreateFacetedCube("BenchLeg_L", go.transform, new Vector3(-1.12f, 0.36f, -0.02f), new Vector3(0.08f, 0.72f, 0.54f), Vector3.zero, ironMat, keepCollider: false);
+                CreateFacetedCube("BenchLeg_R", go.transform, new Vector3( 0.32f, 0.36f, -0.02f), new Vector3(0.08f, 0.72f, 0.54f), Vector3.zero, ironMat, keepCollider: false);
+
+                // Sculpted terracotta planter pot + tidy rounded emerald olive shrub (right portion X=+0.92)
+                CreateFacetedCube("PlanterPot", go.transform, new Vector3(0.92f, 0.28f, 0.00f), new Vector3(0.56f, 0.56f, 0.56f), Vector3.zero, coralMat, keepCollider: false);
+                CreateFacetedCube("PlanterRim", go.transform, new Vector3(0.92f, 0.57f, 0.00f), new Vector3(0.64f, 0.07f, 0.64f), Vector3.zero, coralMat, keepCollider: false);
+                CreateFacetedCube("ShrubStem",  go.transform, new Vector3(0.92f, 0.68f, 0.00f), new Vector3(0.11f, 0.24f, 0.11f), Vector3.zero, trunkMat, keepCollider: false);
+                CreateFacetedCube("ShrubCrownA", go.transform, new Vector3(0.92f, 0.92f, 0.00f), new Vector3(0.62f, 0.46f, 0.62f), new Vector3(0f, 22f, 0f), emeraldMat, keepCollider: false);
+                CreateFacetedCube("ShrubCrownB", go.transform, new Vector3(0.92f, 0.98f, 0.00f), new Vector3(0.48f, 0.34f, 0.48f), new Vector3(0f, 67f, 0f), emeraldMat, keepCollider: false);
+            }
+
+            MarkStatic(go);
+            AddInvisibleBoxCollider(go.transform, "BenchPlanterCol", new Vector3(0f, 0.52f, 0f), new Vector3(2.55f, 1.04f, 0.80f));
+            return go;
+        }
+
+        private static GameObject InstantiateRearTownhouseOrFallback(
+            string instanceName,
+            Transform parent,
+            Vector3 localPos,
+            float yaw,
+            Vector3 localScale,
+            Material plasterMat,
+            Material saffronMat,
+            Material creamMat,
+            Material coralMat,
+            Material cobaltShutterMat,
+            Material turqShutterMat,
+            Material woodMat)
+        {
+            GameObject go = InstantiateSceneFbx("Algiers_RearTownhouseFacade.fbx", instanceName, parent, localPos, new Vector3(0f, yaw, 0f), localScale);
+            if (go == null)
+            {
+                // Clean architectural fallback matching Algiers_RearTownhouseFacade (14.0m x 1.20m x 9.60m, faces +Z)
+                go = new GameObject(instanceName);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                go.transform.localScale = localScale;
+
+                CreateFacetedCube("RearWallLeft",   go.transform, new Vector3(-3.50f, 4.45f, 0.00f), new Vector3(7.00f, 8.90f, 0.90f), Vector3.zero, plasterMat, keepCollider: false);
+                CreateFacetedCube("RearWallRight",  go.transform, new Vector3( 3.50f, 4.45f, 0.00f), new Vector3(7.00f, 8.90f, 0.90f), Vector3.zero, saffronMat, keepCollider: false);
+                CreateFacetedCube("RearBeltCourse", go.transform, new Vector3( 0.00f, 4.25f, 0.14f), new Vector3(14.02f, 0.24f, 1.06f), Vector3.zero, creamMat, keepCollider: false);
+                CreateFacetedCube("RearCornice",    go.transform, new Vector3( 0.00f, 8.95f, 0.18f), new Vector3(14.06f, 0.30f, 1.18f), Vector3.zero, creamMat, keepCollider: false);
+                CreateFacetedCube("RearParapet",    go.transform, new Vector3( 0.00f, 9.35f, 0.08f), new Vector3(13.96f, 0.50f, 0.88f), Vector3.zero, coralMat, keepCollider: false);
+                CreateFacetedCube("RearChimney_L",  go.transform, new Vector3(-4.20f, 9.75f, 0.00f), new Vector3(0.85f, 0.90f, 0.65f), Vector3.zero, coralMat, keepCollider: false);
+                CreateFacetedCube("RearChimney_R",  go.transform, new Vector3( 4.40f, 9.85f, 0.00f), new Vector3(0.75f, 1.10f, 0.60f), Vector3.zero, coralMat, keepCollider: false);
+                CreateFacetedCube("RearServiceDoor",go.transform, new Vector3( 0.00f, 1.15f, 0.44f), new Vector3(1.24f, 2.30f, 0.16f), Vector3.zero, woodMat, keepCollider: false);
+
+                float[] winXs = { -5.1f, -2.5f, 2.5f, 5.1f };
+                float[] winYs = { 2.25f, 6.45f };
+                for (int r = 0; r < winYs.Length; r++)
+                {
+                    for (int c = 0; c < winXs.Length; c++)
+                    {
+                        Material shMat = ((r + c) % 2 == 0) ? cobaltShutterMat : turqShutterMat;
+                        CreateFacetedCube($"RearWinSill_{r}_{c}", go.transform, new Vector3(winXs[c], winYs[r] - 0.92f, 0.52f), new Vector3(1.48f, 0.14f, 0.24f), Vector3.zero, creamMat, keepCollider: false);
+                        CreateFacetedCube($"RearWinShutter_{r}_{c}", go.transform, new Vector3(winXs[c], winYs[r], 0.48f), new Vector3(1.30f, 1.72f, 0.14f), Vector3.zero, shMat, keepCollider: false);
+                    }
+                }
+            }
+
+            MarkStatic(go);
+            return go;
+        }
+
+        private static Mesh CreateParasolGoreMesh(string name, float radius, float crownRise, float valanceDrop)
+        {
+            const int sides = 8;
+            float halfAngle = Mathf.PI / sides;
+            float sinA = Mathf.Sin(halfAngle);
+            float cosA = Mathf.Cos(halfAngle);
+
+            Vector3 apex = new Vector3(0f, crownRise, 0f);
+            Vector3 rimL = new Vector3(-radius * sinA, 0f, radius * cosA);
+            Vector3 rimR = new Vector3( radius * sinA, 0f, radius * cosA);
+            Vector3 valL = new Vector3(rimL.x, -valanceDrop, rimL.z);
+            Vector3 valR = new Vector3(rimR.x, -valanceDrop, rimR.z);
+
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+
+            void AddTri(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc)
+            {
+                int start = verts.Count;
+                Vector3 n = Vector3.Cross(b - a, c - a).normalized;
+                verts.Add(a); verts.Add(b); verts.Add(c);
+                norms.Add(n); norms.Add(n); norms.Add(n);
+                uvs.Add(ua); uvs.Add(ub); uvs.Add(uc);
+                tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
+            }
+
+            // Top canopy slope + underside
+            AddTri(apex, rimR, rimL, new Vector2(0.5f, 1f), new Vector2(1f, 0.2f), new Vector2(0f, 0.2f));
+            AddTri(apex, rimL, rimR, new Vector2(0.5f, 1f), new Vector2(0f, 0.2f), new Vector2(1f, 0.2f));
+
+            // Hanging outer valance skirt + inner side
+            AddTri(rimL, rimR, valR, new Vector2(0f, 0.2f), new Vector2(1f, 0.2f), new Vector2(1f, 0f));
+            AddTri(rimL, valR, valL, new Vector2(0f, 0.2f), new Vector2(1f, 0f), new Vector2(0f, 0f));
+            AddTri(rimR, rimL, valL, new Vector2(1f, 0.2f), new Vector2(0f, 0.2f), new Vector2(0f, 0f));
+            AddTri(rimR, valL, valR, new Vector2(1f, 0.2f), new Vector2(0f, 0f), new Vector2(1f, 0f));
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static void BuildStripedCafeParasol(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Mesh goreMesh,
+            Material cobaltMat,
+            Material creamMat,
+            Material woodMat,
+            Material ironMat,
+            Material brassMat)
+        {
+            var parasol = new GameObject(name);
+            parasol.transform.SetParent(parent, false);
+            parasol.transform.localPosition = localPos;
+
+            // Cast-iron weighted base + slender timber mast + brass finial
+            Mesh baseMesh = FacetedMeshFactory.CreateTaperedPrism("ParasolBase", 8, 0.26f, 0.26f, 0.14f, 0.14f, 0.08f);
+            Mesh poleMesh = FacetedMeshFactory.CreateTaperedPrism("ParasolPole", 8, 0.032f, 0.032f, 0.028f, 0.028f, 2.52f);
+            CreateFacetedMesh("Base", parasol.transform, new Vector3(0f, 0.04f, 0f), Vector3.one, Vector3.zero, ironMat, baseMesh);
+            CreateFacetedMesh("Pole", parasol.transform, new Vector3(0f, 1.30f, 0f), Vector3.one, Vector3.zero, woodMat, poleMesh);
+            CreateFacetedCube("BrassFinial", parasol.transform, new Vector3(0f, 2.61f, 0f), new Vector3(0.08f, 0.11f, 0.08f), Vector3.zero, brassMat, keepCollider: false);
+
+            // 8 Alternating Cobalt & Cream canopy gores
+            for (int i = 0; i < 8; i++)
+            {
+                Material goreMat = (i % 2 == 0) ? cobaltMat : creamMat;
+                CreateFacetedMesh($"Gore_{i}", parasol.transform, new Vector3(0f, 2.22f, 0f), Vector3.one, new Vector3(0f, i * 45f, 0f), goreMat, goreMesh);
+            }
+
+            MarkStatic(parasol);
+        }
+
+        private static void BuildCargoCrateStack(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            float yaw,
+            Material woodMat,
+            Material ochreMat,
+            Material ironMat,
+            Material creamMat)
+        {
+            var stack = new GameObject(name);
+            stack.transform.SetParent(parent, false);
+            stack.transform.localPosition = localPos;
+            stack.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Ground-tier timber pallet + 2 banded shipping crates + canvas-wrapped Mediterranean freight bale
+            CreateFacetedCube("PalletBase", stack.transform, new Vector3(0.00f, 0.06f, 0.00f), new Vector3(2.40f, 0.12f, 1.60f), Vector3.zero, woodMat, keepCollider: false);
+            CreateFacetedCube("Crate_LowerL", stack.transform, new Vector3(-0.56f, 0.62f, 0.00f), new Vector3(1.12f, 1.00f, 1.12f), Vector3.zero, ochreMat, keepCollider: false);
+            CreateFacetedCube("Crate_LowerL_BandA", stack.transform, new Vector3(-0.56f, 0.62f, 0.00f), new Vector3(1.15f, 0.12f, 1.15f), Vector3.zero, woodMat, keepCollider: false);
+            CreateFacetedCube("Crate_LowerL_Strap", stack.transform, new Vector3(-0.56f, 0.62f, 0.00f), new Vector3(1.16f, 1.02f, 0.08f), Vector3.zero, ironMat, keepCollider: false);
+
+            CreateFacetedCube("Crate_LowerR", stack.transform, new Vector3( 0.62f, 0.56f, 0.06f), new Vector3(0.98f, 0.88f, 1.04f), new Vector3(0f, 5f, 0f), woodMat, keepCollider: false);
+            CreateFacetedCube("Crate_LowerR_TopTrim", stack.transform, new Vector3( 0.62f, 0.96f, 0.06f), new Vector3(1.02f, 0.09f, 1.08f), new Vector3(0f, 5f, 0f), ochreMat, keepCollider: false);
+
+            // Second-tier staggered crate & cream-canvas freight bale
+            CreateFacetedCube("Crate_Upper", stack.transform, new Vector3(-0.34f, 1.50f, -0.02f), new Vector3(0.86f, 0.76f, 0.86f), new Vector3(0f, -14f, 0f), woodMat, keepCollider: false);
+            CreateFacetedCube("Crate_Upper_Strap", stack.transform, new Vector3(-0.34f, 1.50f, -0.02f), new Vector3(0.89f, 0.08f, 0.89f), new Vector3(0f, -14f, 0f), ironMat, keepCollider: false);
+            CreateFacetedCube("CanvasBale_Upper", stack.transform, new Vector3( 0.60f, 1.30f, 0.04f), new Vector3(0.76f, 0.60f, 0.72f), new Vector3(0f, 12f, 0f), creamMat, keepCollider: false);
+
+            MarkStatic(stack);
+            AddInvisibleBoxCollider(stack.transform, "CargoStackCol", new Vector3(0f, 0.92f, 0f), new Vector3(2.40f, 1.84f, 1.55f));
         }
 
         private static GameObject CreateFacetedCube(

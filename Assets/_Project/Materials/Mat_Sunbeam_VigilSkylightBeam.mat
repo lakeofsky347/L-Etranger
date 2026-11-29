@@ -26,12 +26,12 @@ Material:
     m_Ints: []
     m_Floats:
     - _BottomFade: 0.34
-    - _EdgePower: 1.95
+    - _EdgePower: 1.85
     - _FresnelPower: 1.45
     - _HorizontalFade: 0.28
-    - _Intensity: 1
+    - _Intensity: 1.08
     - _TopFade: 0.22
     m_Colors:
-    - _Color: {r: 1, g: 0.92, b: 0.62, a: 0.075}
+    - _Color: {r: 1, g: 0.95, b: 0.72, a: 0.092}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

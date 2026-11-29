@@ -289,16 +289,17 @@ namespace Outstander.EditorTools
 
                 tripoNonCanonicalMats += badMatCount;
 
+                float expectedSmoothAngle = tname.StartsWith("Vigil_RushChair_Tripo", StringComparison.OrdinalIgnoreCase) ? 60f : 32f;
                 bool importerOk =
                     mi.generateSecondaryUV &&
                     mi.importNormals == ModelImporterNormals.Calculate &&
-                    mi.normalSmoothingAngle <= 0.01f &&
+                    Mathf.Abs(mi.normalSmoothingAngle - expectedSmoothAngle) <= 1f &&
                     mi.isReadable &&
                     mi.materialImportMode == ModelImporterMaterialImportMode.ImportStandard;
 
                 if (!importerOk)
                 {
-                    Debug.LogError($"[AUDIT FAIL] TripoHero {tname} V3 importer mismatch: LightmapUV={mi.generateSecondaryUV}, Normals={mi.importNormals}, SmoothAngle={mi.normalSmoothingAngle:F1}, Readable={mi.isReadable}, MatMode={mi.materialImportMode}");
+                    Debug.LogError($"[AUDIT FAIL] TripoHero {tname} V4 importer mismatch: LightmapUV={mi.generateSecondaryUV}, Normals={mi.importNormals}, SmoothAngle={mi.normalSmoothingAngle:F1} (expected {expectedSmoothAngle:F0}), Readable={mi.isReadable}, MatMode={mi.materialImportMode}");
                 }
                 if (badMatCount > 0)
                 {

@@ -68,6 +68,7 @@ namespace Outstander.Visuals
         public static readonly Color CalendarPaper = Hex("#17213B");
 
         private static readonly Dictionary<string, Material> MaterialCache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Texture2D> PainterlyTextureCache = new Dictionary<string, Texture2D>();
 
         private static readonly int GlobalDesatId = Shader.PropertyToID("_GlobalWorldDesaturation");
         private static readonly int GlobalSkewId = Shader.PropertyToID("_GlobalSpatialSkew");
@@ -93,6 +94,7 @@ namespace Outstander.Visuals
         public static void ClearCaches()
         {
             MaterialCache.Clear();
+            PainterlyTextureCache.Clear();
         }
 
         public static Material GetFacetedWorldMaterial(
@@ -103,10 +105,12 @@ namespace Outstander.Visuals
             float desatResistance = 0f,
             Color? emission = null,
             float outlineWidth = 0f,
-            float vertigoPopBoost = 0f)
+            float vertigoPopBoost = 0f,
+            float metallic = 0f,
+            float smoothness = 0.22f)
         {
             string emHex = emission.HasValue ? ColorUtility.ToHtmlStringRGBA(emission.Value) : "NONE";
-            string cacheKey = $"W_{key}_{ColorUtility.ToHtmlStringRGBA(baseColor)}_{skewFactor:F2}_{desatResistance:F2}_{vertigoPopBoost:F2}_{outlineWidth:F4}_{emHex}";
+            string cacheKey = $"W_{key}_{ColorUtility.ToHtmlStringRGBA(baseColor)}_{skewFactor:F2}_{desatResistance:F2}_{vertigoPopBoost:F2}_{outlineWidth:F4}_{metallic:F2}_{smoothness:F2}_{emHex}";
             if (MaterialCache.TryGetValue(cacheKey, out Material mat) && mat != null)
             {
                 return mat;
@@ -120,6 +124,12 @@ namespace Outstander.Visuals
 
             mat = new Material(shader) { name = $"Mat_{key}" };
             mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Metallic"))
+                mat.SetFloat("_Metallic", Mathf.Clamp01(metallic));
+            if (mat.HasProperty("_Smoothness"))
+                mat.SetFloat("_Smoothness", Mathf.Clamp01(smoothness));
+            if (mat.HasProperty("_OcclusionStrength"))
+                mat.SetFloat("_OcclusionStrength", 1.0f);
             if (mat.HasProperty("_ShadowTint"))
                 mat.SetColor("_ShadowTint", shadowTint ?? UltramarineShadow);
             if (mat.HasProperty("_SkewFactor"))
@@ -132,6 +142,12 @@ namespace Outstander.Visuals
                 mat.SetFloat("_OutlineWidth", outlineWidth);
             if (mat.HasProperty("_OutlineColor"))
                 mat.SetColor("_OutlineColor", OutlineUltramarine);
+            if (mat.HasProperty("_FlatFacetWeight"))
+                mat.SetFloat("_FlatFacetWeight", 0f);
+            if (mat.HasProperty("_CelSoftness"))
+                mat.SetFloat("_CelSoftness", 0.085f);
+            if (mat.HasProperty("_MicroSpec"))
+                mat.SetFloat("_MicroSpec", 0.10f);
             if (emission.HasValue && mat.HasProperty("_EmissionColor"))
                 mat.SetColor("_EmissionColor", emission.Value);
 
@@ -221,60 +237,60 @@ namespace Outstander.Visuals
         {
             switch (slotName)
             {
-                // World Faceted Lit (24) — Clean sculptural surfaces (outline = 0f, deep ultramarine shadows!)
+                // World Faceted Lit (24) — V4 high-key clean sculptural surfaces (_FlatFacetWeight=0, _OutlineWidth=0, calibrated sheen)
                 case "Mat_SaffronWall":
-                    return BuildFreshFacetedWorldMaterial(slotName, SaffronWall, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.30f, facetContrast: 0.16f);
+                    return BuildFreshFacetedWorldMaterial(slotName, SaffronWall, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.30f, facetContrast: 0.14f, microSpec: 0.10f);
                 case "Mat_CoralTerracotta":
-                    return BuildFreshFacetedWorldMaterial(slotName, CoralTerracotta, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.16f);
+                    return BuildFreshFacetedWorldMaterial(slotName, CoralTerracotta, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.14f, microSpec: 0.10f);
                 case "Mat_TerracottaDark":
-                    return BuildFreshFacetedWorldMaterial(slotName, TerracottaDark, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.26f, facetContrast: 0.17f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TerracottaDark, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.26f, facetContrast: 0.15f, microSpec: 0.10f);
                 case "Mat_WarmPlaster":
-                    return BuildFreshFacetedWorldMaterial(slotName, WarmPlaster, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.30f, facetContrast: 0.15f);
+                    return BuildFreshFacetedWorldMaterial(slotName, WarmPlaster, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.30f, facetContrast: 0.13f, microSpec: 0.10f);
                 case "Mat_WarmOchre":
-                    return BuildFreshFacetedWorldMaterial(slotName, WarmOchre, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.16f);
+                    return BuildFreshFacetedWorldMaterial(slotName, WarmOchre, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.14f, microSpec: 0.10f);
                 case "Mat_CreamStone":
-                    return BuildFreshFacetedWorldMaterial(slotName, CreamTile, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.26f, facetContrast: 0.15f);
+                    return BuildFreshFacetedWorldMaterial(slotName, CreamTile, UltramarineShadow, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.13f, microSpec: 0.10f);
                 case "Mat_TurquoiseTile":
-                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, UltramarineShadow, 1f, 0.18f, 0f, ambientStrength: 0.28f, facetContrast: 0.14f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, UltramarineShadow, 1f, 0.18f, 0f, ambientStrength: 0.28f, facetContrast: 0.12f, microSpec: 0.28f);
                 case "Mat_TurquoiseSea":
                     // Key important Mediterranean scene color: stays vivid & pops during beach climax!
-                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, DeepOceanBlue, 1f, 0.85f, 0f, ambientStrength: 0.32f, facetContrast: 0.18f, vertigoPopBoost: 0.95f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseSea, DeepOceanBlue, 1f, 0.85f, 0f, ambientStrength: 0.32f, facetContrast: 0.14f, vertigoPopBoost: 0.95f, microSpec: 0.28f);
                 case "Mat_DeepOcean":
-                    return BuildFreshFacetedWorldMaterial(slotName, DeepOceanBlue, UltramarineShadow, 1f, 0.65f, 0f, ambientStrength: 0.28f, facetContrast: 0.14f, vertigoPopBoost: 0.55f);
+                    return BuildFreshFacetedWorldMaterial(slotName, DeepOceanBlue, UltramarineShadow, 1f, 0.65f, 0f, ambientStrength: 0.28f, facetContrast: 0.12f, vertigoPopBoost: 0.55f, microSpec: 0.28f);
                 case "Mat_CobaltShutter":
                     // Key Mediterranean architectural accent
-                    return BuildFreshFacetedWorldMaterial(slotName, CobaltShutter, UltramarineShadow, 1f, 0.78f, 0f, ambientStrength: 0.26f, facetContrast: 0.18f, vertigoPopBoost: 0.75f);
+                    return BuildFreshFacetedWorldMaterial(slotName, CobaltShutter, UltramarineShadow, 1f, 0.78f, 0f, ambientStrength: 0.26f, facetContrast: 0.15f, vertigoPopBoost: 0.75f, microSpec: 0.12f);
                 case "Mat_TurquoiseShutter":
-                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseShutter, DeepOceanBlue, 1f, 0.75f, 0f, ambientStrength: 0.26f, facetContrast: 0.18f, vertigoPopBoost: 0.70f);
+                    return BuildFreshFacetedWorldMaterial(slotName, TurquoiseShutter, DeepOceanBlue, 1f, 0.75f, 0f, ambientStrength: 0.26f, facetContrast: 0.15f, vertigoPopBoost: 0.70f, microSpec: 0.12f);
                 case "Mat_MahoganyWood":
-                    // Courtroom defendant dock, podium & marionette paddles keep warm presence under spotlights
-                    return BuildFreshFacetedWorldMaterial(slotName, MahoganyWood, UltramarineShadow, 1f, 0.42f, 0f, ambientStrength: 0.26f, facetContrast: 0.19f, vertigoPopBoost: 0.35f);
+                    // Courtroom defendant dock, podium & furniture keep warm presence under spotlights
+                    return BuildFreshFacetedWorldMaterial(slotName, MahoganyWood, UltramarineShadow, 1f, 0.42f, 0f, ambientStrength: 0.26f, facetContrast: 0.16f, vertigoPopBoost: 0.35f, microSpec: 0.10f);
                 case "Mat_AmberCoffin":
                     // Key Vigil centerpiece: amber coffin stays warmly vivid as the vigil room drains during heatwave vertigo!
-                    return BuildFreshFacetedWorldMaterial(slotName, AmberCoffin, UltramarineShadow, 1f, 0.88f, 0f, ambientStrength: 0.26f, facetContrast: 0.20f, vertigoPopBoost: 1.05f);
+                    return BuildFreshFacetedWorldMaterial(slotName, AmberCoffin, UltramarineShadow, 1f, 0.88f, 0f, ambientStrength: 0.26f, facetContrast: 0.16f, vertigoPopBoost: 1.05f, microSpec: 0.12f);
                 case "Mat_BrassGold":
-                    return BuildFreshFacetedWorldMaterial(slotName, BrassGold, UltramarineShadow, 0.85f, 0.82f, 0f, ambientStrength: 0.30f, facetContrast: 0.18f, vertigoPopBoost: 0.85f);
+                    return BuildFreshFacetedWorldMaterial(slotName, BrassGold, UltramarineShadow, 0.85f, 0.82f, 0f, ambientStrength: 0.30f, facetContrast: 0.16f, vertigoPopBoost: 0.85f, microSpec: 0.45f);
                 case "Mat_WroughtIron":
-                    return BuildFreshFacetedWorldMaterial(slotName, ScorchedTar, UltramarineShadow, 0.35f, 0.20f, 0f, ambientStrength: 0.22f, facetContrast: 0.14f);
+                    return BuildFreshFacetedWorldMaterial(slotName, ScorchedTar, UltramarineShadow, 0.35f, 0.20f, 0f, ambientStrength: 0.22f, facetContrast: 0.12f, microSpec: 0.22f);
                 case "Mat_PalmEmerald":
-                    return BuildFreshFacetedWorldMaterial(slotName, PalmEmerald, UltramarineShadow, 0.9f, 0.35f, 0f, ambientStrength: 0.28f, facetContrast: 0.18f, vertigoPopBoost: 0.25f);
+                    return BuildFreshFacetedWorldMaterial(slotName, PalmEmerald, UltramarineShadow, 0.9f, 0.35f, 0f, ambientStrength: 0.28f, facetContrast: 0.14f, vertigoPopBoost: 0.25f, microSpec: 0.08f);
                 case "Mat_PalmTrunk":
-                    return BuildFreshFacetedWorldMaterial(slotName, PalmTrunkBrown, UltramarineShadow, 0.9f, 0f, 0f, ambientStrength: 0.26f, facetContrast: 0.18f);
+                    return BuildFreshFacetedWorldMaterial(slotName, PalmTrunkBrown, UltramarineShadow, 0.9f, 0f, 0f, ambientStrength: 0.26f, facetContrast: 0.14f, microSpec: 0.08f);
                 case "Mat_SunGoldSand":
-                    return BuildFreshFacetedWorldMaterial(slotName, BeachSandBlaze, UltramarineShadow, 1f, 0.12f, 0f, ambientStrength: 0.30f, facetContrast: 0.16f);
+                    return BuildFreshFacetedWorldMaterial(slotName, BeachSandBlaze, UltramarineShadow, 1f, 0.12f, 0f, ambientStrength: 0.30f, facetContrast: 0.12f, microSpec: 0.10f);
                 case "Mat_PrisonStone":
-                    return BuildFreshFacetedWorldMaterial(slotName, PrisonStone, CellNightBlue, 1f, 0f, 0f, ambientStrength: 0.30f, facetContrast: 0.18f);
+                    return BuildFreshFacetedWorldMaterial(slotName, PrisonStone, CellNightBlue, 1f, 0f, 0f, ambientStrength: 0.30f, facetContrast: 0.14f, microSpec: 0.10f);
                 case "Mat_PrisonFloor":
-                    return BuildFreshFacetedWorldMaterial(slotName, UltramarineShadow, CellNightBlue, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.14f);
+                    return BuildFreshFacetedWorldMaterial(slotName, UltramarineShadow, CellNightBlue, 1f, 0f, 0f, ambientStrength: 0.28f, facetContrast: 0.12f, microSpec: 0.10f);
                 case "Mat_Gunmetal":
-                    return BuildFreshFacetedWorldMaterial(slotName, GunmetalDark, UltramarineShadow, 0.25f, 0.65f, 0f, ambientStrength: 0.26f, facetContrast: 0.20f);
+                    return BuildFreshFacetedWorldMaterial(slotName, GunmetalDark, UltramarineShadow, 0.25f, 0.65f, 0f, ambientStrength: 0.26f, facetContrast: 0.16f, microSpec: 0.45f);
                 case "Mat_RevolverGrip":
-                    return BuildFreshFacetedWorldMaterial(slotName, RevolverGripWood, UltramarineShadow, 0.25f, 0.65f, 0f, ambientStrength: 0.26f, facetContrast: 0.18f);
+                    return BuildFreshFacetedWorldMaterial(slotName, RevolverGripWood, UltramarineShadow, 0.25f, 0.65f, 0f, ambientStrength: 0.26f, facetContrast: 0.14f, microSpec: 0.10f);
                 case "Mat_ActorCoolWhite":
-                    // Sculptural cool alabaster characters: clean broad facets, zero noisy outline!
-                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolWhite, ActorCoolSlate, 0.40f, 0.78f, 0f, ambientStrength: 0.20f, facetContrast: 0.22f);
+                    // Silky-smooth museum alabaster plaster actors (zero triangle speckles!)
+                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolWhite, ActorCoolSlate, 0.40f, 0.78f, 0f, ambientStrength: 0.22f, facetContrast: 0.10f, celSoftness: 0.12f, microSpec: 0.06f);
                 case "Mat_ActorCoolSlate":
-                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolSlateBase, ActorCoolSlateShadow, 0.40f, 0.78f, 0f, ambientStrength: 0.20f, facetContrast: 0.20f);
+                    return BuildFreshFacetedWorldMaterial(slotName, ActorCoolSlateBase, ActorCoolSlateShadow, 0.40f, 0.78f, 0f, ambientStrength: 0.22f, facetContrast: 0.10f, celSoftness: 0.12f, microSpec: 0.06f);
 
                 // Vivid HDR Signature Accents (13) — Zero black outlines, pure vivid color that blazes in vertigo!
                 case "Accent_BladeWhite":
@@ -314,6 +330,79 @@ namespace Outstander.Visuals
             }
         }
 
+        /// <summary>
+        /// Single source of truth for URP 17.5 PBR metallic &amp; smoothness calibration across all canonical slots.
+        /// </summary>
+        public static void GetCalibratedPbrProperties(string slotName, out float metallic, out float smoothness)
+        {
+            if (string.IsNullOrEmpty(slotName))
+            {
+                metallic = 0.0f;
+                smoothness = 0.22f;
+                return;
+            }
+
+            switch (slotName)
+            {
+                case "Mat_BrassGold":
+                    metallic = 0.88f;
+                    smoothness = 0.72f;
+                    return;
+                case "Mat_Gunmetal":
+                case "Mat_WroughtIron":
+                    metallic = 0.78f;
+                    smoothness = 0.46f;
+                    return;
+                case "Mat_DeepOcean":
+                case "Mat_TurquoiseSea":
+                    metallic = 0.12f;
+                    smoothness = 0.84f;
+                    return;
+                case "Mat_TurquoiseTile":
+                case "Mat_VigilMosaicFloor":
+                    metallic = 0.0f;
+                    smoothness = 0.52f;
+                    return;
+                case "Mat_MahoganyWood":
+                case "Mat_AmberCoffin":
+                case "Mat_RevolverGrip":
+                    metallic = 0.0f;
+                    smoothness = 0.40f;
+                    return;
+                case "Mat_ActorCoolWhite":
+                case "Mat_ActorCoolSlate":
+                    metallic = 0.0f;
+                    smoothness = 0.22f;
+                    return;
+                case "Mat_CobaltShutter":
+                case "Mat_TurquoiseShutter":
+                    metallic = 0.0f;
+                    smoothness = 0.24f;
+                    return;
+                case "Mat_PalmEmerald":
+                case "Mat_PalmTrunk":
+                    metallic = 0.0f;
+                    smoothness = 0.26f;
+                    return;
+                case "Mat_WarmPlaster":
+                case "Mat_SaffronWall":
+                case "Mat_CoralTerracotta":
+                case "Mat_TerracottaDark":
+                case "Mat_WarmOchre":
+                case "Mat_CreamStone":
+                case "Mat_SunGoldSand":
+                case "Mat_PrisonStone":
+                case "Mat_PrisonFloor":
+                    metallic = 0.0f;
+                    smoothness = 0.14f;
+                    return;
+                default:
+                    metallic = 0.0f;
+                    smoothness = 0.22f;
+                    return;
+            }
+        }
+
         private static Material BuildFreshFacetedWorldMaterial(
             string matName,
             Color baseColor,
@@ -323,7 +412,9 @@ namespace Outstander.Visuals
             float outlineWidth,
             float ambientStrength = 0.28f,
             float facetContrast = 0.16f,
-            float vertigoPopBoost = 0f)
+            float vertigoPopBoost = 0f,
+            float celSoftness = 0.085f,
+            float microSpec = 0.10f)
         {
             Shader shader = Shader.Find("Outstander/FacetedLowPolyLit");
             if (shader == null)
@@ -331,8 +422,13 @@ namespace Outstander.Visuals
                 shader = Shader.Find("Universal Render Pipeline/Lit");
             }
 
+            GetCalibratedPbrProperties(matName, out float metallic, out float smoothness);
+
             var mat = new Material(shader) { name = matName };
             mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1.0f);
             if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", shadowTint);
             if (mat.HasProperty("_SkewFactor")) mat.SetFloat("_SkewFactor", skewFactor);
             if (mat.HasProperty("_DesatResistance")) mat.SetFloat("_DesatResistance", desatResistance);
@@ -341,6 +437,9 @@ namespace Outstander.Visuals
             if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", OutlineUltramarine);
             if (mat.HasProperty("_AmbientStrength")) mat.SetFloat("_AmbientStrength", ambientStrength);
             if (mat.HasProperty("_FacetContrast")) mat.SetFloat("_FacetContrast", facetContrast);
+            if (mat.HasProperty("_FlatFacetWeight")) mat.SetFloat("_FlatFacetWeight", 0f);
+            if (mat.HasProperty("_CelSoftness")) mat.SetFloat("_CelSoftness", celSoftness);
+            if (mat.HasProperty("_MicroSpec")) mat.SetFloat("_MicroSpec", microSpec);
             return mat;
         }
 
@@ -392,8 +491,8 @@ namespace Outstander.Visuals
         }
 
         /// <summary>
-        /// Calm, refined Mediterranean turquoise-teal & slate geometric ceramic floor tiles
-        /// matching concept_vigil_room_v2 and ref_scenes_vigil_algiers (clean, never noisy!).
+        /// Fine-scale delicate 1940s Mediterranean turquoise &amp; ivory-cream encaustic floor tiles
+        /// (soft sage-turquoise #5AB8BD, warm ivory-cream #EDE5D0, thin gentle #3B8691 grout — zero heavy navy lines).
         /// </summary>
         public static Texture2D CreateVigilMosaicFloorTexture(int size = 512)
         {
@@ -404,53 +503,71 @@ namespace Outstander.Visuals
                 filterMode = FilterMode.Bilinear
             };
 
-            Color grout = Hex("#184C66");
-            Color turqMid = Hex("#2B8EA2");
-            Color turqLight = Hex("#4DAFC0");
-            Color turqSoft = Hex("#72C2CE");
-            Color slateTeal = Hex("#1F6B82");
+            Color sageTurq = Hex("#5AB8BD");
+            Color sageLight = Hex("#70C6CA");
+            Color sageSoft = Hex("#4BA5AC");
+            Color ivoryCream = Hex("#EDE5D0");
+            Color ivoryBright = Hex("#F4EFE0");
+            Color gentleGrout = Hex("#3B8691");
 
             var pixels = new Color[size * size];
-            int tilesPerSide = 2;
+            int tilesPerSide = 4;
             float tileSize = size / (float)tilesPerSide;
 
             for (int y = 0; y < size; y++)
             {
+                float vf = y / (float)size;
                 for (int x = 0; x < size; x++)
                 {
+                    float uf = x / (float)size;
                     int tx = Mathf.FloorToInt(x / tileSize);
                     int ty = Mathf.FloorToInt(y / tileSize);
                     float u = (x % tileSize) / tileSize;
                     float v = (y % tileSize) / tileSize;
-                    float cx = Mathf.Abs(u - 0.5f) * 2f;
-                    float cy = Mathf.Abs(v - 0.5f) * 2f;
-                    float manhattan = cx + cy;
+
+                    float cx = Mathf.Abs(u - 0.5f) * 2f; // 0..1
+                    float cy = Mathf.Abs(v - 0.5f) * 2f; // 0..1
+                    float manhattan = cx + cy;           // 0..2
+                    float radial = Mathf.Sqrt(cx * cx + cy * cy);
                     float maxAxis = Mathf.Max(cx, cy);
                     bool alt = ((tx + ty) & 1) == 0;
 
-                    Color col = alt ? turqMid : turqLight;
+                    // Base alternating delicate ivory-cream & sage-turquoise ground
+                    Color col = alt ? ivoryCream : sageTurq;
 
-                    if (maxAxis > 0.96f)
+                    // Subtle geometric 1940s colonial encaustic medallion & corner petals
+                    if (manhattan < 0.70f)
                     {
-                        col = grout;
+                        col = alt ? sageTurq : ivoryCream;
+                        if (radial < 0.24f)
+                        {
+                            col = alt ? ivoryBright : sageLight;
+                        }
                     }
                     else if (manhattan > 1.38f)
                     {
-                        col = slateTeal;
+                        col = alt ? sageSoft : ivoryBright;
                     }
-                    else if (Mathf.Abs(manhattan - 0.78f) < 0.03f)
+                    else if (cx > 0.74f && cy > 0.74f)
                     {
-                        col = grout;
-                    }
-                    else if (manhattan < 0.78f)
-                    {
-                        col = alt ? turqSoft : turqMid;
+                        col = alt ? sageLight : ivoryCream;
                     }
 
-                    float grain = (Mathf.Sin(x * 0.21f + y * 0.13f) * Mathf.Cos(y * 0.19f - x * 0.11f)) * 0.014f;
-                    col.r = Mathf.Clamp01(col.r + grain);
-                    col.g = Mathf.Clamp01(col.g + grain);
-                    col.b = Mathf.Clamp01(col.b + grain);
+                    // Thin delicate hairline motif & tile grout (#3B8691 blended gently so it stays refined)
+                    float motifLine = 1f - Mathf.Clamp01(Mathf.Abs(manhattan - 0.70f) / 0.028f);
+                    float cornerLine = 1f - Mathf.Clamp01(Mathf.Abs(manhattan - 1.38f) / 0.024f);
+                    float borderGrout = Mathf.Clamp01((maxAxis - 0.962f) / 0.038f);
+                    float lineWeight = Mathf.Max(borderGrout * 0.72f, Mathf.Max(motifLine * 0.36f, cornerLine * 0.28f));
+                    if (lineWeight > 0.001f)
+                    {
+                        col = Color.Lerp(col, gentleGrout, lineWeight);
+                    }
+
+                    // Subtle seamless ceramic glaze warmth (+/- 1.5%)
+                    float glaze = (PeriodicNoise2D(uf, vf, 8, 8, 17) - 0.5f) * 0.026f;
+                    col.r = Mathf.Clamp01(col.r + glaze);
+                    col.g = Mathf.Clamp01(col.g + glaze * 0.92f);
+                    col.b = Mathf.Clamp01(col.b + glaze * 0.85f);
                     col.a = 1f;
 
                     pixels[y * size + x] = col;
@@ -460,6 +577,196 @@ namespace Outstander.Visuals
             tex.SetPixels(pixels);
             tex.Apply(true, false);
             return tex;
+        }
+
+        /// <summary>
+        /// Returns a cached, seamlessly tileable 256x256 high-key painterly micro-texture
+        /// ("plaster", "terracotta", "wood", "stone", "sand") with gentle +/-4-6% tonal variation.
+        /// </summary>
+        public static Texture2D GetPainterlyTexture(string kind)
+        {
+            string normalized = NormalizePainterlyKind(kind);
+            if (PainterlyTextureCache.TryGetValue(normalized, out Texture2D cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Texture2D tex = CreatePainterlyTexture(normalized, 256);
+            PainterlyTextureCache[normalized] = tex;
+            return tex;
+        }
+
+        /// <summary>
+        /// Generates a fresh, seamlessly tileable low-contrast painterly surface map suitable for runtime or PNG persistence.
+        /// Keeps average luminance near pure white (~0.96-0.98) so _BaseColor stays luminous and high-key.
+        /// </summary>
+        public static Texture2D CreatePainterlyTexture(string kind, int size = 256)
+        {
+            string normalized = NormalizePainterlyKind(kind);
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = $"Painterly_{normalized}",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color[size * size];
+            const float TwoPi = Mathf.PI * 2f;
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size;
+                    float luma = 0.975f;
+                    float warmShift = 0f;
+
+                    switch (normalized)
+                    {
+                        case "plaster":
+                        {
+                            // Soft limewash / gouache broad trowel clouding (+/- 4.5% gentle tonal sway)
+                            float broad = PeriodicNoise2D(u, v, 4, 4, 101);
+                            float stroke = PeriodicNoise2D(u, v, 8, 12, 137);
+                            float fine = PeriodicNoise2D(u, v, 16, 16, 179);
+                            float brushWave = Mathf.Sin((u * 3f + v * 1f) * TwoPi + broad * 2.2f) * 0.5f + 0.5f;
+                            float h = broad * 0.48f + stroke * 0.30f + fine * 0.12f + brushWave * 0.10f;
+                            luma = Mathf.Lerp(0.942f, 1.000f, h);
+                            warmShift = (broad - 0.5f) * 0.016f;
+                            break;
+                        }
+                        case "terracotta":
+                        {
+                            // Sun-baked clay wash with very delicate roof-tile / kiln coursing (+/- 5.5%)
+                            float broad = PeriodicNoise2D(u, v, 4, 4, 211);
+                            float mottling = PeriodicNoise2D(u, v, 10, 10, 241);
+                            float courseWave = Mathf.Sin(v * 6f * TwoPi + broad * 0.45f) * 0.5f + 0.5f;
+                            float seam = Mathf.Pow(1f - Mathf.Abs(Mathf.Sin(v * 6f * Mathf.PI)), 10f);
+                            float h = broad * 0.42f + mottling * 0.36f + courseWave * 0.22f;
+                            luma = Mathf.Lerp(0.938f, 1.000f, h) - seam * 0.022f;
+                            warmShift = (mottling - 0.45f) * 0.020f;
+                            break;
+                        }
+                        case "wood":
+                        {
+                            // Refined architectural timber grain with subtle plank variation (+/- 6%)
+                            float plankIdx = Mathf.Floor(u * 4f);
+                            float plankLocalU = (u * 4f) - plankIdx;
+                            float plankTone = (HashInt((int)plankIdx, 7, 307) - 0.5f) * 0.024f;
+                            float warp = PeriodicNoise2D(u, v, 4, 2, 313) * 0.35f;
+                            float grain = Mathf.Sin((u * 24f + warp * 3.5f) * TwoPi) * 0.5f + 0.5f;
+                            float fiber = PeriodicNoise2D(u, v, 24, 4, 353);
+                            float seamDist = Mathf.Min(plankLocalU, 1f - plankLocalU);
+                            float plankSeam = 1f - Mathf.Clamp01(seamDist / 0.032f);
+                            float h = grain * 0.45f + fiber * 0.55f;
+                            luma = Mathf.Lerp(0.932f, 0.996f, h) + plankTone - plankSeam * 0.028f;
+                            warmShift = (fiber - 0.5f) * 0.018f;
+                            break;
+                        }
+                        case "stone":
+                        {
+                            // Clean Mediterranean limestone ashlar blocks with faint mortar & subtle mineral wash (+/- 5.5%)
+                            int rows = 4;
+                            int cols = 2;
+                            float rowF = v * rows;
+                            int rowIdx = Mathf.FloorToInt(rowF) % rows;
+                            float rowLocal = rowF - Mathf.Floor(rowF);
+                            float staggeredU = (u + ((rowIdx & 1) == 1 ? 0.25f : 0f)) % 1f;
+                            float colF = staggeredU * cols;
+                            int colIdx = Mathf.FloorToInt(colF) % cols;
+                            float colLocal = colF - Mathf.Floor(colF);
+
+                            float blockTint = (HashInt(colIdx, rowIdx, 409) - 0.5f) * 0.028f;
+                            float mineral = PeriodicNoise2D(u, v, 6, 6, 433) * 0.65f + PeriodicNoise2D(u, v, 16, 16, 461) * 0.35f;
+                            float edgeV = Mathf.Min(rowLocal, 1f - rowLocal);
+                            float edgeU = Mathf.Min(colLocal, 1f - colLocal);
+                            float mortar = Mathf.Max(
+                                1f - Mathf.Clamp01(edgeV / 0.036f),
+                                1f - Mathf.Clamp01(edgeU / 0.022f)
+                            );
+                            luma = Mathf.Lerp(0.944f, 0.996f, mineral) + blockTint - mortar * 0.024f;
+                            warmShift = (mineral - 0.5f) * 0.014f;
+                            break;
+                        }
+                        case "sand":
+                        default:
+                        {
+                            // Delicate sunlit Mediterranean beach ripples & luminous fine grain (+/- 4.5%)
+                            float dune = PeriodicNoise2D(u, v, 4, 4, 503);
+                            float ripple = Mathf.Sin((u * 5f + v * 3f) * TwoPi + dune * 2.6f) * 0.5f + 0.5f;
+                            float micro = PeriodicNoise2D(u, v, 32, 32, 541);
+                            float h = ripple * 0.52f + dune * 0.28f + micro * 0.20f;
+                            luma = Mathf.Lerp(0.946f, 1.000f, h);
+                            warmShift = (ripple - 0.5f) * 0.015f;
+                            break;
+                        }
+                    }
+
+                    Color c = new Color(
+                        Mathf.Clamp01(luma + warmShift),
+                        Mathf.Clamp01(luma + warmShift * 0.35f),
+                        Mathf.Clamp01(luma - warmShift * 0.65f),
+                        1f);
+                    pixels[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(true, false);
+            return tex;
+        }
+
+        private static string NormalizePainterlyKind(string kind)
+        {
+            if (string.IsNullOrEmpty(kind)) return "plaster";
+            string lower = kind.Trim().ToLowerInvariant();
+            switch (lower)
+            {
+                case "plaster":
+                case "terracotta":
+                case "wood":
+                case "stone":
+                case "sand":
+                    return lower;
+                default:
+                    return "plaster";
+            }
+        }
+
+        private static float HashInt(int x, int y, int seed)
+        {
+            unchecked
+            {
+                int n = x * 374761393 + y * 668265263 + seed * 1442695041;
+                n = (n ^ (n >> 13)) * 1274126177;
+                n ^= (n >> 16);
+                return (n & 0x7fffffff) / (float)0x7fffffff;
+            }
+        }
+
+        private static float PeriodicNoise2D(float u, float v, int periodX, int periodY, int seed)
+        {
+            float gx = u * periodX;
+            float gy = v * periodY;
+            int x0 = Mathf.FloorToInt(gx);
+            int y0 = Mathf.FloorToInt(gy);
+            float fx = gx - x0;
+            float fy = gy - y0;
+            float sx = fx * fx * (3f - 2f * fx);
+            float sy = fy * fy * (3f - 2f * fy);
+
+            int ix0 = ((x0 % periodX) + periodX) % periodX;
+            int iy0 = ((y0 % periodY) + periodY) % periodY;
+            int ix1 = (ix0 + 1) % periodX;
+            int iy1 = (iy0 + 1) % periodY;
+
+            float n00 = HashInt(ix0, iy0, seed);
+            float n10 = HashInt(ix1, iy0, seed);
+            float n01 = HashInt(ix0, iy1, seed);
+            float n11 = HashInt(ix1, iy1, seed);
+
+            return Mathf.Lerp(Mathf.Lerp(n00, n10, sx), Mathf.Lerp(n01, n11, sx), sy);
         }
     }
 }

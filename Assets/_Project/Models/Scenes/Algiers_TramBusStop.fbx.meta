@@ -74,7 +74,7 @@ ModelImporter:
     useFileScale: 1
     strictVertexDataChecks: 0
   tangentSpace:
-    normalSmoothAngle: 0
+    normalSmoothAngle: 32
     normalImportMode: 1
     tangentImportMode: 3
     normalCalculationMode: 4

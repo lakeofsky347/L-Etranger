@@ -1,0 +1,106 @@
+name: Build Windows 64-bit
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: Executable & zip base name
+        required: false
+        default: L-Etranger
+        type: string
+      development_build:
+        description: Enable Unity Development Build & Script Debugging
+        required: false
+        default: false
+        type: boolean
+      publish_release:
+        description: Also publish the zipped Windows build to GitHub Releases
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build StandaloneWindows64
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify Unity license secret is configured
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
+            echo "::error::Missing Unity license secret. Add UNITY_LICENSE (Personal .ulf contents) or UNITY_SERIAL (+ UNITY_EMAIL / UNITY_PASSWORD) in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Free runner disk space for Unity 6 Docker image
+        run: |
+          df -h
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-StandaloneWindows64-${{ hashFiles('Packages/manifest.json', 'Packages/packages-lock.json', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-StandaloneWindows64-
+
+      - name: Build Unity project for Windows (64-bit Mono)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: .
+          targetPlatform: StandaloneWindows64
+          unityVersion: 6000.5.9f1
+          customImage: unityci/editor:ubuntu-6000.5.9f1-windows-mono-4.0.0
+          buildName: ${{ inputs.build_name || 'L-Etranger' }}
+          buildsPath: build
+          versioning: None
+          customParameters: ${{ inputs.development_build && '-development' || '' }}
+
+      - name: Package Windows build archive
+        env:
+          BUILD_NAME: ${{ inputs.build_name || 'L-Etranger' }}
+        run: |
+          mkdir -p dist
+          ls -la build/StandaloneWindows64
+          if [ "${{ inputs.development_build }}" != "true" ]; then
+            rm -rf build/StandaloneWindows64/*_BurstDebugInformation_DoNotShip
+            rm -rf build/StandaloneWindows64/*_BackUpThisFolder_ButDontShipItWithYourGame
+          fi
+          (cd build/StandaloneWindows64 && zip -r -9 "../../dist/${BUILD_NAME}-Win64.zip" .)
+          ls -lh "dist/${BUILD_NAME}-Win64.zip"
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.build_name || 'L-Etranger' }}-Win64
+          path: dist/*.zip
+          retention-days: 14
+
+      - name: Publish GitHub Release (optional)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NAME: ${{ inputs.build_name || 'L-Etranger' }}
+        run: |
+          TAG="win64-r${{ github.run_number }}"
+          gh release create "$TAG" "dist/${BUILD_NAME}-Win64.zip" \
+            --title "L'Étranger Windows Build (${TAG})" \
+            --notes "Automated StandaloneWindows64 build from \`${{ github.sha }}\`."
